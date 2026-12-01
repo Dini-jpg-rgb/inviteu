@@ -1,191 +1,494 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { Card, CardHeader, CardTitle, CardContent, StatCard } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
-import { Notification } from "@/components/ui/Notification";
+import dynamic from "next/dynamic";
+import {
+  Upload,
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Eye,
+  ArrowRight,
+  ChevronRight,
+} from "lucide-react";
+import {
+  Button,
+  Card,
+  Empty,
+  Space,
+  Tag,
+  Skeleton,
+  Alert,
+  App as AntdApp,
+} from "antd";
+import { DesignerPageHeader } from "../components/DesignerPageHeader";
+import { useDesignerTemplates } from "../DesignerTemplatesContext";
+import { DesignerStatusTag } from "../components/DesignerStatusTag";
+
+const TemplateImportWizardModal = dynamic(
+  () =>
+    import("../templates/components/TemplateImportWizardModal").then(
+      (mod) => mod.TemplateImportWizardModal
+    ),
+  { ssr: false }
+);
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+}
+
+function normalizeStatus(status: string) {
+  const str = String(status || "").trim().toLowerCase();
+  if (str === "published" || str === "active" || str === "approved") return "approved";
+  if (str === "pending_review" || str === "pending" || str === "in_review") return "in_review";
+  if (str === "revision_needed" || str === "revision" || str === "revisi") return "revision";
+  if (str === "rejected") return "rejected";
+  return "draft";
+}
 
 export default function DesignerDashboardPage() {
-  // Mock data template karya Desainer sesuai PRD v3.0 Bagian 18
-  const myTemplates = [
-    {
-      id: "T-01",
-      name: "Elegance Gold Floral",
-      category: "Wedding Luxury",
-      status: "pending_review" as const,
-      updatedAt: "12 Okt 2026, 14:20",
-    },
-    {
-      id: "T-02",
-      name: "Modern Minimalist Card",
-      category: "Modern / Chic",
-      status: "published" as const,
-      updatedAt: "08 Okt 2026, 10:15",
-    },
-    {
-      id: "T-03",
-      name: "Traditional Javanese Royal",
-      category: "Adat / Budaya",
-      status: "rejected" as const,
-      updatedAt: "05 Okt 2026, 16:30",
-      rejectionFeedback: "Warna background teks akad kurang kontras dengan background batik, harap sesuaikan.",
-    },
-    {
-      id: "T-04",
-      name: "Rustic Eucalyptus Breeze",
-      category: "Outdoor / Rustic",
-      status: "draft" as const,
-      updatedAt: "Kemarin, 19:40",
-    },
-  ];
+  const { message } = AntdApp.useApp();
+  const { templates, isInitialized, duplicateTemplate, importTemplate } = useDesignerTemplates();
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+
+  // 1. Hitung Metrik Status Aktual dari Data Lokal
+  const totalTemplates = templates.length;
+  const draftCount = useMemo(
+    () => templates.filter((t) => normalizeStatus(t.status) === "draft").length,
+    [templates]
+  );
+  const inReviewCount = useMemo(
+    () => templates.filter((t) => normalizeStatus(t.status) === "in_review").length,
+    [templates]
+  );
+  const approvedCount = useMemo(
+    () => templates.filter((t) => normalizeStatus(t.status) === "approved").length,
+    [templates]
+  );
+  const revisionCount = useMemo(
+    () =>
+      templates.filter(
+        (t) =>
+          normalizeStatus(t.status) === "revision" ||
+          normalizeStatus(t.status) === "rejected" ||
+          (Boolean(t.rejection_note) && normalizeStatus(t.status) !== "approved")
+      ).length,
+    [templates]
+  );
+
+  // 2. Daftar Template Berstatus "Rejected (Perlu Revisi)"
+  const attentionTemplates = useMemo(
+    () =>
+      templates.filter(
+        (t) =>
+          normalizeStatus(t.status) === "rejected" ||
+          normalizeStatus(t.status) === "revision" ||
+          (Boolean(t.rejection_note) && normalizeStatus(t.status) !== "approved")
+      ),
+    [templates]
+  );
+
+  // 3. Recently Updated Templates (Urut berdasarkan updated_at descending)
+  const recentTemplates = useMemo(() => {
+    return [...templates]
+      .sort(
+        (a, b) =>
+          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+      )
+      .slice(0, 6);
+  }, [templates]);
+
+  const handleDuplicate = (id: number) => {
+    try {
+      const newId = duplicateTemplate(id);
+      if (newId) {
+        message.success("Template berhasil diduplikasi ke status Draft.");
+      } else {
+        message.error("Gagal menduplikasi template.");
+      }
+    } catch {
+      setErrorNotice("Terjadi kesalahan saat menduplikasi template.");
+    }
+  };
 
   return (
-    <div className="space-y-8">
-      {/* Banner Peringatan Rejection Feedback (PRD 18.1 & 21.1) */}
-      <Notification
-        type="warning"
-        title="1 Template Memerlukan Revisi Feedback Admin"
-        message='Template "Traditional Javanese Royal" berstatus Rejected. Klik "Perbaiki Template" untuk melihat catatan revisi dari Admin.'
+    <div className="space-y-6">
+      {/* Error State Banner jika terjadi gangguan */}
+      {errorNotice && (
+        <Alert
+          title="Pemberitahuan Sistem"
+          description={errorNotice}
+          type="error"
+          showIcon
+          closable
+          onClose={() => setErrorNotice(null)}
+          className="rounded-[10px] border-[#F8C8C4] bg-[#FFF8F7]"
+        />
+      )}
+
+      {/* 1. Header Halaman */}
+      <DesignerPageHeader
+        title="Dashboard Desainer"
+        description="Ringkasan metrik template, tanggapan kurasi admin, dan pembaruan template terkini."
+        actions={
+          <Button
+            type="primary"
+            icon={<Upload size={16} strokeWidth={2.0} />}
+            onClick={() => setIsImportModalOpen(true)}
+            className="!rounded-lg shadow-xs font-semibold !bg-[#FFAD38] !text-[#3D2516] hover:!bg-[#F5A623] !border-[#FFAD38]"
+          >
+            Upload Template Baru
+          </Button>
+        }
       />
 
-      {/* Header Designer */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200/80 pb-6 dark:border-zinc-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Workspace Designer
-            </h1>
-            <Badge variant="info">Work-Oriented</Badge>
+      {/* 2. BLOK PRIORITAS PALING ATAS: DAFTAR TEMPLATE BERSTATUS "REJECTED (PERLU REVISI)" */}
+      {attentionTemplates.length > 0 ? (
+        <section
+          aria-label="Prioritas Revisi Template"
+          className="rounded-[10px] border border-[#F8C8C4] bg-[#FFF8F7] p-4.5 sm:p-5 shadow-xs"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3.5 border-b border-[#F8C8C4]/70">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#CB3025]/10 text-[#CB3025] shrink-0">
+                <AlertTriangle size={18} strokeWidth={2.2} />
+              </span>
+              <div>
+                <h2 className="font-['Playfair_Display'] text-sm sm:text-base font-semibold text-[#CB3025] m-0">
+                  Perlu Tindakan: {attentionTemplates.length} Template Memerlukan Revisi
+                </h2>
+                <p className="text-xs text-[#665E57] m-0 mt-0.5">
+                  Template berikut ditolak atau dikembalikan oleh kurator Admin. Harap periksa catatan dan perbaiki sebelum mengajukan ulang.
+                </p>
+              </div>
+            </div>
+            <Link href="/designer/templates?status=revision" className="shrink-0 self-start sm:self-auto">
+              <Button
+                size="small"
+                className="text-xs !rounded-lg border-[#CB3025] text-[#CB3025] hover:!bg-[#CB3025] hover:!text-white font-medium"
+              >
+                Lihat Semua Revisi ({attentionTemplates.length})
+              </Button>
+            </Link>
           </div>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Fokus pembuatan dan pengelolaan template undangan digital (PRD v3.0 Bagian 18).
-          </p>
+
+          <div className="mt-3.5 space-y-3">
+            {attentionTemplates.slice(0, 3).map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 p-3.5 rounded-lg bg-white border border-[#F8C8C4]/80 shadow-2xs transition-all hover:border-[#CB3025]"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-md border border-[#EAE5DF] bg-[#F7F6F4]">
+                    {item.thumbnail ? (
+                      <Image
+                        src={item.thumbnail}
+                        alt={item.name}
+                        fill
+                        sizes="80px"
+                        className="object-cover"
+                        unoptimized
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-[#99918A]">
+                        No Img
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Link
+                        href={`/designer/templates/${item.id}`}
+                        className="font-['Playfair_Display'] text-sm font-semibold text-[#422B1C] hover:text-[#CB3025] transition-colors truncate"
+                      >
+                        {item.name}
+                      </Link>
+                      <span className="text-stone-300">·</span>
+                      <span className="text-xs text-[#99918A]">{item.category_name}</span>
+                      <DesignerStatusTag status={item.status} />
+                    </div>
+
+                    {/* Cuplikan Catatan/Feedback dari Admin */}
+                    <div className="mt-1.5 p-2 rounded-md bg-[#FFF2F0] border-l-3 border-[#CB3025] text-xs">
+                      <span className="font-semibold text-[#CB3025] block text-[11px] uppercase tracking-wide">
+                        Catatan Feedback Admin:
+                      </span>
+                      <p className="m-0 text-[#422B1C] italic text-[11px] leading-relaxed">
+                        &quot;{item.rejection_note || "Periksa kembali keselarasan elemen dan kontras tipografi sebelum pengajuan ulang."}&quot;
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Aksi Cepat untuk Revisi */}
+                <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                  <Button
+                    size="small"
+                    icon={<Copy size={12} />}
+                    onClick={() => handleDuplicate(item.id)}
+                    className="!rounded-lg text-xs"
+                  >
+                    Duplikasi
+                  </Button>
+                  <Link href={`/designer/templates/${item.id}`}>
+                    <Button
+                      size="small"
+                      type="primary"
+                      danger
+                      icon={<ArrowRight size={13} />}
+                      className="!rounded-lg text-xs font-medium !bg-[#CB3025] hover:!bg-[#B0251B]"
+                    >
+                      Perbaiki Revisi
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <div className="flex items-center gap-2.5 rounded-[10px] border border-[#D1E7DD] bg-[#F8FBF9] p-3.5 px-4 text-xs text-[#258447] shadow-2xs">
+          <CheckCircle2 size={16} className="text-[#258447] shrink-0" />
+          <span>
+            <strong>Semua template dalam kondisi prima.</strong> Tidak ada template berstatus ditolak atau membutuhkan revisi kurator saat ini.
+          </span>
         </div>
+      )}
 
-        {/* Quick Action Button (PRD 18.3) */}
-        <Link href="/designer/templates">
-          <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
-            <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            + Buat Template Baru
-          </Button>
-        </Link>
-      </div>
+      {/* 3. KPI STATUS TEMPLATE: DRAFT, PENDING REVIEW, PUBLISHED, DAN REJECTED */}
+      <section aria-label="Metrik Status Template">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          {/* KPI 1: Draft */}
+          <Link
+            href="/designer/templates?status=draft"
+            className="group block rounded-[10px] border border-[#EAE5DF] bg-white p-4.5 sm:p-5 shadow-xs transition-all hover:border-[#64748B] hover:shadow-sm"
+          >
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#99918A]">
+              <span>Draft</span>
+              <span className="h-2 w-2 rounded-full bg-[#64748B]" />
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#64748B]">
+              {draftCount}
+            </div>
+            <div className="mt-1 flex items-center text-xs text-[#99918A] group-hover:text-[#64748B]">
+              <span>Sedang dirancang lokal</span>
+              <ChevronRight size={13} className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </Link>
 
-      {/* 5 Stat Cards Template Summary (PRD 18.1: Draft, Pending, Published, Rejected) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <StatCard
-          title="Total Template"
-          value="4"
-          description="Karya desainer Anda"
-        />
-        <StatCard
-          title="Draft (Proses)"
-          value="1"
-          badge={<Badge variant="secondary">Draft</Badge>}
-          description="Belum diajukan"
-        />
-        <StatCard
-          title="Pending Review"
-          value="1"
-          badge={<Badge variant="warning">Review</Badge>}
-          description="Menunggu admin"
-        />
-        <StatCard
-          title="Published (Aktif)"
-          value="1"
-          badge={<Badge variant="success">Tayang</Badge>}
-          description="Digunakan partner"
-        />
-        <StatCard
-          title="Perlu Revisi"
-          value="1"
-          badge={<Badge variant="destructive">Rejected</Badge>}
-          description="Ada catatan admin"
-        />
-      </div>
+          {/* KPI 2: Pending Review */}
+          <Link
+            href="/designer/templates?status=in_review"
+            className="group block rounded-[10px] border border-[#EAE5DF] bg-white p-4.5 sm:p-5 shadow-xs transition-all hover:border-[#F5A623] hover:shadow-sm"
+          >
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#99918A]">
+              <span>Pending Review</span>
+              <span className="h-2 w-2 rounded-full bg-[#F5A623]" />
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#F5A623]">
+              {inReviewCount}
+            </div>
+            <div className="mt-1 flex items-center text-xs text-[#99918A] group-hover:text-[#F5A623]">
+              <span>Antrean kurasi Admin</span>
+              <ChevronRight size={13} className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </Link>
 
-      {/* Recent Templates Table (PRD 18.2) */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          {/* KPI 3: Published */}
+          <Link
+            href="/designer/templates?status=approved"
+            className="group block rounded-[10px] border border-[#EAE5DF] bg-white p-4.5 sm:p-5 shadow-xs transition-all hover:border-[#258447] hover:shadow-sm"
+          >
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#99918A]">
+              <span>Published</span>
+              <span className="h-2 w-2 rounded-full bg-[#258447]" />
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#258447]">
+              {approvedCount}
+            </div>
+            <div className="mt-1 flex items-center text-xs text-[#99918A] group-hover:text-[#258447]">
+              <span>Aktif di katalog resmi</span>
+              <ChevronRight size={13} className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </Link>
+
+          {/* KPI 4: Rejected (Perlu Revisi) */}
+          <Link
+            href="/designer/templates?status=revision"
+            className="group block rounded-[10px] border border-[#EAE5DF] bg-white p-4.5 sm:p-5 shadow-xs transition-all hover:border-[#CB3025] hover:shadow-sm"
+          >
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#99918A]">
+              <span>Rejected</span>
+              <span className="h-2 w-2 rounded-full bg-[#CB3025]" />
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#CB3025]">
+              {revisionCount}
+            </div>
+            <div className="mt-1 flex items-center text-xs text-[#99918A] group-hover:text-[#CB3025]">
+              <span>Perlu revisi kurator</span>
+              <ChevronRight size={13} className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* 4. Bagian Recently Updated Templates */}
+      <section
+        aria-label="Template Terkini"
+        className="rounded-[10px] border border-[#EAE5DF] bg-white p-5 sm:p-6 shadow-xs"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#EAE5DF]">
           <div>
-            <CardTitle>Daftar Template Terbaru</CardTitle>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Pantau status persetujuan dan riwayat pembaruan template karya Anda.
+            <h3 className="font-['Playfair_Display'] text-base sm:text-lg font-semibold text-[#422B1C] m-0">
+              Recently Updated Templates
+            </h3>
+            <p className="text-xs text-[#99918A] m-0 mt-0.5">
+              Template yang baru saja dimodifikasi atau diperbarui dalam workspace Anda.
             </p>
           </div>
-          <Link href="/designer/templates" className="text-xs font-semibold text-indigo-600 hover:underline">
-            Semua Template &rarr;
+          <Link
+            href="/designer/templates"
+            className="text-xs text-[#FFAD38] font-semibold hover:underline flex items-center gap-1 shrink-0"
+          >
+            Lihat Semua Koleksi ({totalTemplates}) <ArrowRight size={13} />
           </Link>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nama Template</TableHead>
-                <TableHead>Kategori</TableHead>
-                <TableHead>Status Approval</TableHead>
-                <TableHead>Terakhir Diperbarui</TableHead>
-                <TableHead className="text-right">Aksi Desainer</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {myTemplates.map((tpl) => (
-                <TableRow key={tpl.id}>
-                  <TableCell className="font-semibold text-zinc-900 dark:text-zinc-50">
-                    <div>
-                      {tpl.name}
-                      {tpl.rejectionFeedback && (
-                        <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400 font-normal">
-                          Feedback: &ldquo;{tpl.rejectionFeedback}&rdquo;
-                        </p>
-                      )}
+        </div>
+
+        {recentTemplates.length === 0 ? (
+          <div className="py-12 text-center">
+            <Empty
+              description="Belum ada template tersimpan pada penyimpanan lokal Anda."
+              className="my-4"
+            >
+              <Button
+                type="primary"
+                icon={<Upload size={16} strokeWidth={2.0} />}
+                onClick={() => setIsImportModalOpen(true)}
+                className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold !rounded-lg hover:!bg-[#F5A623] !border-[#FFAD38]"
+              >
+                Upload Template Baru
+              </Button>
+            </Empty>
+          </div>
+        ) : (
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {recentTemplates.map((template) => {
+              const tier = (template.packageTier || "basic").toLowerCase();
+
+              return (
+                <Card
+                  key={template.id}
+                  hoverable
+                  className="h-full flex flex-col justify-between overflow-hidden rounded-[10px] border-[#EAE5DF] bg-white transition-all hover:border-[#FFAD38] shadow-xs"
+                  styles={{ body: { padding: 16 } }}
+                  cover={
+                    <Link href={`/designer/templates/${template.id}`} className="block">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F7F6F4] border-b border-[#EAE5DF]">
+                        {template.thumbnail ? (
+                          <Image
+                            src={template.thumbnail}
+                            alt={template.name}
+                            fill
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                            className="object-cover"
+                            unoptimized
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#99918A] text-xs">
+                            Thumbnail belum tersedia
+                          </div>
+                        )}
+                        <div className="absolute left-2.5 top-2.5">
+                          <Tag
+                            color={tier === "pro" ? "gold" : tier === "medium" ? "cyan" : "default"}
+                            className="!mr-0 font-bold uppercase !text-[10px] !rounded-[4px] shadow-xs"
+                          >
+                            {tier}
+                          </Tag>
+                        </div>
+                        <div className="absolute right-2.5 top-2.5">
+                          <DesignerStatusTag status={template.status} />
+                        </div>
+                      </div>
+                    </Link>
+                  }
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <Link
+                        href={`/designer/templates/${template.id}`}
+                        className="truncate font-['Playfair_Display'] text-[15px] font-semibold text-[#422B1C] hover:text-[#FFAD38] transition-colors"
+                      >
+                        {template.name}
+                      </Link>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{tpl.category}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    {tpl.status === "published" && <Badge variant="success">Published</Badge>}
-                    {tpl.status === "draft" && <Badge variant="secondary">Draft</Badge>}
-                    {tpl.status === "pending_review" && <Badge variant="warning">Pending Review</Badge>}
-                    {tpl.status === "rejected" && <Badge variant="destructive">Rejected</Badge>}
-                  </TableCell>
-                  <TableCell className="text-xs text-zinc-500">
-                    {tpl.updatedAt}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      {tpl.status === "draft" && (
-                        <Button size="sm" variant="outline">
-                          Edit di Editor
-                        </Button>
-                      )}
-                      {tpl.status === "rejected" && (
-                        <Button size="sm" className="bg-rose-600 hover:bg-rose-700 text-white">
-                          Perbaiki Revisi
-                        </Button>
-                      )}
-                      {tpl.status === "published" && (
-                        <Button size="sm" variant="outline">
-                          Buat Revisi (v2)
-                        </Button>
-                      )}
-                      {tpl.status === "pending_review" && (
-                        <span className="text-xs text-zinc-400 italic">Menunggu Admin</span>
-                      )}
+
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-[#99918A] mb-3">
+                      <span>{template.category_name}</span>
+                      <span className="text-stone-300">·</span>
+                      <Tag color="orange" className="!mr-0 !text-[10px] !px-1.5 !rounded-[4px]">
+                        {template.themeId ? template.themeId.replace(/^theme-/, "") : template.style || "Minimalist"}
+                      </Tag>
                     </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                  </div>
+
+                  <div className="border-t border-[#EAE5DF] pt-3 flex items-center justify-between text-xs">
+                    <span suppressHydrationWarning className="text-[11px] text-[#99918A]">
+                      {formatDate(template.updated_at)}
+                    </span>
+                    <Space size={6}>
+                      <Button
+                        size="small"
+                        icon={<Copy size={12} />}
+                        onClick={() => handleDuplicate(template.id)}
+                        className="!rounded-lg text-xs"
+                      >
+                        Duplicate
+                      </Button>
+                      <Link href={`/designer/templates/${template.id}`}>
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<Eye size={12} />}
+                          className="!rounded-lg text-xs !bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]"
+                        >
+                          Detail
+                        </Button>
+                      </Link>
+                    </Space>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Modal Alur Upload Template Baru (2-Step Upload) */}
+      {isImportModalOpen && (
+        <TemplateImportWizardModal
+          open={isImportModalOpen}
+          onCancel={() => setIsImportModalOpen(false)}
+          existingTemplates={templates}
+          onImportComplete={(imported) => {
+            importTemplate(imported);
+            setIsImportModalOpen(false);
+            message.success(`Template "${imported.name}" berhasil diunggah.`);
+          }}
+        />
+      )}
     </div>
   );
 }
