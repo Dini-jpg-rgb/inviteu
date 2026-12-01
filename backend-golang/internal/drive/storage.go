@@ -34,6 +34,16 @@ var (
 	ErrRangeNotSatisfiable = errors.New("google drive range not satisfiable")
 )
 
+type DownloadedFile struct {
+	Body          io.ReadCloser
+	ContentType   string
+	ContentLength int64
+}
+
+type FileDownloader interface {
+	DownloadFile(ctx context.Context, refreshToken string, fileID string) (*DownloadedFile, error)
+}
+
 type UploadFileParams struct {
 	FolderID string
 	FileName string
@@ -491,4 +501,53 @@ func (g *GoogleStorage) OpenFile(
 		_ = resp.Body.Close()
 		return nil, fmt.Errorf("google drive download returned status %d", resp.StatusCode)
 	}
+}
+
+func (g *GoogleStorage) DownloadFile(
+	ctx context.Context,
+	refreshToken string,
+	fileID string,
+) (*DownloadedFile, error) {
+	trimmedID := strings.TrimSpace(fileID)
+	if trimmedID == "" {
+		return nil, errors.New("file id is empty")
+	}
+
+	accessToken, err := g.accessToken(ctx, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		googleDriveFilesURL+"/"+url.PathEscape(trimmedID)+"?alt=media",
+		nil,
+	)
+	if err != nil {
+		return nil, errors.New("could not build google drive download request")
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := g.streamHTTPClient().Do(req)
+	if err != nil {
+		return nil, errors.New("google drive download request failed")
+	}
+
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		return nil, ErrFileNotFound
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("google drive download returned status %d", resp.StatusCode)
+	}
+
+	return &DownloadedFile{
+		Body:          resp.Body,
+		ContentType:   strings.TrimSpace(resp.Header.Get("Content-Type")),
+		ContentLength: resp.ContentLength,
+	}, nil
 }

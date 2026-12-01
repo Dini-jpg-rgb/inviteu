@@ -60,6 +60,9 @@ func main() {
 	}
 	handlers.MountDriveRoutes(r, pool, driveCfg)
 	handlers.MountReportRoutes(r, pool, cfg.JWTSecret)
+	handlers.MountGuestMediaRoutes(r, pool, driveCfg)
+	handlers.MountTemplateJSONRoutes(r, pool, cfg.JWTSecret)
+	handlers.MountAdminWorkspaceRoutes(r, pool, cfg.JWTSecret)
 
 	fmt.Println("Invitation Backend running on http://localhost:8080")
 
