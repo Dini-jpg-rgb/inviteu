@@ -601,13 +601,24 @@ func TestGetPublicInvitation(t *testing.T) {
 		}
 	})
 
-	t.Run("undangan_expired_menghasilkan_404_dan_cache_no_store", func(t *testing.T) {
+	t.Run("undangan_expired_menghasilkan_410_gone_dan_cache_no_store", func(t *testing.T) {
 		resp := templateFavoritesRequest(engine, http.MethodGet, "/api/v1/public/invitations/"+fixture.expiredSlug, "", "")
-		if resp.Code != http.StatusNotFound {
-			t.Fatalf("expected 404, got %d: %s", resp.Code, resp.Body.String())
+		if resp.Code != http.StatusGone {
+			t.Fatalf("expected 410 Gone for expired invitation, got %d: %s", resp.Code, resp.Body.String())
 		}
 		if cc := resp.Header().Get("Cache-Control"); cc != "no-store" {
 			t.Errorf("expected Cache-Control 'no-store', got %q", cc)
+		}
+		var errObj struct {
+			Success bool              `json:"success"`
+			Message string            `json:"message"`
+			Errors  map[string]string `json:"errors"`
+		}
+		if err := json.Unmarshal(resp.Body.Bytes(), &errObj); err != nil {
+			t.Fatalf("unmarshal 410 body: %v", err)
+		}
+		if errObj.Success || errObj.Errors["status"] != "invitation_expired" {
+			t.Errorf("unexpected 410 body: %+v", errObj)
 		}
 	})
 
@@ -621,18 +632,21 @@ func TestGetPublicInvitation(t *testing.T) {
 		}
 	})
 
-	t.Run("ketiga_respons_404_status_dan_body_IDENTIK", func(t *testing.T) {
+	t.Run("draft_dan_not_found_menghasilkan_404_IDENTIK_sedangkan_expired_410", func(t *testing.T) {
 		respDraft := templateFavoritesRequest(engine, http.MethodGet, "/api/v1/public/invitations/"+fixture.draftSlug, "", "")
 		respExpired := templateFavoritesRequest(engine, http.MethodGet, "/api/v1/public/invitations/"+fixture.expiredSlug, "", "")
 		respNotFound := templateFavoritesRequest(engine, http.MethodGet, "/api/v1/public/invitations/non-existent-slug-xyz-123", "", "")
 
-		if respDraft.Code != 404 || respExpired.Code != 404 || respNotFound.Code != 404 {
-			t.Fatalf("status codes not all 404: draft=%d, exp=%d, nf=%d", respDraft.Code, respExpired.Code, respNotFound.Code)
+		if respDraft.Code != http.StatusNotFound || respNotFound.Code != http.StatusNotFound {
+			t.Fatalf("expected draft and not_found to be 404: draft=%d, nf=%d", respDraft.Code, respNotFound.Code)
+		}
+		if respExpired.Code != http.StatusGone {
+			t.Fatalf("expected expired to be 410 Gone, got %d", respExpired.Code)
 		}
 
-		if respDraft.Body.String() != respExpired.Body.String() || respDraft.Body.String() != respNotFound.Body.String() {
-			t.Fatalf("404 bodies are not identical:\nDraft: %s\nExpired: %s\nNotFound: %s",
-				respDraft.Body.String(), respExpired.Body.String(), respNotFound.Body.String())
+		if respDraft.Body.String() != respNotFound.Body.String() {
+			t.Fatalf("404 bodies are not identical:\nDraft: %s\nNotFound: %s",
+				respDraft.Body.String(), respNotFound.Body.String())
 		}
 
 		var errObj map[string]interface{}

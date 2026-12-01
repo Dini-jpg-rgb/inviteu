@@ -516,15 +516,25 @@ func TestInvitationContentEndpoints(t *testing.T) {
 		}
 	})
 
-	t.Run("PATCH /content fails with 409 on non-draft (published) invitation", func(t *testing.T) {
+	t.Run("PATCH /content succeeds on published invitation and fails with 409 on expired invitation", func(t *testing.T) {
 		fixture := createInvitationContentFixture(t, pool)
 		tokenA := templateFavoritesToken(t, fixture.partnerA)
 
 		url := fmt.Sprintf("/api/v1/invitations/%d/content", fixture.publishedInvitationA)
 		payload := fmt.Sprintf(`{"fields":[{"field_id":%d,"value":"Raka Pratama"}]}`, fixture.fieldGroom)
 		resp := templateFavoritesRequest(engine, http.MethodPatch, url, payload, tokenA)
-		if resp.Code != http.StatusConflict {
-			t.Errorf("expected 409 for editing non-draft invitation content, got %d: %s", resp.Code, resp.Body.String())
+		if resp.Code != http.StatusOK {
+			t.Errorf("expected 200 for editing published invitation content, got %d: %s", resp.Code, resp.Body.String())
+		}
+
+		// Mark invitation as expired and verify PATCH /content returns 409 Conflict
+		_, err := pool.Exec(context.Background(), `UPDATE invitations SET status = 'expired' WHERE id = $1`, fixture.publishedInvitationA)
+		if err != nil {
+			t.Fatalf("mark invitation expired: %v", err)
+		}
+		respExpired := templateFavoritesRequest(engine, http.MethodPatch, url, payload, tokenA)
+		if respExpired.Code != http.StatusConflict {
+			t.Errorf("expected 409 for editing expired invitation content, got %d: %s", respExpired.Code, respExpired.Body.String())
 		}
 	})
 

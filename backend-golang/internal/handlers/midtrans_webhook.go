@@ -338,9 +338,23 @@ func MidtransNotification(
 				return
 			}
 
+			tierCaps := detectTierSchemaCapabilities(ctx, tx)
+
+			type webhookOrderItemRow struct {
+				itemOrderID     int64
+				userID          int64
+				orderItemID     int64
+				itemType        string
+				itemReferenceID int64
+				invitationQuota int
+				durationMonths  int
+				invitationID    int64
+				allowedTiers    []int16
+			}
+
 			// Proses setiap item berdasarkan jenisnya.
 			// Query ini mendukung order yang memiliki lebih dari satu item.
-			rows, err := tx.Query(ctx, `
+			itemQuery := `
 				SELECT
 					o.id,
 					o.user_id,
@@ -349,14 +363,35 @@ func MidtransNotification(
 					COALESCE(oi.item_reference_id, 0),
 					COALESCE(oi.invitation_quota_snapshot, -1),
 					COALESCE(oi.duration_months_snapshot, -1),
-					COALESCE(oi.invitation_id, 0)
+					COALESCE(oi.invitation_id, 0),
+					ARRAY[]::SMALLINT[]
 				FROM orders o
 				JOIN order_items oi ON oi.order_id = o.id
 				WHERE o.id = $1
 				ORDER BY oi.id
 				FOR UPDATE OF o, oi
-			`, orderID)
+			`
+			if tierCaps.hasOrderItemTierSnapshot {
+				itemQuery = `
+					SELECT
+						o.id,
+						o.user_id,
+						oi.id,
+						oi.item_type,
+						COALESCE(oi.item_reference_id, 0),
+						COALESCE(oi.invitation_quota_snapshot, -1),
+						COALESCE(oi.duration_months_snapshot, -1),
+						COALESCE(oi.invitation_id, 0),
+						COALESCE(oi.allowed_template_tiers_snapshot, ARRAY[]::SMALLINT[])
+					FROM orders o
+					JOIN order_items oi ON oi.order_id = o.id
+					WHERE o.id = $1
+					ORDER BY oi.id
+					FOR UPDATE OF o, oi
+				`
+			}
 
+			rows, err := tx.Query(ctx, itemQuery, orderID)
 			if err != nil {
 				log.Printf("Midtrans webhook: retrieve order items failed: %v", err)
 				c.JSON(http.StatusInternalServerError, gin.H{
@@ -365,29 +400,19 @@ func MidtransNotification(
 				return
 			}
 
-			itemCount := 0
-
+			orderItems := make([]webhookOrderItemRow, 0)
 			for rows.Next() {
-				var (
-					itemOrderID     int64
-					userID          int64
-					orderItemID     int64
-					itemType        string
-					itemReferenceID int64
-					invitationQuota int
-					durationMonths  int
-					invitationID    int64
-				)
-
+				var row webhookOrderItemRow
 				err = rows.Scan(
-					&itemOrderID,
-					&userID,
-					&orderItemID,
-					&itemType,
-					&itemReferenceID,
-					&invitationQuota,
-					&durationMonths,
-					&invitationID,
+					&row.itemOrderID,
+					&row.userID,
+					&row.orderItemID,
+					&row.itemType,
+					&row.itemReferenceID,
+					&row.invitationQuota,
+					&row.durationMonths,
+					&row.invitationID,
+					&row.allowedTiers,
 				)
 				if err != nil {
 					rows.Close()
@@ -396,15 +421,35 @@ func MidtransNotification(
 					})
 					return
 				}
+				orderItems = append(orderItems, row)
+			}
+			if err = rows.Err(); err != nil {
+				rows.Close()
+				log.Printf("Midtrans webhook: iterate order items failed: %v", err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"error": "Could not iterate order items",
+				})
+				return
+			}
+			rows.Close()
 
-				itemCount++
+			itemCount := len(orderItems)
+			for _, it := range orderItems {
+				itemOrderID := it.itemOrderID
+				userID := it.userID
+				orderItemID := it.orderItemID
+				itemType := it.itemType
+				itemReferenceID := it.itemReferenceID
+				invitationQuota := it.invitationQuota
+				durationMonths := it.durationMonths
+				invitationID := it.invitationID
+				allowedTiers := it.allowedTiers
 
 				switch itemType {
 				case "package":
 					if itemReferenceID <= 0 ||
 						invitationQuota < 0 ||
 						durationMonths <= 0 {
-						rows.Close()
 						log.Printf(
 							"Midtrans webhook: invalid package entitlement data, orderID=%d itemID=%d",
 							itemOrderID,
@@ -416,49 +461,133 @@ func MidtransNotification(
 						return
 					}
 
-					_, err = tx.Exec(ctx, `
-						INSERT INTO partner_packages (
-							user_id,
-							package_id,
-							order_id,
-							order_item_id,
-							invitation_quota,
-							invitation_used,
-							started_at,
-							expired_at,
-							status
-						)
-						VALUES (
-							$1, $2, $3, $4, $5, 0,
-							CURRENT_TIMESTAMP,
-							CURRENT_TIMESTAMP + ($6::integer * INTERVAL '1 month'),
-							'active'
-						)
-						ON CONFLICT (order_item_id) DO NOTHING
-					`,
-						userID,
-						itemReferenceID,
-						itemOrderID,
-						orderItemID,
-						invitationQuota,
-						durationMonths,
-					)
+					if tierCaps.hasPartnerPackageTiers {
+						if len(allowedTiers) == 0 && tierCaps.hasPackageTiersTable {
+							if err = tx.QueryRow(ctx, `
+								SELECT COALESCE(ARRAY_AGG(template_tier ORDER BY template_tier), ARRAY[]::SMALLINT[])
+								FROM package_template_tiers
+								WHERE package_id = $1
+							`, itemReferenceID).Scan(&allowedTiers); err != nil {
+								log.Printf("Midtrans webhook: fallback package tiers failed: %v", err)
+								c.JSON(http.StatusInternalServerError, gin.H{
+									"error": "Could not resolve package template tiers",
+								})
+								return
+							}
+						}
+						if len(allowedTiers) == 0 {
+							log.Printf("Midtrans webhook: empty allowed_template_tiers for orderID=%d itemID=%d", itemOrderID, orderItemID)
+							c.JSON(http.StatusInternalServerError, gin.H{
+								"error": "Package tier entitlement data is invalid",
+							})
+							return
+						}
 
-					if err != nil {
-						rows.Close()
-						log.Printf(
-							"Midtrans webhook: grant package entitlement failed: %v",
-							err,
+						_, err = tx.Exec(ctx, `
+							INSERT INTO partner_packages (
+								user_id,
+								package_id,
+								order_id,
+								order_item_id,
+								invitation_quota,
+								invitation_used,
+								started_at,
+								expired_at,
+								status,
+								allowed_template_tiers
+							)
+							VALUES (
+								$1, $2, $3, $4, $5, 0,
+								CURRENT_TIMESTAMP,
+								CURRENT_TIMESTAMP + ($6::integer * INTERVAL '1 month'),
+								'active',
+								$7
+							)
+							ON CONFLICT (order_item_id) DO NOTHING
+						`,
+							userID,
+							itemReferenceID,
+							itemOrderID,
+							orderItemID,
+							invitationQuota,
+							durationMonths,
+							allowedTiers,
 						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Could not grant package entitlement",
-						})
-						return
+						if err != nil {
+							log.Printf("Midtrans webhook: grant package entitlement failed: %v", err)
+							c.JSON(http.StatusInternalServerError, gin.H{
+								"error": "Could not grant package entitlement",
+							})
+							return
+						}
+
+						// PRD v7.0 Bab 4.2: Automatic tier upgrade for remaining active quota
+						purchasedMaxTier := maxTemplateTier(allowedTiers)
+						if purchasedMaxTier > 0 {
+							_, err = tx.Exec(ctx, `
+								UPDATE partner_packages
+								SET allowed_template_tiers = (
+									SELECT ARRAY_AGG(DISTINCT t ORDER BY t)
+									FROM unnest(allowed_template_tiers || $1::SMALLINT[]) AS t
+								),
+								updated_at = CURRENT_TIMESTAMP
+								WHERE user_id = $2
+								  AND status = 'active'
+								  AND (started_at IS NULL OR started_at <= CURRENT_TIMESTAMP)
+								  AND (expired_at IS NULL OR expired_at > CURRENT_TIMESTAMP)
+								  AND invitation_used < invitation_quota
+								  AND COALESCE((SELECT MAX(x) FROM unnest(allowed_template_tiers) AS x), 0) < $3
+							`, allowedTiers, userID, purchasedMaxTier)
+							if err != nil {
+								log.Printf("Midtrans webhook: automatic tier upgrade failed for user %d: %v", userID, err)
+								c.JSON(http.StatusInternalServerError, gin.H{
+									"error": "Could not upgrade existing package tiers",
+								})
+								return
+							}
+						}
+					} else {
+						_, err = tx.Exec(ctx, `
+							INSERT INTO partner_packages (
+								user_id,
+								package_id,
+								order_id,
+								order_item_id,
+								invitation_quota,
+								invitation_used,
+								started_at,
+								expired_at,
+								status
+							)
+							VALUES (
+								$1, $2, $3, $4, $5, 0,
+								CURRENT_TIMESTAMP,
+								CURRENT_TIMESTAMP + ($6::integer * INTERVAL '1 month'),
+								'active'
+							)
+							ON CONFLICT (order_item_id) DO NOTHING
+						`,
+							userID,
+							itemReferenceID,
+							itemOrderID,
+							orderItemID,
+							invitationQuota,
+							durationMonths,
+						)
+						if err != nil {
+							log.Printf(
+								"Midtrans webhook: grant package entitlement failed: %v",
+								err,
+							)
+							c.JSON(http.StatusInternalServerError, gin.H{
+								"error": "Could not grant package entitlement",
+							})
+							return
+						}
 					}
 
 				case "addon":
 					if itemReferenceID <= 0 || invitationID <= 0 {
-						rows.Close()
 						log.Printf(
 							"Midtrans webhook: invalid addon data, orderID=%d itemID=%d",
 							itemOrderID,

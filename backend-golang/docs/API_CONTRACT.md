@@ -1594,8 +1594,9 @@ Modul Template Write memfasilitasi peran Designer dan Admin untuk membuat templa
 | `slug` | string | Tidak | Format `^[a-z0-9]+(?:-[a-z0-9]+)*$` (maks 255). Jika tidak diisi, otomatis dibuat dari `name` + sufiks hex acak |
 | `description` | string | Tidak | Deskripsi template |
 | `price` | number | Tidak | Harga template (default `0`, harus non-negatif finite number) |
-| `style` | string | Tidak | Gaya desain template (maks 100 karakter) |
+| `style` / `theme` | string | Tidak | Gaya desain / tema template (maks 100 karakter; mendukung pilih tema eksisting atau ketik tema baru) |
 | `color` | string | Tidak | Skema warna template (maks 100 karakter) |
+| `tier` | integer | Tidak | Tier template (`1`, `2`, atau `3`; dapat diisi oleh Designer maupun Admin) |
 | `thumbnail_file_id` | integer | Tidak | ID file penyimpanan thumbnail (jika diisi harus ada di `storage_files`) |
 
 #### Response 201 Created
@@ -1720,6 +1721,142 @@ Modul Template Write memfasilitasi peran Designer dan Admin untuk membuat templa
 - **403 Forbidden**: Role partner.
 - **404 Not Found**: Template tidak ditemukan atau bukan milik designer.
 - **409 Conflict**: Status bukan draft atau template sedang dirujuk oleh undangan/paket/favorit.
+
+---
+
+### 14.4. Import & Bongkar JSON Template WordPress (Elementor + UiChemy)
+
+- **Method**: `POST`
+- **Path**: `/api/v1/templates/:id/import-json`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("designer", "admin")`)
+- **Otorisasi**:
+  - `designer`: Hanya dapat mengimpor JSON ke template miliknya sendiri yang berstatus `"draft"` atau `"revision"`.
+  - `admin`: Dapat mengimpor JSON ke template mana pun.
+- **Content-Type**: Mendukung `multipart/form-data` (part file bernama `file`) **maupun** `application/json` (raw JSON body hasil export Elementor/UiChemy).
+- **Batas Ukuran**: Maksimal 10 MB.
+- **Perilaku Ekstraksi & Rendering (`rendered_html`)**:
+  - Setiap widget `uichemy-composer` di dalam `content` dibongkar berurutan menjadi `template_sections` (`name`, `type`, `sort_order`, `settings`).
+  - `page_custom_code_head`, `site_custom_code_head`, `page_custom_code_footer`, dan `raw_deps_page` dideduplikasi (disimpan pada section pertama `sort_order = 1`).
+  - Field yang bisa diedit oleh Partner dibongkar ke `template_fields` baik dari properti `slot_*` (`slot_N`, `slot_N_image`, `slot_N_link`) maupun melalui fallback HTML parser pada `raw_html` (untuk section tanpa `slot_*` seperti Mempelai dan Countdown `data-target`).
+  - Warna HEX utama pada variabel CSS `:root` diekstrak ke `extracted_colors` dan otomatis mengisi `templates.color` jika kolom tersebut masih kosong.
+  - Saat template atau undangan dibaca melalui `GET /api/v1/templates/:id`, `GET /api/v1/invitations/:id/content`, `GET /api/v1/invitations/:id/preview`, maupun `GET /api/v1/public/invitations/:slug`, setiap section menyertakan `settings.rendered_html` yang sudah berisi nilai efektif terbaru milik Partner.
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Template JSON imported and unpacked successfully",
+  "data": {
+    "template_id": 10,
+    "sections_count": 7,
+    "fields_count": 43,
+    "extracted_colors": ["#ffffff", "#222b4b", "#cfd0d3", "#353d53", "#bed0e6"],
+    "color": "#ffffff,#222b4b,#cfd0d3,#353d53,#bed0e6",
+    "sections": [
+      {
+        "id": 101,
+        "name": "Felicia & Jonathan",
+        "type": "hero",
+        "sort_order": 1,
+        "is_required": true,
+        "is_editable": true,
+        "settings": {
+          "element_id": "7645e1dd",
+          "widget_type": "uichemy-composer",
+          "raw_html": "<section class=\"ucx-hero\">...</section>",
+          "rendered_html": "<section class=\"ucx-hero\">...</section>",
+          "raw_css": "...",
+          "raw_js": "...",
+          "page_custom_code_head": "...",
+          "site_custom_code_head": "...",
+          "page_custom_code_footer": "..."
+        },
+        "fields": [
+          {
+            "id": 501,
+            "field_key": "slot_0",
+            "label": "Felicia & Jonathan - THE WEDDING OF",
+            "field_type": "text",
+            "default_value": "THE WEDDING OF",
+            "is_required": false,
+            "is_editable": true,
+            "sort_order": 1,
+            "validation_rules": null
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+---
+
+### 14.5. Export JSON Template WordPress (Elementor + UiChemy)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/templates/:id/export-json`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("designer", "admin")`)
+- **Otorisasi**: Designer (hanya template miliknya) dan Admin.
+- **Output**: Mengembalikan dokumen JSON dengan struktur asli Elementor (`{"content": [...], "page_settings": [], "version": "0.4", "title": "...", "type": "page"}`) yang siap diunduh atau diimpor kembali ke WordPress.
+
+---
+
+### 14.6. Get Existing Template Styles / Themes (Creatable Combobox)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/templates/styles`
+- **Autentikasi**: Tidak ada (publik).
+- **Query Parameter Opsional**:
+  - `q`: Pencarian substring nama tema/style (*case-insensitive*, maks 100 karakter).
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Template styles retrieved successfully",
+  "data": {
+    "styles": [
+      "Classic Javanese",
+      "Minimalist",
+      "Modern Elegance",
+      "Rustic Floral"
+    ]
+  }
+}
+```
+
+---
+
+### 14.7. Aturan Lifecycle Undangan Partner (PRD v7.0)
+
+1. **Edit Konten Pasca-Publish (`PATCH /api/v1/invitations/:id/content`)**:
+   - Partner dapat mengedit konten teks/foto/link pada undangan berstatus `'draft'` maupun `'published'` (selama belum `'expired'`, yakni `status != 'expired'` dan `expired_at > CURRENT_TIMESTAMP`) tanpa memotong kuota `partner_packages` lagi.
+   - Sedangkan perubahan jadwal/lokasi acara utama (`PATCH /api/v1/invitations/:id`) tetap dikunci setelah undangan berstatus `'published'`.
+2. **Masa Aktif 1 Bulan Kalender Saat Publish (`POST /api/v1/invitations/:invitation_id/publish`)**:
+   - Saat undangan di-publish, `expired_at` otomatis di-set ke `CURRENT_TIMESTAMP + INTERVAL '1 month'` dan dikembalikan di `data.invitation.expired_at`.
+3. **Response Khusus Undangan Expired pada Endpoint Publik (`GET /api/v1/public/invitations/:slug`)**:
+   - Apabila undangan berstatus `'expired'` atau `expired_at <= CURRENT_TIMESTAMP`, backend mengembalikan **`410 Gone`** (bukan `404 Not Found`) dengan `Cache-Control: no-store`:
+     ```json
+     {
+       "success": false,
+       "message": "Masa aktif undangan telah berakhir",
+       "errors": {
+         "status": "invitation_expired"
+       },
+       "data": {
+         "invitation": {
+           "title": "Pernikahan Budi & Ani",
+           "slug": "pernikahan-budi-ani",
+           "status": "expired",
+           "published_at": "2026-11-28T10:00:00Z",
+           "expired_at": "2026-12-28T10:00:00Z"
+         }
+       }
+     }
+     ```
 
 ---
 
@@ -1924,6 +2061,107 @@ Modul Invitation Media memfasilitasi partner untuk mengunggah gambar galeri (`im
 3. **Best-Effort Google Drive Delete Setelah Commit**:
    - Setelah transaksi DB di-commit, bila `provider = 'google_drive'`, file tidak lagi dirujuk, dan `user_drive_credentials.status = 'connected'`, backend memanggil `DeleteFile` ke Google Drive dengan `context.WithTimeout(context.Background(), 5*time.Second)` (walaupun add-on `google-drive-connect` sudah expired).
    - Kegagalan di Google Drive (termasuk `invalid_grant` yang mengubah status kredensial menjadi `'revoked'`, error jaringan/5xx, atau ketiadaan kredensial) dicatat di log server sebagai *orphan file* tanpa mencetak token, dan response HTTP ke klien **tetap `200 OK`**.
+
+---
+
+## 16. Guest Media / Video Greeting & Export CSV RSVP (PRD v7.0)
+
+Modul ini menangani fitur **Add-on Video Greeting (`video-greeting`)** yang menyimpan kiriman video/audio ucapan dari Tamu langsung ke Google Drive milik Partner, serta **Export CSV RSVP** untuk Partner.
+
+### 16.1. Upload Video/Audio Ucapan Tamu (Publik)
+
+- **Method**: `POST`
+- **Path**: `/api/v1/public/invitations/:slug/guest-media` *(alias: `/api/v1/public/invitations/:slug/video-greetings`)*
+- **Autentikasi**: Tidak ada (publik).
+- **Content-Type**: `multipart/form-data`
+- **Aturan Bisnis (PRD v7.0 Bab 6)**:
+  - Undangan harus berstatus `'published'` dan belum expired (mengembalikan **`410 Gone`** bila sudah expired).
+  - **Gate Add-on Ketat**: Undangan wajib memiliki entitlement aktif di `invitation_addon_entitlements` untuk add-on `addons.slug = 'video-greeting'` (`403 Forbidden`, `errors.addon = "video_greeting_addon_required"` bila belum aktif).
+  - **Google Drive Partner**: Akun Partner pemilik undangan wajib sudah terhubung ke Google Drive (`user_drive_credentials.status = 'connected'`); bila belum atau revoked mengembalikan **`503 Service Unavailable`**. Partner yang membeli add-on `video-greeting` juga diizinkan mengakses `GET /api/v1/users/me/drive/connect`.
+  - **Batas Kuota**: Maksimal **50 media** per undangan (`409 Conflict`, `errors.quota = "guest_media_quota_exceeded"`).
+  - **Batas File & Durasi**: Maksimal **15 MB**, format tervalidasi *magic bytes* **MP4 (`video/mp4`), MOV (`video/quicktime`), WebM (`video/webm`), dan MP3 (`audio/mpeg`)**, serta durasi opsional maksimal **20 detik**.
+
+#### Request Multipart Fields
+
+| Field | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `name` | string | Ya | Nama tamu pengirim ucapan (1–255 karakter; alias `guest_name`). |
+| `file` | binary (file part) | Ya | File video (`.mp4`, `.mov`, `.webm`) atau audio (`.mp3`), maks 15 MB. |
+| `duration` | number | Tidak | Durasi media dalam detik (`> 0` dan `<= 20`). |
+| `phone` | string | Tidak | Nomor telepon tamu (maks 50 karakter). |
+| `email` | string | Tidak | Email tamu (maks 255 karakter). |
+| `rsvp_id` | integer | Tidak | Opsional ID RSVP tamu pada undangan yang sama untuk menautkan ucapan ke data RSVP-nya. |
+
+### 16.2. List & Stream Video Greeting Publik
+
+- **List**: `GET /api/v1/public/invitations/:slug/guest-media` *(alias: `/video-greetings`)* — mendukung `?page=`, `?limit=`, `?media_type=video|audio`.
+- **Stream**: `GET /api/v1/public/invitations/:slug/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — men-stream file langsung dari Google Drive Partner dengan `Content-Disposition: inline`.
+- Flag `data.invitation.video_greeting_enabled` (`true`/`false`) juga disertakan pada `GET /api/v1/public/invitations/:slug`.
+
+### 16.3. Dashboard Partner: List, Stream/Download, & Moderasi Video Greeting
+
+- **List**: `GET /api/v1/invitations/:id/guest-media` *(alias: `/video-greetings`)* — Bearer Token Partner; mendukung `?page=`, `?limit=`, `?media_type=video|audio`, `?search=`.
+- **Stream / Download**: `GET /api/v1/invitations/:id/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — tambahkan `?download=true` untuk mengunduh file (`Content-Disposition: attachment`).
+- **Retensi 14 Hari Pasca-Expired (PRD v7.0 Bab 6)**: Apabila `CURRENT_TIMESTAMP > invitations.expired_at + INTERVAL '14 days'`, endpoint List & Stream Partner mengembalikan **`410 Gone`** (`errors.retention = "guest_media_retention_expired"`).
+- **Hapus / Moderasi**: `DELETE /api/v1/invitations/:id/guest-media/:media_id` *(alias: `/video-greetings/:media_id`)* — menghapus baris `guest_media`, menandai `storage_files.deleted_at`, dan menghapus file secara *best-effort* dari Google Drive Partner.
+
+### 16.4. Export CSV Daftar RSVP Partner (PRD v7.0 Bab 7.2)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/invitations/:id/rsvps/export`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Query Parameter Opsional**:
+  - `attendance_status`: `"attending"` atau `"not_attending"`
+  - `search`: Pencarian nama tamu (*case-insensitive*)
+- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="rsvp-<slug>.csv"`) dengan kolom `ID,Nama Tamu,Status Kehadiran,Jumlah Tamu,Ucapan/Pesan,Waktu Submit` dan sanitasi formula injection Excel.
+
+---
+
+## 17. Admin Workspace: Dashboard Summary, Transaction Monitoring, & Export CSV (PRD v7.0)
+
+Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentikasi dengan Bearer Token role **`admin`**.
+
+### 17.1. Admin Dashboard Summary (Finansial & Operasional)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/dashboard/summary` *(alias: `/api/v1/admin/reports/sales-revenue`)*
+- **Query Parameter Opsional**:
+  - `start_date`: Tanggal awal (`YYYY-MM-DD`, default 30 hari terakhir UTC).
+  - `end_date`: Tanggal akhir (`YYYY-MM-DD`, default hari ini UTC).
+  - `group_by`: Pengelompokan grafik tren — `"day"` (default), `"week"`, atau `"month"`.
+  - `item_type` *(alias `type`)*: Filter omzet — `"all"` (default), `"package"`, atau `"addon"`.
+- **Output `data`**:
+  - `period`: Rentang periode aktif & periode pembanding sebelumnya.
+  - `financial`: `successful_transactions`, `total_revenue`, `package_revenue`, `addon_revenue`, `average_order_value`, `previous_period` (beserta `%` pertumbuhan transaksi & omzet), `best_period`, `trend[]`, dan `tier_breakdown[]` (`tier` 1/2/3, `transactions_count`, `total_revenue`).
+  - `operational`: `pending_template_approvals`, `total_templates`, `published_templates`, `total_partners`, `active_partners`, `inactive_partners`, `total_invitations`, `published_invitations`, `expired_invitations`, `draft_invitations`, `video_greeting_adoptions`, `pending_orders`.
+
+### 17.4. Aturan Tier Paket, Lock Anti-Downgrade, & Upgrade Tier Otomatis (PRD v7.0 Bab 4.2)
+
+- **Order Paket (`POST /api/v1/orders`)**:
+  - Menyimpan snapshot tier (`allowed_template_tiers_snapshot`) dari `package_template_tiers` ke `order_items`.
+  - **Lock Anti-Downgrade**: Apabila Partner masih memiliki paket aktif dengan sisa kuota (`invitation_used < invitation_quota`) dan mencoba membeli paket dengan tier tertinggi lebih rendah, request ditolak dengan **`409 Conflict`** (`errors.package = "package_downgrade_not_allowed"`).
+- **Webhook Midtrans (`POST /api/v1/payments/midtrans/notification`)**:
+  - Mengisi kolom `partner_packages.allowed_template_tiers` saat mengaktifkan paket baru (kompatibel dengan migrasi `000053`).
+  - **Upgrade Tier Otomatis**: Bila Partner membeli paket tier lebih tinggi sementara masih ada sisa kuota pada paket aktif sebelumnya, `allowed_template_tiers` paket aktif lama otomatis diperluas mencakup tier baru.
+- **Validasi Akses Template (`POST /api/v1/invitations` & `POST /api/v1/invitations/:invitation_id/publish`)**:
+  - Apabila `templates.tier` tidak termasuk dalam `allowed_template_tiers` paket aktif Partner yang masih memiliki kuota, backend menolak dengan **`403 Forbidden`** (`errors.template = "template_tier_not_allowed"`).
+
+### 17.2. Admin Transaction Monitoring (Daftar & Detail Lintas Partner)
+
+- **List**: `GET /api/v1/admin/transactions`
+  - Query parameter opsional: `page` (default `1`), `limit` (default `20`, maks `100`), `status` (`pending|paid|failed|expired|cancelled|refunded`), `item_type` (`package|addon`), `start_date`, `end_date`, `search` *(alias `q` — cari berdasarkan order number, nama/email partner, nomor invoice, atau nama item)*.
+  - Mengembalikan `summary` (`total_matching`, `paid_count`, `pending_count`, `failed_or_expired_count`, `total_paid_amount`), daftar `transactions[]` (lengkap dengan data `partner`, `payment`, dan `items[]`), serta `pagination`.
+- **Detail**: `GET /api/v1/admin/transactions/:id`
+  - Mengembalikan detail lengkap satu transaksi/order lintas partner (`404 Not Found` bila tidak ada).
+
+### 17.3. Export Laporan Transaksi ke CSV / Excel
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/transactions/export`
+- **Query Parameter Opsional**: Sama dengan `GET /api/v1/admin/transactions` (`status`, `item_type`, `start_date`, `end_date`, `search`/`q`).
+- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="transactions-report-<YYYYMMDD>.csv"`) yang langsung terbaca rapi di Microsoft Excel/Google Sheets dengan proteksi formula injection.
+
+
 
 
 

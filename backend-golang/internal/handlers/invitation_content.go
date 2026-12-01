@@ -303,6 +303,18 @@ func GetInvitationContent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		for i := range sections {
+			fieldMap := make(map[string]string, len(sections[i].Fields))
+			for _, f := range sections[i].Fields {
+				if f.Value != nil {
+					fieldMap[f.FieldKey] = *f.Value
+				} else if f.DefaultValue != nil {
+					fieldMap[f.FieldKey] = *f.DefaultValue
+				}
+			}
+			sections[i].Settings = RenderSectionSettingsWithFields(sections[i].Settings, fieldMap)
+		}
+
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "Invitation content retrieved successfully",
@@ -406,15 +418,23 @@ func UpdateInvitationContent(pool *pgxpool.Pool) gin.HandlerFunc {
 			_ = tx.Rollback(context.Background())
 		}()
 
-		// Lock invitation row and verify draft status
-		var templateID int64
-		var status string
+		// Lock invitation row and verify draft or active published status (not expired)
+		var (
+			templateID         int64
+			status             string
+			publishedVersionID *int64
+			isTimeExpired      bool
+		)
 		err = tx.QueryRow(ctx, `
-			SELECT template_id, status
+			SELECT
+				template_id,
+				status,
+				published_version_id,
+				(expired_at IS NOT NULL AND expired_at <= CURRENT_TIMESTAMP) AS is_time_expired
 			FROM invitations
 			WHERE id = $1 AND user_id = $2
 			FOR UPDATE
-		`, invitationID, userID).Scan(&templateID, &status)
+		`, invitationID, userID).Scan(&templateID, &status, &publishedVersionID, &isTimeExpired)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{
@@ -431,18 +451,18 @@ func UpdateInvitationContent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if status != "draft" {
+		if status == "expired" || isTimeExpired || (status != "draft" && status != "published") {
 			c.JSON(http.StatusConflict, gin.H{
 				"success": false,
-				"message": "Only draft invitations can be edited",
+				"message": "Expired invitations cannot be edited",
 				"errors": gin.H{
-					"status": "invitation_is_not_draft",
+					"status": "invitation_is_expired",
 				},
 			})
 			return
 		}
 
-		// Find working draft version inside the same transaction
+		// Find working version inside the same transaction (draft if present, otherwise published version)
 		var draftVersionID int64
 		err = tx.QueryRow(ctx, `
 			SELECT id
@@ -452,18 +472,38 @@ func UpdateInvitationContent(pool *pgxpool.Pool) gin.HandlerFunc {
 			LIMIT 1
 			FOR UPDATE
 		`, invitationID).Scan(&draftVersionID)
+		if errors.Is(err, pgx.ErrNoRows) && status == "published" {
+			if publishedVersionID != nil {
+				err = tx.QueryRow(ctx, `
+					SELECT id
+					FROM invitation_versions
+					WHERE id = $1 AND invitation_id = $2
+					FOR UPDATE
+				`, *publishedVersionID, invitationID).Scan(&draftVersionID)
+			}
+			if err != nil {
+				err = tx.QueryRow(ctx, `
+					SELECT id
+					FROM invitation_versions
+					WHERE invitation_id = $1 AND status = 'published'
+					ORDER BY version_number DESC
+					LIMIT 1
+					FOR UPDATE
+				`, invitationID).Scan(&draftVersionID)
+			}
+		}
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusConflict, gin.H{
 					"success": false,
-					"message": "No draft version found for invitation",
+					"message": "No editable version found for invitation",
 					"errors": gin.H{
 						"version": "no_draft_version",
 					},
 				})
 				return
 			}
-			log.Printf("UpdateInvitationContent: lock draft version: %v", err)
+			log.Printf("UpdateInvitationContent: lock working version: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Could not lock invitation version",

@@ -28,6 +28,7 @@ type templateCatalogItem struct {
 	Price           string                  `json:"price"`
 	Style           *string                 `json:"style"`
 	Color           *string                 `json:"color"`
+	Tier            *int16                  `json:"tier"`
 	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
 	Category        templateCatalogCategory `json:"category"`
 }
@@ -88,6 +89,18 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		if value, exists := c.GetQuery("category"); exists {
 			addFilter("tc.slug = $%d", value)
+		}
+
+		if value, exists := c.GetQuery("tier"); exists {
+			parsedTier, err := strconv.ParseInt(strings.TrimSpace(value), 10, 16)
+			if err != nil || parsedTier < 1 || parsedTier > 3 {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "tier must be 1, 2, or 3",
+				})
+				return
+			}
+			addFilter("t.tier = $%d", int16(parsedTier))
 		}
 
 		if value, exists := c.GetQuery("q"); exists {
@@ -199,7 +212,7 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 		copy(listArgs, args)
 		listArgs = append(listArgs, limit, offset)
 		query := `SELECT t.id, t.name, t.slug, t.description, t.price::text,
-				t.style, t.color, t.thumbnail_file_id, tc.id, tc.name, tc.slug
+				t.style, t.color, t.tier, t.thumbnail_file_id, tc.id, tc.name, tc.slug
 			` + fromWhere + `
 			ORDER BY ` + orderBy + `
 			LIMIT $` + strconv.Itoa(len(args)+1) + ` OFFSET $` + strconv.Itoa(len(args)+2)
@@ -225,6 +238,7 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 				&template.Price,
 				&template.Style,
 				&template.Color,
+				&template.Tier,
 				&template.ThumbnailFileID,
 				&template.Category.ID,
 				&template.Category.Name,

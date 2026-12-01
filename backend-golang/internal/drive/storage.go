@@ -29,7 +29,18 @@ const (
 var (
 	ErrTokenRevoked   = errors.New("google drive refresh token is revoked or invalid")
 	ErrFolderNotFound = errors.New("google drive folder not found")
+	ErrFileNotFound   = errors.New("google drive file not found")
 )
+
+type DownloadedFile struct {
+	Body          io.ReadCloser
+	ContentType   string
+	ContentLength int64
+}
+
+type FileDownloader interface {
+	DownloadFile(ctx context.Context, refreshToken string, fileID string) (*DownloadedFile, error)
+}
 
 type UploadFileParams struct {
 	FolderID string
@@ -368,4 +379,53 @@ func (g *GoogleStorage) DeleteFile(
 	}
 
 	return nil
+}
+
+func (g *GoogleStorage) DownloadFile(
+	ctx context.Context,
+	refreshToken string,
+	fileID string,
+) (*DownloadedFile, error) {
+	trimmedID := strings.TrimSpace(fileID)
+	if trimmedID == "" {
+		return nil, errors.New("file id is empty")
+	}
+
+	accessToken, err := g.accessToken(ctx, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		googleDriveFilesURL+"/"+url.PathEscape(trimmedID)+"?alt=media",
+		nil,
+	)
+	if err != nil {
+		return nil, errors.New("could not build google drive download request")
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := g.httpClient().Do(req)
+	if err != nil {
+		return nil, errors.New("google drive download request failed")
+	}
+
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		return nil, ErrFileNotFound
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("google drive download returned status %d", resp.StatusCode)
+	}
+
+	return &DownloadedFile{
+		Body:          resp.Body,
+		ContentType:   strings.TrimSpace(resp.Header.Get("Content-Type")),
+		ContentLength: resp.ContentLength,
+	}, nil
 }

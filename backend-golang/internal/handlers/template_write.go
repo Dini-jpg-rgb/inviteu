@@ -62,6 +62,7 @@ type CreateTemplateRequest struct {
 	Description     *string  `json:"description"`
 	Price           *float64 `json:"price"`
 	Style           *string  `json:"style"`
+	Theme           *string  `json:"theme"`
 	Color           *string  `json:"color"`
 	ThumbnailFileID *int64   `json:"thumbnail_file_id"`
 	Tier            *int16   `json:"tier"`
@@ -142,7 +143,7 @@ func randomTemplateHexSuffix(chars int) string {
 // CreateTemplate creates a new template in draft status.
 func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		userID, role, ok := templateAuthUser(c)
+		userID, _, ok := templateAuthUser(c)
 		if !ok {
 			return
 		}
@@ -206,8 +207,12 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		var cleanStyle *string
-		if req.Style != nil {
-			trimmed := strings.TrimSpace(*req.Style)
+		styleInput := req.Style
+		if (styleInput == nil || strings.TrimSpace(*styleInput) == "") && req.Theme != nil {
+			styleInput = req.Theme
+		}
+		if styleInput != nil {
+			trimmed := strings.TrimSpace(*styleInput)
 			if trimmed != "" {
 				if utf8.RuneCountInString(trimmed) > 100 {
 					fieldErrors["style"] = "style must not exceed 100 characters"
@@ -245,23 +250,8 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			fieldErrors["thumbnail_file_id"] = "thumbnail_file_id must be a positive integer"
 		}
 
-		// Tier ditetapkan oleh admin. Designer tidak boleh mengirim field tier.
-		if role == "designer" && req.Tier != nil {
-			c.JSON(http.StatusForbidden, gin.H{
-				"success": false,
-				"message": "Only admin can assign template tier",
-				"errors": gin.H{
-					"tier": "only_admin_can_assign_template_tier",
-				},
-			})
-			return
-		}
-		if role == "admin" {
-			if req.Tier == nil {
-				fieldErrors["tier"] = "tier is required for admin-created templates"
-			} else if *req.Tier < 1 || *req.Tier > 3 {
-				fieldErrors["tier"] = "tier must be 1, 2, or 3"
-			}
+		if req.Tier != nil && (*req.Tier < 1 || *req.Tier > 3) {
+			fieldErrors["tier"] = "tier must be 1, 2, or 3"
 		}
 
 		if len(fieldErrors) > 0 {
@@ -655,13 +645,17 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 		}
 
-		// 6. style (nullable: null = kosongkan)
-		if rawVal, present := rawMap["style"]; present {
-			if string(bytes.TrimSpace(rawVal)) == "null" {
+		// 6. style / theme (nullable: null = kosongkan)
+		rawStyleVal, hasStyle := rawMap["style"]
+		if !hasStyle {
+			rawStyleVal, hasStyle = rawMap["theme"]
+		}
+		if hasStyle {
+			if string(bytes.TrimSpace(rawStyleVal)) == "null" {
 				setFields["style"] = nil
 			} else {
 				var s string
-				if err := json.Unmarshal(rawVal, &s); err != nil {
+				if err := json.Unmarshal(rawStyleVal, &s); err != nil {
 					fieldErrors["style"] = "style must be a string"
 				} else {
 					trimmed := strings.TrimSpace(s)
@@ -722,19 +716,8 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 		}
 
-		// 9. tier hanya dapat ditetapkan atau diubah oleh admin.
+		// 9. tier (1, 2, atau 3; dapat diisi oleh designer maupun admin)
 		if rawVal, present := rawMap["tier"]; present {
-			if role != "admin" {
-				c.JSON(http.StatusForbidden, gin.H{
-					"success": false,
-					"message": "Only admin can assign or change template tier",
-					"errors": gin.H{
-						"tier": "only_admin_can_change_template_tier",
-					},
-				})
-				return
-			}
-
 			if string(bytes.TrimSpace(rawVal)) == "null" {
 				fieldErrors["tier"] = "tier cannot be null"
 			} else {

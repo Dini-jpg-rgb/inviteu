@@ -29,6 +29,52 @@ type CreateOrderItemRequest struct {
 	Quantity        int    `json:"quantity" binding:"required,gt=0"`
 }
 
+type tierSchemaCapabilities struct {
+	hasPackageTiersTable     bool
+	hasOrderItemTierSnapshot bool
+	hasPartnerPackageTiers   bool
+	hasTemplateTierCol       bool
+}
+
+func detectTierSchemaCapabilities(ctx context.Context, q mediaQueryer) tierSchemaCapabilities {
+	var caps tierSchemaCapabilities
+	_ = q.QueryRow(ctx, `
+		SELECT
+			EXISTS (
+				SELECT 1 FROM information_schema.tables
+				WHERE table_schema = current_schema() AND table_name = 'package_template_tiers'
+			),
+			EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = current_schema() AND table_name = 'order_items' AND column_name = 'allowed_template_tiers_snapshot'
+			),
+			EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = current_schema() AND table_name = 'partner_packages' AND column_name = 'allowed_template_tiers'
+			),
+			EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = current_schema() AND table_name = 'templates' AND column_name = 'tier'
+			)
+	`).Scan(
+		&caps.hasPackageTiersTable,
+		&caps.hasOrderItemTierSnapshot,
+		&caps.hasPartnerPackageTiers,
+		&caps.hasTemplateTierCol,
+	)
+	return caps
+}
+
+func maxTemplateTier(tiers []int16) int16 {
+	var maxVal int16
+	for _, t := range tiers {
+		if t > maxVal {
+			maxVal = t
+		}
+	}
+	return maxVal
+}
+
 func generateOrderNumber() (string, error) {
 	randomBytes := make([]byte, 8)
 
@@ -139,6 +185,8 @@ func CreateOrder(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		tierCaps := detectTierSchemaCapabilities(ctx, tx)
+
 		for _, item := range req.Items {
 			var itemName string
 			var unitPrice string
@@ -184,6 +232,80 @@ func CreateOrder(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
+			// Ambil daftar tier template yang diizinkan paket dan terapkan
+			// aturan Lock Anti-Downgrade (PRD v7.0 Bab 4.2).
+			var targetTiers []int16
+			if tierCaps.hasPackageTiersTable {
+				err = tx.QueryRow(
+					ctx,
+					`SELECT COALESCE(ARRAY_AGG(template_tier ORDER BY template_tier), ARRAY[]::SMALLINT[])
+					 FROM package_template_tiers
+					 WHERE package_id = $1`,
+					item.ItemReferenceID,
+				).Scan(&targetTiers)
+				if err != nil {
+					c.JSON(http.StatusInternalServerError, gin.H{
+						"success": false,
+						"message": "Could not retrieve package template tiers",
+					})
+					return
+				}
+
+				if len(targetTiers) == 0 {
+					c.JSON(http.StatusConflict, gin.H{
+						"success": false,
+						"message": "Package template tiers are not configured",
+						"errors": gin.H{
+							"package": "package_tiers_not_configured",
+						},
+					})
+					return
+				}
+
+				var currentMaxTier int16
+				if tierCaps.hasPartnerPackageTiers {
+					err = tx.QueryRow(ctx, `
+						SELECT COALESCE(MAX(t.tier_val), 0)::SMALLINT
+						FROM partner_packages pp
+						CROSS JOIN LATERAL unnest(pp.allowed_template_tiers) AS t(tier_val)
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+					`, userID).Scan(&currentMaxTier)
+				} else {
+					err = tx.QueryRow(ctx, `
+						SELECT COALESCE(MAX(ptt.template_tier), 0)::SMALLINT
+						FROM partner_packages pp
+						INNER JOIN package_template_tiers ptt ON ptt.package_id = pp.package_id
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+					`, userID).Scan(&currentMaxTier)
+				}
+				if err != nil {
+					c.JSON(http.StatusInternalServerError, gin.H{
+						"success": false,
+						"message": "Could not verify active package tier",
+					})
+					return
+				}
+
+				if currentMaxTier > 0 && maxTemplateTier(targetTiers) < currentMaxTier {
+					c.JSON(http.StatusConflict, gin.H{
+						"success": false,
+						"message": "Cannot downgrade to a lower tier package while active invitation quota remains",
+						"errors": gin.H{
+							"package": "package_downgrade_not_allowed",
+						},
+					})
+					return
+				}
+			}
+
 			// Hitung subtotal menggunakan NUMERIC PostgreSQL,
 			// bukan float64 di Go.
 			var itemSubtotal string
@@ -202,22 +324,43 @@ func CreateOrder(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
-			_, err = tx.Exec(
-				ctx,
-				`INSERT INTO order_items
-					(order_id, item_type, item_reference_id,
-					 item_name, quantity, unit_price, subtotal,
-					 invitation_quota_snapshot, duration_months_snapshot)
-				 VALUES ($1, 'package', $2, $3, $4, $5::numeric, $6::numeric, $7, $8)`,
-				orderID,
-				item.ItemReferenceID,
-				itemName,
-				item.Quantity,
-				unitPrice,
-				itemSubtotal,
-				invitationQuota,
-				durationMonths,
-			)
+			if tierCaps.hasOrderItemTierSnapshot && len(targetTiers) > 0 {
+				_, err = tx.Exec(
+					ctx,
+					`INSERT INTO order_items
+						(order_id, item_type, item_reference_id,
+						 item_name, quantity, unit_price, subtotal,
+						 invitation_quota_snapshot, duration_months_snapshot,
+						 allowed_template_tiers_snapshot)
+					 VALUES ($1, 'package', $2, $3, $4, $5::numeric, $6::numeric, $7, $8, $9)`,
+					orderID,
+					item.ItemReferenceID,
+					itemName,
+					item.Quantity,
+					unitPrice,
+					itemSubtotal,
+					invitationQuota,
+					durationMonths,
+					targetTiers,
+				)
+			} else {
+				_, err = tx.Exec(
+					ctx,
+					`INSERT INTO order_items
+						(order_id, item_type, item_reference_id,
+						 item_name, quantity, unit_price, subtotal,
+						 invitation_quota_snapshot, duration_months_snapshot)
+					 VALUES ($1, 'package', $2, $3, $4, $5::numeric, $6::numeric, $7, $8)`,
+					orderID,
+					item.ItemReferenceID,
+					itemName,
+					item.Quantity,
+					unitPrice,
+					itemSubtotal,
+					invitationQuota,
+					durationMonths,
+				)
+			}
 
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{

@@ -26,6 +26,7 @@ const (
 	GoogleDriveStateCookie  = "google_drive_oauth_state"
 	GoogleDriveBindCookie   = "google_drive_oauth_bind"
 	GoogleDriveAddonSlug    = "google-drive-connect"
+	VideoGreetingAddonSlug  = "video-greeting"
 	googleDriveCookieMaxAge = 600
 	googleDriveBindTTL      = 10 * time.Minute
 )
@@ -235,7 +236,7 @@ func DriveConnect(
 				JOIN invitations i ON i.id = e.invitation_id
 				JOIN addons a ON a.id = e.addon_id
 				WHERE i.user_id = $1
-				  AND a.slug = $2
+				  AND a.slug IN ($2, $3)
 				  AND e.status = 'active'
 				  AND (
 					  e.expires_at IS NULL
@@ -244,6 +245,7 @@ func DriveConnect(
 			)`,
 			userID,
 			GoogleDriveAddonSlug,
+			VideoGreetingAddonSlug,
 		).Scan(&hasActiveEntitlement)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{

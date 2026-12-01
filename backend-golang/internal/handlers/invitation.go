@@ -448,12 +448,25 @@ func CreateInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var templateName string
-		err = pool.QueryRow(
-			ctx,
-			`SELECT name FROM templates WHERE id = $1 AND status = 'publish'`,
-			req.TemplateID,
-		).Scan(&templateName)
+		tierCaps := detectTierSchemaCapabilities(ctx, pool)
+
+		var (
+			templateName string
+			templateTier *int16
+		)
+		if tierCaps.hasTemplateTierCol {
+			err = pool.QueryRow(
+				ctx,
+				`SELECT name, tier FROM templates WHERE id = $1 AND status = 'publish'`,
+				req.TemplateID,
+			).Scan(&templateName, &templateTier)
+		} else {
+			err = pool.QueryRow(
+				ctx,
+				`SELECT name FROM templates WHERE id = $1 AND status = 'publish'`,
+				req.TemplateID,
+			).Scan(&templateName)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{
 				"success": false,
@@ -468,6 +481,57 @@ func CreateInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 				"message": "Could not verify template",
 			})
 			return
+		}
+
+		// PRD v7.0 Bab 4.2: Verify Partner's active package allows the selected template tier
+		if templateTier != nil && (tierCaps.hasPartnerPackageTiers || tierCaps.hasPackageTiersTable) {
+			var tierAllowed bool
+			if tierCaps.hasPartnerPackageTiers {
+				err = pool.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1
+						FROM partner_packages pp
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+						  AND $2 = ANY(pp.allowed_template_tiers)
+					)
+				`, userID, *templateTier).Scan(&tierAllowed)
+			} else {
+				err = pool.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1
+						FROM partner_packages pp
+						INNER JOIN package_template_tiers ptt ON ptt.package_id = pp.package_id
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+						  AND ptt.template_tier = $2
+					)
+				`, userID, *templateTier).Scan(&tierAllowed)
+			}
+			if err != nil {
+				log.Printf("CreateInvitation: verify template tier %d for user %d: %v", *templateTier, userID, err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not verify template tier entitlement",
+				})
+				return
+			}
+			if !tierAllowed {
+				c.JSON(http.StatusForbidden, gin.H{
+					"success": false,
+					"message": "Your active package does not include access to this template tier",
+					"errors": gin.H{
+						"template": "template_tier_not_allowed",
+					},
+				})
+				return
+			}
 		}
 
 		executeTransaction := func(slugCandidate string) (*CreateInvitationResponse, error) {
