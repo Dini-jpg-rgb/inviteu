@@ -27,7 +27,7 @@ export default function DesignerProfilePage() {
             Profil Desainer Kreatif
           </h1>
           <p className="text-sm text-[#99918A] mt-0.5">
-            Sesuai PRD v3.0 Bagian 24: Profil Designer terpisah dari Profil Bisnis Partner.
+            Informasi akun dan profil desainer terpisah dari akun bisnis partner.
           </p>
         </div>
         <div className="flex items-center gap-2">

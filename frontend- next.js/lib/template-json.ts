@@ -182,6 +182,7 @@ export interface TemplateMetadata {
   author?: string;
   createdAt?: string;
   updatedAt?: string;
+  editableFields?: Array<{ block_key: string; field_key: string; label: string }>;
 }
 
 export interface DesignTokens {
@@ -488,6 +489,18 @@ export interface InviteUTemplateJSON {
   assets: TemplateAssetReference[];
   responsive: ResponsiveBreakpointConfig;
   animations?: Record<string, AnimationConfig>;
+  site_custom_code_head?: string;
+  page_custom_code_head?: string;
+  page_custom_code_footer?: string;
+  combinedRawCss?: string;
+  combinedRawHtml?: string;
+  editableFields?: { block_key: string; field_key: string; label: string }[];
+  audioUrl?: string;
+  backgroundMusic?: {
+    title?: string;
+    url?: string;
+    size?: number;
+  };
 }
 
 // =============================================================================
@@ -808,6 +821,18 @@ export interface SerializationParams {
   designTokens?: DesignTokens;
   templateId?: string | number;
   categoryId?: string | number;
+  site_custom_code_head?: string;
+  page_custom_code_head?: string;
+  page_custom_code_footer?: string;
+  combinedRawCss?: string;
+  combinedRawHtml?: string;
+  editableFields?: { block_key: string; field_key: string; label: string }[];
+  audioUrl?: string;
+  backgroundMusic?: {
+    title?: string;
+    url?: string;
+    size?: number;
+  };
 }
 
 export function serializeToTemplateJSON(
@@ -847,7 +872,7 @@ export function serializeToTemplateJSON(
     const widgetIds: string[] = [];
 
     // Separate children by kind
-    sec.children.forEach((child, childIdx) => {
+    (sec.children || []).forEach((child, childIdx) => {
       const parentSectionId = sec.id;
       const parentContainerId = child.parentContainerId;
 
@@ -1013,6 +1038,14 @@ export function serializeToTemplateJSON(
       breakpoints: BUILDER_BREAKPOINTS,
       defaultDevice: "mobile",
     },
+    site_custom_code_head: params.site_custom_code_head || (metadata as any)?.site_custom_code_head,
+    page_custom_code_head: params.page_custom_code_head || (metadata as any)?.page_custom_code_head,
+    page_custom_code_footer: params.page_custom_code_footer || (metadata as any)?.page_custom_code_footer,
+    combinedRawCss: params.combinedRawCss || (metadata as any)?.combinedRawCss,
+    combinedRawHtml: params.combinedRawHtml || (metadata as any)?.combinedRawHtml,
+    editableFields: params.editableFields || (metadata as any)?.editableFields,
+    audioUrl: (params as any).audioUrl || (metadata as any)?.audioUrl,
+    backgroundMusic: (params as any).backgroundMusic || (metadata as any)?.backgroundMusic,
   };
 }
 

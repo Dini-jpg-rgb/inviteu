@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import styles from "../../designer-workspace.module.css";
 
 interface DesignerPageHeaderProps {
   title: string;
@@ -15,8 +14,8 @@ export function DesignerPageHeader({
   actions,
 }: DesignerPageHeaderProps) {
   return (
-    <div className={`${styles.pageHeader} flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-[#EAE5DF]/60`}>
-      <div>
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-[#EAE5DF]/60 min-w-0">
+      <div className="min-w-0">
         <h1 className="font-['Playfair_Display'] text-2xl sm:text-[26px] font-semibold text-[#422B1C] tracking-tight leading-tight mb-1">
           {title}
         </h1>
@@ -27,7 +26,7 @@ export function DesignerPageHeader({
         )}
       </div>
       {actions && (
-        <div className={`${styles.pageHeaderActions} flex items-center sm:shrink-0 gap-2.5`}>
+        <div className="flex items-center sm:shrink-0 gap-2.5 min-w-0">
           {actions}
         </div>
       )}

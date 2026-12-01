@@ -4,6 +4,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -24,7 +25,58 @@ import {
   InviteUTemplateJSON,
   deserializeFromTemplateJSON,
 } from "@/lib/template-json";
+import {
+  loadTemplatesFromLocalStorageCache,
+  loadTemplatesFromIndexedDB,
+  persistTemplates,
+  exportTemplateToJSON,
+} from "@/lib/designer-storage";
 import { weddingTheme } from "./templates/themes/wedding";
+
+export interface SubmissionHistoryItem {
+  id: string;
+  date: string;
+  templateVersion: string;
+  previousStatus: string;
+  currentStatus: string;
+  actor: "Desainer" | "Kurator (Simulasi)" | "Sistem";
+  note?: string;
+}
+
+export interface TemplateVersionSnapshot {
+  version: string;
+  createdAt: string;
+  statusAtVersion: string;
+  summary: string;
+  sectionCount: number;
+  themeName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  snapshotData?: Record<string, unknown>;
+}
+
+export function bumpSemver(
+  version: string,
+  type: "patch" | "minor" | "major" = "patch"
+): string {
+  const clean = (version || "1.0.0").replace(/^v/i, "").trim();
+  const parts = clean.split(".").map((n) => parseInt(n, 10) || 0);
+  while (parts.length < 3) parts.push(0);
+
+  if (type === "major") {
+    return `${parts[0] + 1}.0.0`;
+  }
+  if (type === "minor") {
+    return `${parts[0]}.${parts[1] + 1}.0`;
+  }
+  return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+}
+
+export interface EditableFieldDefinition {
+  block_key: string;
+  field_key: string;
+  label: string;
+}
 
 export interface LocalDesignerTemplate {
   id: number;
@@ -45,13 +97,32 @@ export interface LocalDesignerTemplate {
   thumbnail: string;
   builderDocument?: BuilderDocument;
   version: string;
+  submissionHistory?: SubmissionHistoryItem[];
+  versionHistory?: TemplateVersionSnapshot[];
   created_at: string;
   updated_at: string;
   sections: SectionConfig[];
+  site_custom_code_head?: string;
+  page_custom_code_head?: string;
+  page_custom_code_footer?: string;
+  combinedRawCss?: string;
+  combinedRawHtml?: string;
+  initialCombinedRawHtml?: string;
+  editableFields?: EditableFieldDefinition[];
+  audioUrl?: string;
+  backgroundMusic?: {
+    title?: string;
+    url?: string;
+    size?: number;
+  };
+  defaultSimulationData?: Record<string, string>;
+  photoOverrides?: Record<string, string>;
+  mapOverrides?: Record<string, string>;
 }
 
 interface DesignerTemplatesContextValue {
   templates: LocalDesignerTemplate[];
+  isInitialized: boolean;
   getTemplate: (id: string) => LocalDesignerTemplate | undefined;
   saveTemplate: (template: LocalTemplateUpdateInput) => number;
   saveBuilderDraft: (
@@ -75,9 +146,27 @@ interface DesignerTemplatesContextValue {
   duplicateTemplate: (id: number) => number | undefined;
   renameTemplate: (id: number, newName: string) => void;
   createRevision: (id: number) => number | undefined;
-  submitForReview: (id: number) => void;
+  submitForReview: (id: number, note?: string) => void;
+  simulateReviewAction: (
+    id: number,
+    action: "approve" | "request_revision" | "reject" | "reset_draft",
+    note?: string
+  ) => void;
+  createRevisedVersion: (
+    id: number,
+    versionBump?: "patch" | "minor" | "major",
+    changeNote?: string
+  ) => number | undefined;
+  saveVersionSnapshot: (id: number, summary?: string) => void;
+  rollbackToVersion: (id: number, targetVersion: string) => void;
+  updateTemplateStatus: (
+    id: number,
+    status: string,
+    rejectionNote?: string | null
+  ) => void;
   deleteTemplate: (id: number) => void;
-  importTemplate: (templateJSON: InviteUTemplateJSON) => number;
+  importTemplate: (templateInput: InviteUTemplateJSON | LocalDesignerTemplate) => number;
+  exportTemplate: (id: number) => void;
 }
 
 export interface NewLocalTemplateInput {
@@ -101,6 +190,21 @@ type LocalTemplateUpdateInput = TemplateDataInput &
       | "category_name"
       | "style"
       | "thumbnail"
+      | "packageTier"
+      | "themeId"
+      | "themeConfig"
+      | "site_custom_code_head"
+      | "page_custom_code_head"
+      | "page_custom_code_footer"
+      | "combinedRawCss"
+      | "combinedRawHtml"
+      | "initialCombinedRawHtml"
+      | "editableFields"
+      | "audioUrl"
+      | "backgroundMusic"
+      | "defaultSimulationData"
+      | "photoOverrides"
+      | "mapOverrides"
     >
   >;
 
@@ -124,7 +228,7 @@ function createDemoBuilderDocument(
     coupleChild.props.text = coupleTitle || "MOGRAN & LAURA";
   }
 
-  const eventSectionId = `sec-demo-event-${Date.now()}`;
+  const eventSectionId = "sec-demo-event-seed";
   const eventSection: BuilderSection = {
     id: eventSectionId,
     kind: "section",
@@ -226,6 +330,41 @@ function createDemoTemplate(
       : section
   );
 
+  const initialHistory: SubmissionHistoryItem[] = [
+    {
+      id: `sub-init-${id}`,
+      date: timestamp,
+      templateVersion: "1.0.0",
+      previousStatus: "draft",
+      currentStatus: status,
+      actor: status === "rejected" ? "Kurator (Simulasi)" : "Desainer",
+      note:
+        status === "rejected"
+          ? rejectionNote || "Perlu revisi sesuai instruksi kurator."
+          : status === "in_review"
+          ? "Pengajuan template ke antrean kurator."
+          : "Inisialisasi template baru.",
+    },
+  ];
+
+  const initialVersions: TemplateVersionSnapshot[] = [
+    {
+      version: "1.0.0",
+      createdAt: timestamp,
+      statusAtVersion: status,
+      summary: "Versi rilis awal template",
+      sectionCount: sections.length,
+      themeName: "Botanical",
+      primaryColor: "#6f7f5f",
+      secondaryColor: "#455633",
+      snapshotData: {
+        sections: JSON.parse(JSON.stringify(sections)),
+        primaryColor: "#6f7f5f",
+        secondaryColor: "#455633",
+      },
+    },
+  ];
+
   return {
     id,
     designer_id: 1,
@@ -244,7 +383,9 @@ function createDemoTemplate(
     secondaryColor: "#455633",
     thumbnail: weddingTheme.thumbnail,
     builderDocument: createDemoBuilderDocument(name, coupleTitle),
-    version: "1.0",
+    version: "1.0.0",
+    submissionHistory: initialHistory,
+    versionHistory: initialVersions,
     created_at: timestamp,
     updated_at: timestamp,
     sections,
@@ -252,7 +393,7 @@ function createDemoTemplate(
 }
 
 function createInitialTemplates(): LocalDesignerTemplate[] {
-  const timestamp = new Date().toISOString();
+  const timestamp = "2026-01-01T00:00:00.000Z";
   return [
     createDemoTemplate(
       701,
@@ -284,15 +425,79 @@ function createInitialTemplates(): LocalDesignerTemplate[] {
   ];
 }
 
+// Runtime in-memory cache singleton to avoid re-reading and re-parsing heavy JSON on route transitions
+let inMemoryTemplatesCache: LocalDesignerTemplate[] | null = null;
+let isMemoryCacheInitialized = false;
+
 export function DesignerTemplatesProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [templates, setTemplates] = useState<LocalDesignerTemplate[]>(
-    createInitialTemplates
-  );
+  const [templates, setTemplates] = useState<LocalDesignerTemplate[]>(() => {
+    if (inMemoryTemplatesCache && inMemoryTemplatesCache.length > 0) {
+      return inMemoryTemplatesCache;
+    }
+    return createInitialTemplates();
+  });
+  const [isInitialized, setIsInitialized] = useState(() => isMemoryCacheInitialized);
   const nextId = useRef(704);
+
+  // Sync templates on mount: use memory cache if available, otherwise read once from storage
+  useEffect(() => {
+    if (isMemoryCacheInitialized && inMemoryTemplatesCache && inMemoryTemplatesCache.length > 0) {
+      return;
+    }
+
+    let active = true;
+
+    // 1. Load from LocalStorage cache after mount to avoid server-client hydration mismatch
+    const cached = loadTemplatesFromLocalStorageCache();
+    if (cached && cached.length > 0) {
+      inMemoryTemplatesCache = cached;
+      setTemplates(cached);
+      const maxId = Math.max(
+        ...cached.map((t) => (typeof t.id === "number" ? t.id : 700)),
+        703
+      );
+      nextId.current = maxId + 1;
+    }
+
+    // 2. Reconcile with IndexedDB
+    loadTemplatesFromIndexedDB().then((stored) => {
+      if (active) {
+        if (stored && stored.length > 0) {
+          inMemoryTemplatesCache = stored;
+          setTemplates(stored);
+          const maxId = Math.max(
+            ...stored.map((t) => (typeof t.id === "number" ? t.id : 700)),
+            703
+          );
+          nextId.current = maxId + 1;
+        } else if (!cached || cached.length === 0) {
+          const initial = createInitialTemplates();
+          inMemoryTemplatesCache = initial;
+          persistTemplates(initial);
+        }
+        isMemoryCacheInitialized = true;
+        setIsInitialized(true);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist templates to IndexedDB & LocalStorage on changes after initialization
+  useEffect(() => {
+    if (templates.length > 0) {
+      inMemoryTemplatesCache = templates;
+    }
+    if (isInitialized && templates.length > 0) {
+      persistTemplates(templates);
+    }
+  }, [templates, isInitialized]);
 
   const getTemplate = useCallback(
     (id: string) =>
@@ -320,6 +525,9 @@ export function DesignerTemplatesProvider({
         input.category_name ?? existing?.category_name ?? "Wedding",
       style: input.style ?? existing?.style ?? input.themeCategory ?? "Classic",
       themeCategory: input.themeCategory ?? existing?.themeCategory ?? input.style ?? "Classic",
+      packageTier: input.packageTier ?? existing?.packageTier ?? "basic",
+      themeId: input.themeId ?? existing?.themeId ?? "theme-wedding-botanical",
+      themeConfig: input.themeConfig ?? existing?.themeConfig ?? {},
       status: "draft",
       rejection_note: null,
       primaryColor: input.primaryColor || existing?.primaryColor || "#6f7f5f",
@@ -334,6 +542,34 @@ export function DesignerTemplatesProvider({
         input.sections !== undefined
           ? input.sections
           : existing?.sections ?? [],
+      site_custom_code_head: input.site_custom_code_head ?? existing?.site_custom_code_head,
+      page_custom_code_head: input.page_custom_code_head ?? existing?.page_custom_code_head,
+      page_custom_code_footer: input.page_custom_code_footer ?? existing?.page_custom_code_footer,
+      combinedRawCss: input.combinedRawCss ?? existing?.combinedRawCss,
+      combinedRawHtml: input.combinedRawHtml ?? existing?.combinedRawHtml,
+      initialCombinedRawHtml:
+        input.initialCombinedRawHtml ??
+        existing?.initialCombinedRawHtml ??
+        input.combinedRawHtml ??
+        existing?.combinedRawHtml,
+      editableFields: input.editableFields ?? existing?.editableFields,
+      audioUrl: input.audioUrl !== undefined ? input.audioUrl : existing?.audioUrl,
+      backgroundMusic:
+        input.backgroundMusic !== undefined
+          ? input.backgroundMusic
+          : existing?.backgroundMusic,
+      defaultSimulationData:
+        input.defaultSimulationData !== undefined
+          ? input.defaultSimulationData
+          : existing?.defaultSimulationData,
+      photoOverrides:
+        input.photoOverrides !== undefined
+          ? input.photoOverrides
+          : existing?.photoOverrides,
+      mapOverrides:
+        input.mapOverrides !== undefined
+          ? input.mapOverrides
+          : existing?.mapOverrides,
     };
 
     setTemplates((current) =>
@@ -663,21 +899,262 @@ export function DesignerTemplatesProvider({
     [templates]
   );
 
-  const submitForReview = useCallback((id: number) => {
+  const submitForReview = useCallback((id: number, note?: string) => {
+    const timestamp = new Date().toISOString();
     setTemplates((current) =>
-      current.map((template) =>
-        template.id === id &&
-        ["draft", "rejected", "revision"].includes(
-          template.status.toLowerCase()
-        )
-          ? {
-              ...template,
-              status: "in_review",
-              rejection_note: null,
-              updated_at: new Date().toISOString(),
-            }
-          : template
-      )
+      current.map((template) => {
+        if (
+          template.id === id &&
+          ["draft", "rejected", "revision"].includes(
+            template.status.toLowerCase()
+          )
+        ) {
+          const historyEntry: SubmissionHistoryItem = {
+            id: `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            date: timestamp,
+            templateVersion: template.version || "1.0.0",
+            previousStatus: template.status,
+            currentStatus: "in_review",
+            actor: "Desainer",
+            note: note || "Pengajuan review template ke antrean kurator (Simulasi Lokal).",
+          };
+
+          return {
+            ...template,
+            status: "in_review",
+            rejection_note: null,
+            updated_at: timestamp,
+            submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
+          };
+        }
+        return template;
+      })
+    );
+  }, []);
+
+  const simulateReviewAction = useCallback(
+    (
+      id: number,
+      action: "approve" | "request_revision" | "reject" | "reset_draft",
+      note?: string
+    ) => {
+      const timestamp = new Date().toISOString();
+      setTemplates((current) =>
+        current.map((template) => {
+          if (template.id !== id) return template;
+
+          let targetStatus = template.status;
+          let actor: "Desainer" | "Kurator (Simulasi)" | "Sistem" = "Kurator (Simulasi)";
+          let newRejectionNote = template.rejection_note;
+          let actionNote = note || "";
+
+          if (action === "approve") {
+            targetStatus = "approved";
+            newRejectionNote = null;
+            actionNote =
+              note || "Template disetujui kurator. Memenuhi standar katalog resmi InviteU.";
+          } else if (action === "request_revision") {
+            targetStatus = "revision";
+            newRejectionNote =
+              note || "Mohon periksa kembali kontras tipografi dan kelengkapan section acara.";
+            actionNote = newRejectionNote;
+          } else if (action === "reject") {
+            targetStatus = "rejected";
+            newRejectionNote =
+              note || "Template ditolak karena belum memenuhi kriteria visual dan format katalog.";
+            actionNote = newRejectionNote;
+          } else if (action === "reset_draft") {
+            targetStatus = "draft";
+            actor = "Desainer";
+            actionNote =
+              note || "Status template di-reset kembali ke status Draft untuk modifikasi mandiri.";
+          }
+
+          const historyEntry: SubmissionHistoryItem = {
+            id: `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            date: timestamp,
+            templateVersion: template.version || "1.0.0",
+            previousStatus: template.status,
+            currentStatus: targetStatus,
+            actor,
+            note: actionNote,
+          };
+
+          return {
+            ...template,
+            status: targetStatus,
+            rejection_note: newRejectionNote,
+            updated_at: timestamp,
+            submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const createRevisedVersion = useCallback(
+    (
+      id: number,
+      versionBump: "patch" | "minor" | "major" = "patch",
+      changeNote?: string
+    ): number | undefined => {
+      const timestamp = new Date().toISOString();
+      let targetId: number | undefined;
+
+      setTemplates((current) =>
+        current.map((template) => {
+          if (template.id !== id) return template;
+
+          targetId = template.id;
+          const oldVersion = template.version || "1.0.0";
+          const newVersion = bumpSemver(oldVersion, versionBump);
+
+          // 1. Simpan snapshot versi sebelumnya ke versionHistory
+          const snapshot: TemplateVersionSnapshot = {
+            version: oldVersion,
+            createdAt: template.updated_at || timestamp,
+            statusAtVersion: template.status,
+            summary:
+              changeNote ||
+              `Snapshot sebelum pembaruan ke v${newVersion} (Status sebelumnya: ${template.status})`,
+            sectionCount: (template.sections || []).length,
+            themeName: template.themeCategory || template.style || "Default",
+            primaryColor: template.primaryColor,
+            secondaryColor: template.secondaryColor,
+            snapshotData: {
+              sections: JSON.parse(JSON.stringify(template.sections || [])),
+              builderDocument: template.builderDocument
+                ? JSON.parse(JSON.stringify(template.builderDocument))
+                : undefined,
+              themeConfig: template.themeConfig
+                ? JSON.parse(JSON.stringify(template.themeConfig))
+                : {},
+              primaryColor: template.primaryColor,
+              secondaryColor: template.secondaryColor,
+              site_custom_code_head: template.site_custom_code_head,
+              page_custom_code_head: template.page_custom_code_head,
+              page_custom_code_footer: template.page_custom_code_footer,
+              combinedRawCss: template.combinedRawCss,
+              combinedRawHtml: template.combinedRawHtml,
+              editableFields: template.editableFields,
+            },
+          };
+
+          // 2. Buat entri linimasa riwayat
+          const historyEntry: SubmissionHistoryItem = {
+            id: `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            date: timestamp,
+            templateVersion: newVersion,
+            previousStatus: template.status,
+            currentStatus: "draft",
+            actor: "Desainer",
+            note:
+              changeNote ||
+              `Revisi baru dibuat (v${newVersion}) dari versi sebelumnya (v${oldVersion}).`,
+          };
+
+          return {
+            ...template,
+            version: newVersion,
+            status: "draft", // kembali ke draft sehingga desainer bisa mengelola
+            rejection_note: null,
+            updated_at: timestamp,
+            versionHistory: [snapshot, ...(template.versionHistory || [])],
+            submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
+          };
+        })
+      );
+
+      return targetId;
+    },
+    []
+  );
+
+  const saveVersionSnapshot = useCallback((id: number, summary?: string) => {
+    const timestamp = new Date().toISOString();
+    setTemplates((current) =>
+      current.map((template) => {
+        if (template.id !== id) return template;
+
+        const snapshot: TemplateVersionSnapshot = {
+          version: template.version || "1.0.0",
+          createdAt: timestamp,
+          statusAtVersion: template.status,
+          summary:
+            summary ||
+            `Manual snapshot tersimpan pada ${new Date().toLocaleTimeString("id-ID")}`,
+          sectionCount: (template.sections || []).length,
+          themeName: template.themeCategory || template.style || "Default",
+          primaryColor: template.primaryColor,
+          secondaryColor: template.secondaryColor,
+          snapshotData: {
+            sections: JSON.parse(JSON.stringify(template.sections || [])),
+            builderDocument: template.builderDocument
+              ? JSON.parse(JSON.stringify(template.builderDocument))
+              : undefined,
+            themeConfig: template.themeConfig
+              ? JSON.parse(JSON.stringify(template.themeConfig))
+              : {},
+            primaryColor: template.primaryColor,
+            secondaryColor: template.secondaryColor,
+            site_custom_code_head: template.site_custom_code_head,
+            page_custom_code_head: template.page_custom_code_head,
+            page_custom_code_footer: template.page_custom_code_footer,
+            combinedRawCss: template.combinedRawCss,
+            combinedRawHtml: template.combinedRawHtml,
+            editableFields: template.editableFields,
+          },
+        };
+
+        return {
+          ...template,
+          updated_at: timestamp,
+          versionHistory: [snapshot, ...(template.versionHistory || [])],
+        };
+      })
+    );
+  }, []);
+
+  const rollbackToVersion = useCallback((id: number, targetVersion: string) => {
+    const timestamp = new Date().toISOString();
+    setTemplates((current) =>
+      current.map((template) => {
+        if (template.id !== id) return template;
+
+        const snapshot = template.versionHistory?.find((v) => v.version === targetVersion);
+        if (!snapshot || !snapshot.snapshotData) return template;
+
+        const data = snapshot.snapshotData as any;
+
+        const historyEntry: SubmissionHistoryItem = {
+          id: `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          date: timestamp,
+          templateVersion: template.version,
+          previousStatus: template.status,
+          currentStatus: "draft",
+          actor: "Desainer",
+          note: `Rollback konfigurasi template ke snapshot versi v${targetVersion}.`,
+        };
+
+        return {
+          ...template,
+          status: "draft",
+          sections: data.sections || template.sections,
+          builderDocument: data.builderDocument || template.builderDocument,
+          primaryColor: data.primaryColor || template.primaryColor,
+          secondaryColor: data.secondaryColor || template.secondaryColor,
+          themeConfig: data.themeConfig || template.themeConfig,
+          site_custom_code_head: data.site_custom_code_head ?? template.site_custom_code_head,
+          page_custom_code_head: data.page_custom_code_head ?? template.page_custom_code_head,
+          page_custom_code_footer: data.page_custom_code_footer ?? template.page_custom_code_footer,
+          combinedRawCss: data.combinedRawCss ?? template.combinedRawCss,
+          combinedRawHtml: data.combinedRawHtml ?? template.combinedRawHtml,
+          editableFields: data.editableFields ?? template.editableFields,
+          updated_at: timestamp,
+          submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
+        };
+      })
     );
   }, []);
 
@@ -709,7 +1186,14 @@ export function DesignerTemplatesProvider({
     );
   }, []);
 
-  const importTemplate = useCallback((templateJSON: InviteUTemplateJSON): number => {
+  const importTemplate = useCallback((templateInput: InviteUTemplateJSON | LocalDesignerTemplate): number => {
+    if ("builderDocument" in templateInput && "slug" in templateInput) {
+      const direct = templateInput as LocalDesignerTemplate;
+      setTemplates((current) => [direct, ...current.filter((t) => t.id !== direct.id)]);
+      return direct.id;
+    }
+
+    const templateJSON = templateInput as InviteUTemplateJSON;
     const id = nextId.current++;
     const timestamp = new Date().toISOString();
     const deserialized = deserializeFromTemplateJSON(templateJSON);
@@ -735,17 +1219,58 @@ export function DesignerTemplatesProvider({
       version: "1.0",
       created_at: timestamp,
       updated_at: timestamp,
-      sections: [],
+      sections: (deserialized.document?.sections as any) || (templateJSON.sections as any) || [],
       builderDocument: deserialized.document,
+      site_custom_code_head: (templateJSON as any).site_custom_code_head,
+      page_custom_code_head: (templateJSON as any).page_custom_code_head,
+      page_custom_code_footer: (templateJSON as any).page_custom_code_footer,
+      combinedRawCss: (templateJSON as any).combinedRawCss,
+      combinedRawHtml: (templateJSON as any).combinedRawHtml,
+      initialCombinedRawHtml: (templateJSON as any).combinedRawHtml,
+      editableFields: (templateJSON as any).editableFields,
+      audioUrl: (templateJSON as any).audioUrl,
+      backgroundMusic: (templateJSON as any).backgroundMusic,
+      defaultSimulationData: (templateJSON as any).defaultSimulationData,
     };
 
     setTemplates((current) => [imported, ...current]);
     return id;
   }, []);
 
+  const updateTemplateStatus = useCallback(
+    (id: number, status: string, rejectionNote?: string | null) => {
+      setTemplates((current) =>
+        current.map((template) =>
+          template.id === id
+            ? {
+                ...template,
+                status,
+                rejection_note:
+                  rejectionNote !== undefined
+                    ? rejectionNote
+                    : template.rejection_note,
+                updated_at: new Date().toISOString(),
+              }
+            : template
+        )
+      );
+    },
+    []
+  );
+
+  const exportTemplate = useCallback(
+    (id: number) => {
+      const target = templates.find((t) => t.id === id);
+      if (!target) return;
+      exportTemplateToJSON(target);
+    },
+    [templates]
+  );
+
   const value = useMemo(
     () => ({
       templates,
+      isInitialized,
       getTemplate,
       saveTemplate,
       saveBuilderDraft,
@@ -754,11 +1279,18 @@ export function DesignerTemplatesProvider({
       renameTemplate,
       createRevision,
       submitForReview,
+      simulateReviewAction,
+      createRevisedVersion,
+      saveVersionSnapshot,
+      rollbackToVersion,
+      updateTemplateStatus,
       deleteTemplate,
       importTemplate,
+      exportTemplate,
     }),
     [
       templates,
+      isInitialized,
       getTemplate,
       saveTemplate,
       saveBuilderDraft,
@@ -767,8 +1299,14 @@ export function DesignerTemplatesProvider({
       renameTemplate,
       createRevision,
       submitForReview,
+      simulateReviewAction,
+      createRevisedVersion,
+      saveVersionSnapshot,
+      rollbackToVersion,
+      updateTemplateStatus,
       deleteTemplate,
       importTemplate,
+      exportTemplate,
     ]
   );
 

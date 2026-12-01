@@ -4,20 +4,15 @@ import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Clock,
   AlertCircle,
   CheckCircle2,
-  Edit3,
   Eye,
-  Filter,
-  ArrowRight,
 } from "lucide-react";
 import {
   Button,
   Card,
   Empty,
   Segmented,
-  Space,
   Tag,
   Typography,
 } from "antd";
@@ -25,7 +20,7 @@ import { DesignerPageHeader } from "../components/DesignerPageHeader";
 import { useDesignerTemplates } from "../DesignerTemplatesContext";
 import { DesignerStatusTag } from "../components/DesignerStatusTag";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface RevisionEntry {
   templateId: number | string;
@@ -190,7 +185,7 @@ export default function DesignerRevisionsPage() {
                       <DesignerStatusTag status={entry.status} />
                     </div>
 
-                    <Text className="block text-xs text-[#99918A] mb-3">
+                    <Text suppressHydrationWarning className="block text-xs text-[#99918A] mb-3">
                       Kategori: {entry.category} · Tanggal Evaluasi: {entry.date} · Evaluator: Tim Kurator InviteU
                     </Text>
 
@@ -218,14 +213,14 @@ export default function DesignerRevisionsPage() {
                 {/* Right: Action Buttons */}
                 <div className="flex shrink-0 items-center sm:flex-col sm:items-end gap-2">
                   {entry.isIssue ? (
-                    <Link href={`/designer/templates/${entry.templateId}/edit`}>
+                    <Link href={`/designer/templates/${entry.templateId}`}>
                       <Button
                         type="primary"
                         danger
-                        icon={<Edit3 size={13} strokeWidth={2} />}
+                        icon={<Eye size={13} strokeWidth={2} />}
                         className="!rounded-lg text-xs !bg-[#CB3025] !border-[#CB3025]"
                       >
-                        Perbaiki di Builder
+                        Periksa Catatan Revisi
                       </Button>
                     </Link>
                   ) : (

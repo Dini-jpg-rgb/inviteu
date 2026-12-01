@@ -823,9 +823,20 @@ export function renderSectionWidget(
   section: SectionConfig,
   isEditMode: boolean = false
 ): React.ReactNode {
+  // Jika section memiliki raw_html dari Elementor / UiChemy, render langsung tanpa fallback
+  const rawHtml = (section as any).raw_html || (section.settings as any)?.raw_html;
+  if (rawHtml && typeof rawHtml === "string") {
+    return (
+      <div
+        className="elementor-widget-uichemy-composer w-full overflow-hidden"
+        dangerouslySetInnerHTML={{ __html: rawHtml }}
+      />
+    );
+  }
+
   const master = getWidgetDefinition(section.type);
 
-  if (!master || !master.renderer) {
+  if (!master || !master.renderer || master.renderer === FallbackWidget) {
     return (
       <FallbackWidget
         id={section.id}
