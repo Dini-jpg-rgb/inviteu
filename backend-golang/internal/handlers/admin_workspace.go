@@ -138,7 +138,6 @@ func MountAdminWorkspaceRoutes(
 	admin.Use(middleware.RequireRole("admin"))
 	{
 		admin.GET("/dashboard/summary", GetAdminDashboardSummary(pool))
-		admin.GET("/reports/sales-revenue", GetAdminDashboardSummary(pool))
 		admin.GET("/transactions", GetAdminTransactions(pool))
 		admin.GET("/transactions/export", ExportAdminTransactionsCSV(pool))
 		admin.GET("/transactions/:id", GetAdminTransactionByID(pool))

@@ -422,6 +422,8 @@ Ringkasan endpoint undangan dan builder:
 | POST   | `/api/v1/invitations/:id/media`     | Partner | Mengunggah media undangan (JPEG, PNG, MP3) ke Google Drive partner | Diimplementasikan |
 | GET    | `/api/v1/invitations/:id/media`     | Partner | Melihat daftar media pada working version undangan | Diimplementasikan |
 | DELETE | `/api/v1/invitations/:id/media/:media_id` | Partner | Menghapus media dari versi draft undangan (dan best-effort hapus di Google Drive) | Diimplementasikan |
+| GET    | `/api/v1/invitations/:id/media/:media_id/content` | Partner | Streaming konten biner media pada working version undangan (owner preview) | Diimplementasikan |
+| GET    | `/api/v1/public/invitations/:slug/media/:media_id` | Publik | Streaming konten biner media pada versi published undangan untuk tamu | Diimplementasikan |
 
 #### 5.4.1 POST /api/v1/invitations
 - **Akses**: Partner terautentikasi (`RequireRole("partner")`).
@@ -2064,11 +2066,177 @@ Modul Invitation Media memfasilitasi partner untuk mengunggah gambar galeri (`im
 
 ---
 
-## 16. Guest Media / Video Greeting & Export CSV RSVP (PRD v7.0)
+### 15.4. Stream Owner Invitation Media Content (Preview Partner)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/invitations/:id/media/:media_id/content`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Otorisasi**: Hanya partner pemilik undangan (tidak di-gate masa aktif add-on `google-drive-connect`).
+- **Resolusi Working Version**: Mengambil media dari *working version* undangan (versi `'draft'` terbaru; bila tidak ada, fallback ke `published_version_id`; bila masih tidak ada, fallback ke versi `'published'` terbaru) dalam 1 query SQL.
+
+#### Path & Request Headers
+
+| Parameter / Header | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `:id` | integer (path) | Ya | ID undangan (`> 0`). |
+| `:media_id` | integer (path) | Ya | ID media (`invitation_media.id > 0`). |
+| `Range` | string (header) | Tidak | Dukungan *partial content* sesuai RFC 9110: `bytes=start-end`, `bytes=start-`, atau `bytes=-suffix`. Multi-range (mengandung koma) diabaikan dan dilayani penuh dengan `200 OK`. |
+
+#### Response Sukses (`200 OK` / `206 Partial Content`)
+
+- **Body**: Stream biner file langsung dari Google Drive (`io.Copy`, tanpa membaca seluruh file ke memori server).
+- **Response Headers**:
+  - `Content-Type`: Diambil dari `storage_files.mime_type` dengan whitelist (`image/jpeg`, `image/png`, `audio/mpeg`; selain itu `application/octet-stream`), **bukan** dari header Google Drive.
+  - `X-Content-Type-Options: nosniff`
+  - `Accept-Ranges: bytes`
+  - `Content-Disposition: inline; filename="..."` (nama file disanitasi dan diformat dengan `mime.FormatMediaType` agar karakter non-ASCII aman).
+  - `Cache-Control: private, no-store`
+  - `Content-Length`: Ukuran byte stream yang dikirim (bila tersedia).
+  - `Content-Range`: `bytes start-end/total` (khusus pada `206 Partial Content`).
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | `errors` Key | Nilai Kode Error (`errors.<key>`) | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `400 Bad Request` | `id` | `"invalid_invitation_id"` | Path parameter `:id` bukan integer positif (`<= 0` atau bukan angka). |
+| `400 Bad Request` | `media_id` | `"invalid_media_id"` | Path parameter `:media_id` bukan integer positif (`<= 0` atau bukan angka). |
+| `401 Unauthorized` | - | - | Token JWT tidak disertakan atau tidak valid. |
+| `403 Forbidden` | - | - | Role pengguna bukan `partner`. |
+| `404 Not Found` | - | - | Undangan tidak ditemukan atau milik partner lain (`"message": "Invitation not found"`), atau media tidak ditemukan / bukan milik working version / sudah di-*soft-delete* / tidak ada di Google Drive (`"message": "Media not found"`). |
+| `409 Conflict` | `drive` | `"drive_not_connected"` | Partner belum menghubungkan akun Google Drive. |
+| `409 Conflict` | `drive` | `"drive_revoked"` | Kredensial Google Drive berstatus `'revoked'` di database, atau Google mengembalikan `invalid_grant` saat pertukaran token (status di DB otomatis diperbarui menjadi `'revoked'`). |
+| `416 Range Not Satisfiable` | - | - | Header `Range` memiliki format tidak valid atau `start >= size` (disertai header `Content-Range: bytes */<size>`). |
+| `500 Internal Server Error` | - | - | Kegagalan komunikasi dengan Google Drive API (`"message": "Could not retrieve media"`) atau kesalahan database internal sebelum streaming dimulai. |
+
+---
+
+### 15.5. Stream Public Invitation Media (Tamu Publik)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/public/invitations/:slug/media/:media_id`
+- **Autentikasi**: Publik (tanpa login).
+- **Otorisasi & Isolasi Versi**: Hanya melayani media yang terikat pada versi yang sedang dipublikasikan (`invitations.published_version_id = invitation_versions.id` dengan `invitations.status = 'published'`, `invitation_versions.status = 'published'`, dan `invitations.expired_at IS NULL OR invitations.expired_at > CURRENT_TIMESTAMP`) serta `storage_files.deleted_at IS NULL`. Media dari versi `'draft'` tidak pernah terekspos ke rute publik.
+
+#### Path & Request Headers
+
+| Parameter / Header | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `:slug` | string (path) | Ya | Slug unik undangan yang telah dipublikasikan (`1..255` karakter). |
+| `:media_id` | integer (path) | Ya | ID media (`invitation_media.id > 0`). |
+| `If-None-Match` | string (header) | Tidak | Validasi cache terhadap `ETag`. Bila cocok dan request tidak membawa header `Range`, server membalas `304 Not Modified` tanpa memanggil Google Drive API. |
+| `Range` | string (header) | Tidak | Single byte-range (`bytes=start-end`, `bytes=start-`, `bytes=-suffix`) diteruskan ke Google Drive (`206 Partial Content`). Multi-range diabaikan dan dilayani penuh (`200 OK`). |
+
+#### Response Sukses (`200 OK` / `206 Partial Content` / `304 Not Modified`)
+
+- **Body**: Stream biner file langsung dari Google Drive (`200`/`206`), atau kosong (`304`).
+- **Response Headers**:
+  - `Content-Type`: Whitelist dari `storage_files.mime_type` (`image/jpeg`, `image/png`, `audio/mpeg`; selain itu `application/octet-stream`).
+  - `X-Content-Type-Options: nosniff`
+  - `Accept-Ranges: bytes`
+  - `Content-Disposition: inline; filename="..."` (via `mime.FormatMediaType`).
+  - `Cache-Control: public, max-age=300` (5 menit).
+  - `ETag`: `"m-<media_id>-<storage_file_id>-<size>-<updated_at_nano>"` (deterministik tanpa mengekspos `file_id` Google Drive).
+  - `Content-Length` & `Content-Range` (untuk `206 Partial Content`).
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | Body / Pesan | Header Tambahan | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `404 Not Found` (Seragam) | `{"success": false, "message": "Media not found"}` | `Cache-Control: no-store` | `:slug` atau `:media_id` tidak valid, undangan tidak ditemukan, berstatus `'draft'`, sudah `'expired'`, media milik undangan lain, media dari versi `'draft'`, media sudah *soft-deleted*, kredensial Google Drive partner tidak ada / `'revoked'` / `invalid_grant`, atau file tidak ditemukan di Google Drive (`404`). |
+| `416 Range Not Satisfiable` | `{"success": false, "message": "Requested range not satisfiable"}` | `Cache-Control: no-store`, `Content-Range: bytes */<size>` | Format header `Range` rusak atau `start >= size`. |
+| `500 Internal Server Error` | `{"success": false, "message": "Could not retrieve media"}` | `Cache-Control: no-store` | Kegagalan komunikasi dengan Google Drive API (5xx/timeout) atau kesalahan database sebelum header stream dikirim. |
+
+#### Catatan Arsitektur, Keamanan, & Operasional Streaming
+1. **HTTP Client Khusus Streaming (Tanpa Total Timeout)**:
+   - Pemanggilan `GoogleStorage.OpenFile` menggunakan client HTTP streaming yang tidak membatasi total waktu pembacaan body (`http.Client.Timeout = 0`), melainkan membatasi waktu tunggu header (`ResponseHeaderTimeout = 15s`) dan mengikat siklus hidup stream pada context request klien. Hal ini mencegah terputusnya pemutaran audio/video berukuran besar pada koneksi tamu yang lambat.
+2. **Kerahasiaan ID Drive & Pencegahan Open Proxy**:
+   - Klien hanya mengirimkan integer `:media_id`. `storage_files.file_id` (ID Google Drive) hanya diambil dari hasil join database dan tidak pernah disertakan pada header (`ETag`, `Content-Disposition`) maupun body error.
+3. **CORS & Rate Limiting**:
+   - Apabila frontend memanggil endpoint streaming lintas origin (misalnya melalui elemen `<audio>`/`<img>` dengan `crossorigin` atau `fetch` dengan header `Range`), reverse proxy / CORS perlu mengizinkan header request `Range` dan `If-None-Match` serta mengekspos header response `Accept-Ranges`, `Content-Range`, `Content-Length`, dan `ETag`.
+   - Endpoint publik ini belum memiliki middleware rate limiter di aplikasi Go; pembatasan laju (*rate limiting*) terhadap scraping/penyalahgunaan bandwidth sebaiknya diterapkan di level reverse proxy / API Gateway / CDN (bersama pemanfaatan `Cache-Control: public, max-age=300` dan `ETag`).
+
+---
+
+## 16. Admin Reports (Sales & Revenue)
+
+### 16.1. Get Sales & Revenue Report
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/reports/sales-revenue`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("admin")`)
+- **Otorisasi**: Hanya `admin` (murni baca dan agregasi dari `payments` dan `order_items`, tidak menulis ke tabel mana pun).
+
+#### Query Parameters
+
+| Parameter | Tipe | Wajib | Default | Keterangan |
+| :--- | :--- | :--- | :--- | :--- |
+| `from` | string (`YYYY-MM-DD`) | Tidak | 29 hari sebelum hari ini | Tanggal awal rentang laporan (inklusif mulai pukul `00:00:00`), dikirim ke SQL sebagai string. Jika `from` dikirim, `to` juga wajib dikirim. |
+| `to` | string (`YYYY-MM-DD`) | Tidak | Hari ini | Tanggal akhir rentang laporan (inklusif hingga akhir hari `< to + 1 day`). Maksimal panjang rentang 366 hari. |
+| `group_by` | string | Tidak | `"week"` | Pengelompokan periode: `"day"`, `"week"`, atau `"month"`. Untuk `"week"`, bucket berdurasi 7 hari dimulai dari `from`, dan bucket terakhir dipotong pada tanggal `to`. |
+| `type` | string | Tidak | `"all"` | Filter jenis pendapatan: `"all"`, `"package"` (`item_type = 'package'`), atau `"addon"` (`item_type = 'addon'`, mencakup seluruh add-on). |
+| `q` | string | Tidak | `""` | Pencarian opsional pada nama package/add-on (`order_items.item_name`). Maksimum 100 karakter (lebih dari 100 karakter menghasilkan `400 Bad Request`). Pencocokan bersifat sebagian (*substring*), tidak peka huruf besar-kecil (*case-insensitive* `ILIKE`), serta karakter `%`, `_`, dan `\` di-escape sehingga diperlakukan sebagai karakter literal (bukan wildcard SQL). Nilai kosong atau hanya spasi memberikan hasil yang sama dengan tanpa parameter `q`. |
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Sales and revenue report retrieved successfully",
+  "data": {
+    "summary": {
+      "successful_transactions": 1248,
+      "total_amount": 148600000,
+      "package_revenue": 120700000,
+      "addon_revenue": 27900000,
+      "average_amount": 119071,
+      "previous_period": {
+        "transactions_change_percent": 8.1,
+        "amount_change_percent": 12.4
+      }
+    },
+    "periods": [
+      {
+        "label": "15 - 21 Okt",
+        "start": "2026-10-15",
+        "end": "2026-10-21",
+        "transactions": 168,
+        "package_revenue": 17400000,
+        "addon_revenue": 3600000,
+        "total": 21000000,
+        "average": 125000
+      }
+    ],
+    "best_period": {
+      "start": "2026-11-05",
+      "end": "2026-11-11",
+      "total": 27500000
+    }
+  }
+}
+```
+
+#### Aturan Perhitungan & Catatan Arsitektur
+1. **Sumber Angka & Status**:
+   - Hanya menghitung transaksi dengan `payments.status = 'paid'` dan `payments.paid_at IS NOT NULL`.
+   - Seluruh angka pendapatan dihitung dari `order_items.subtotal` yang dibulatkan ke integer Rupiah (`int64`), dengan `total = package_revenue + addon_revenue` dan jumlah transaksi `COUNT(DISTINCT payments.id)`.
+2. **Perilaku Filter Pencarian `q` terhadap `summary`, `previous_period`, `periods`, dan `best_period`**:
+   - Bila parameter `q` diberikan (tidak kosong setelah trim), filter `order_items.item_name ILIKE $q ESCAPE '\'` diterapkan secara **konsisten di seluruh bagian laporan**:
+     - **`summary`**: Hanya menghitung `successful_transactions`, `package_revenue`, `addon_revenue`, `total_amount`, dan `average_amount` dari item yang namanya cocok dengan `q` pada rentang `[from, to]`.
+     - **`previous_period`**: Perhitungan `transactions_change_percent` dan `amount_change_percent` juga hanya membandingkan item yang cocok dengan `q` pada rentang `[from, to]` terhadap item yang cocok dengan `q` pada periode sebelumnya (`[from - N days, from - 1 day]`).
+     - **`periods` & `best_period`**: Angka `transactions`, `package_revenue`, `addon_revenue`, `total`, dan `average` di setiap bucket periode (serta pemilihan `best_period`) hanya menjumlahkan item yang namanya cocok dengan `q`. Bucket tanggal yang tidak memiliki transaksi yang cocok tetap dikembalikan dengan nilai `0`.
+3. **Perbandingan Periode Sebelumnya (`previous_period`)**:
+   - Membandingkan rentang `[from, to]` (berdurasi $N$ hari) terhadap rentang $N$ hari tepat sebelumnya (`[from - N days, from - 1 day]`).
+   - Bila nilai pada periode sebelumnya adalah `0`, `transactions_change_percent` / `amount_change_percent` bernilai `null`.
+4. **Periode Terbaik (`best_period`)**:
+   - Diambil dari bucket pada `periods` dengan nilai `total` tertinggi (`total > 0`). Bila seluruh bucket bernilai `0`, `best_period` bernilai `null`.
+
+---
+
+## 17. Guest Media / Video Greeting & Export CSV RSVP (PRD v7.0)
 
 Modul ini menangani fitur **Add-on Video Greeting (`video-greeting`)** yang menyimpan kiriman video/audio ucapan dari Tamu langsung ke Google Drive milik Partner, serta **Export CSV RSVP** untuk Partner.
 
-### 16.1. Upload Video/Audio Ucapan Tamu (Publik)
+### 17.1. Upload Video/Audio Ucapan Tamu (Publik)
 
 - **Method**: `POST`
 - **Path**: `/api/v1/public/invitations/:slug/guest-media` *(alias: `/api/v1/public/invitations/:slug/video-greetings`)*
@@ -2092,20 +2260,20 @@ Modul ini menangani fitur **Add-on Video Greeting (`video-greeting`)** yang meny
 | `email` | string | Tidak | Email tamu (maks 255 karakter). |
 | `rsvp_id` | integer | Tidak | Opsional ID RSVP tamu pada undangan yang sama untuk menautkan ucapan ke data RSVP-nya. |
 
-### 16.2. List & Stream Video Greeting Publik
+### 17.2. List & Stream Video Greeting Publik
 
 - **List**: `GET /api/v1/public/invitations/:slug/guest-media` *(alias: `/video-greetings`)* — mendukung `?page=`, `?limit=`, `?media_type=video|audio`.
 - **Stream**: `GET /api/v1/public/invitations/:slug/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — men-stream file langsung dari Google Drive Partner dengan `Content-Disposition: inline`.
 - Flag `data.invitation.video_greeting_enabled` (`true`/`false`) juga disertakan pada `GET /api/v1/public/invitations/:slug`.
 
-### 16.3. Dashboard Partner: List, Stream/Download, & Moderasi Video Greeting
+### 17.3. Dashboard Partner: List, Stream/Download, & Moderasi Video Greeting
 
 - **List**: `GET /api/v1/invitations/:id/guest-media` *(alias: `/video-greetings`)* — Bearer Token Partner; mendukung `?page=`, `?limit=`, `?media_type=video|audio`, `?search=`.
 - **Stream / Download**: `GET /api/v1/invitations/:id/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — tambahkan `?download=true` untuk mengunduh file (`Content-Disposition: attachment`).
 - **Retensi 14 Hari Pasca-Expired (PRD v7.0 Bab 6)**: Apabila `CURRENT_TIMESTAMP > invitations.expired_at + INTERVAL '14 days'`, endpoint List & Stream Partner mengembalikan **`410 Gone`** (`errors.retention = "guest_media_retention_expired"`).
 - **Hapus / Moderasi**: `DELETE /api/v1/invitations/:id/guest-media/:media_id` *(alias: `/video-greetings/:media_id`)* — menghapus baris `guest_media`, menandai `storage_files.deleted_at`, dan menghapus file secara *best-effort* dari Google Drive Partner.
 
-### 16.4. Export CSV Daftar RSVP Partner (PRD v7.0 Bab 7.2)
+### 17.4. Export CSV Daftar RSVP Partner (PRD v7.0 Bab 7.2)
 
 - **Method**: `GET`
 - **Path**: `/api/v1/invitations/:id/rsvps/export`
@@ -2117,14 +2285,14 @@ Modul ini menangani fitur **Add-on Video Greeting (`video-greeting`)** yang meny
 
 ---
 
-## 17. Admin Workspace: Dashboard Summary, Transaction Monitoring, & Export CSV (PRD v7.0)
+## 18. Admin Workspace: Dashboard Summary, Transaction Monitoring, Export CSV, & Tier Entitlement (PRD v7.0)
 
 Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentikasi dengan Bearer Token role **`admin`**.
 
-### 17.1. Admin Dashboard Summary (Finansial & Operasional)
+### 18.1. Admin Dashboard Summary (Finansial & Operasional)
 
 - **Method**: `GET`
-- **Path**: `/api/v1/admin/dashboard/summary` *(alias: `/api/v1/admin/reports/sales-revenue`)*
+- **Path**: `/api/v1/admin/dashboard/summary`
 - **Query Parameter Opsional**:
   - `start_date`: Tanggal awal (`YYYY-MM-DD`, default 30 hari terakhir UTC).
   - `end_date`: Tanggal akhir (`YYYY-MM-DD`, default hari ini UTC).
@@ -2135,7 +2303,22 @@ Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentika
   - `financial`: `successful_transactions`, `total_revenue`, `package_revenue`, `addon_revenue`, `average_order_value`, `previous_period` (beserta `%` pertumbuhan transaksi & omzet), `best_period`, `trend[]`, dan `tier_breakdown[]` (`tier` 1/2/3, `transactions_count`, `total_revenue`).
   - `operational`: `pending_template_approvals`, `total_templates`, `published_templates`, `total_partners`, `active_partners`, `inactive_partners`, `total_invitations`, `published_invitations`, `expired_invitations`, `draft_invitations`, `video_greeting_adoptions`, `pending_orders`.
 
-### 17.4. Aturan Tier Paket, Lock Anti-Downgrade, & Upgrade Tier Otomatis (PRD v7.0 Bab 4.2)
+### 18.2. Admin Transaction Monitoring (Daftar & Detail Lintas Partner)
+
+- **List**: `GET /api/v1/admin/transactions`
+  - Query parameter opsional: `page` (default `1`), `limit` (default `20`, maks `100`), `status` (`pending|paid|failed|expired|cancelled|refunded`), `item_type` (`package|addon`), `start_date`, `end_date`, `search` *(alias `q` — cari berdasarkan order number, nama/email partner, nomor invoice, atau nama item)*.
+  - Mengembalikan `summary` (`total_matching`, `paid_count`, `pending_count`, `failed_or_expired_count`, `total_paid_amount`), daftar `transactions[]` (lengkap dengan data `partner`, `payment`, dan `items[]`), serta `pagination`.
+- **Detail**: `GET /api/v1/admin/transactions/:id`
+  - Mengembalikan detail lengkap satu transaksi/order lintas partner (`404 Not Found` bila tidak ada).
+
+### 18.3. Export Laporan Transaksi ke CSV / Excel
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/transactions/export`
+- **Query Parameter Opsional**: Sama dengan `GET /api/v1/admin/transactions` (`status`, `item_type`, `start_date`, `end_date`, `search`/`q`).
+- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="transactions-report-<YYYYMMDD>.csv"`) yang langsung terbaca rapi di Microsoft Excel/Google Sheets dengan proteksi formula injection.
+
+### 18.4. Aturan Tier Paket, Lock Anti-Downgrade, & Upgrade Tier Otomatis (PRD v7.0 Bab 4.2)
 
 - **Order Paket (`POST /api/v1/orders`)**:
   - Menyimpan snapshot tier (`allowed_template_tiers_snapshot`) dari `package_template_tiers` ke `order_items`.
@@ -2145,21 +2328,6 @@ Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentika
   - **Upgrade Tier Otomatis**: Bila Partner membeli paket tier lebih tinggi sementara masih ada sisa kuota pada paket aktif sebelumnya, `allowed_template_tiers` paket aktif lama otomatis diperluas mencakup tier baru.
 - **Validasi Akses Template (`POST /api/v1/invitations` & `POST /api/v1/invitations/:invitation_id/publish`)**:
   - Apabila `templates.tier` tidak termasuk dalam `allowed_template_tiers` paket aktif Partner yang masih memiliki kuota, backend menolak dengan **`403 Forbidden`** (`errors.template = "template_tier_not_allowed"`).
-
-### 17.2. Admin Transaction Monitoring (Daftar & Detail Lintas Partner)
-
-- **List**: `GET /api/v1/admin/transactions`
-  - Query parameter opsional: `page` (default `1`), `limit` (default `20`, maks `100`), `status` (`pending|paid|failed|expired|cancelled|refunded`), `item_type` (`package|addon`), `start_date`, `end_date`, `search` *(alias `q` — cari berdasarkan order number, nama/email partner, nomor invoice, atau nama item)*.
-  - Mengembalikan `summary` (`total_matching`, `paid_count`, `pending_count`, `failed_or_expired_count`, `total_paid_amount`), daftar `transactions[]` (lengkap dengan data `partner`, `payment`, dan `items[]`), serta `pagination`.
-- **Detail**: `GET /api/v1/admin/transactions/:id`
-  - Mengembalikan detail lengkap satu transaksi/order lintas partner (`404 Not Found` bila tidak ada).
-
-### 17.3. Export Laporan Transaksi ke CSV / Excel
-
-- **Method**: `GET`
-- **Path**: `/api/v1/admin/transactions/export`
-- **Query Parameter Opsional**: Sama dengan `GET /api/v1/admin/transactions` (`status`, `item_type`, `start_date`, `end_date`, `search`/`q`).
-- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="transactions-report-<YYYYMMDD>.csv"`) yang langsung terbaca rapi di Microsoft Excel/Google Sheets dengan proteksi formula injection.
 
 
 

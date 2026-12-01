@@ -74,6 +74,20 @@ func (f *fakeGuestMediaDriveStorage) DeleteFile(_ context.Context, _ string, fil
 	return nil
 }
 
+func (f *fakeGuestMediaDriveStorage) OpenFile(_ context.Context, _ string, fileID string, _ string) (*drive.DownloadFileStream, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	item, ok := f.files[fileID]
+	if !ok {
+		return nil, drive.ErrFileNotFound
+	}
+	return &drive.DownloadFileStream{
+		StatusCode:    http.StatusOK,
+		Body:          io.NopCloser(bytes.NewReader(item.Content)),
+		ContentLength: int64(len(item.Content)),
+	}, nil
+}
+
 func (f *fakeGuestMediaDriveStorage) DownloadFile(_ context.Context, _ string, fileID string) (*drive.DownloadedFile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

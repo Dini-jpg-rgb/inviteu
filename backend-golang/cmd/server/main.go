@@ -59,6 +59,7 @@ func main() {
 		AppEnv:             cfg.AppEnv,
 	}
 	handlers.MountDriveRoutes(r, pool, driveCfg)
+	handlers.MountReportRoutes(r, pool, cfg.JWTSecret)
 	handlers.MountGuestMediaRoutes(r, pool, driveCfg)
 	handlers.MountTemplateJSONRoutes(r, pool, cfg.JWTSecret)
 	handlers.MountAdminWorkspaceRoutes(r, pool, cfg.JWTSecret)
