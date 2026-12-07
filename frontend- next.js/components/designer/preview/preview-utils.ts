@@ -1003,7 +1003,7 @@ export function generateVideoGreetingHtml(
       0% { opacity: 0.4; transform: scale(0.9); }
       100% { opacity: 1; transform: scale(1.1); }
     }
-    /* Watermark Overlay PRD v7.0 */
+    /* Watermark Overlay */
     .inviteu-vg-watermark-overlay {
       position: absolute;
       inset: 0;

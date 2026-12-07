@@ -1,228 +1,119 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useCallback, Suspense } from "react";
+import React, { useMemo, useState, useCallback, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
-  LayoutGrid,
-  List as ListIcon,
   Upload,
   MoreVertical,
   Eye,
   Edit,
   Copy,
   Trash2,
-  Send,
   Download,
   Search,
-  Filter,
   RotateCcw,
-  Smartphone,
-  Tablet,
-  Monitor,
   FileArchive,
+  ChevronDown,
+  Film,
+  Image as ImageIcon,
+  X,
 } from "lucide-react";
-import {
-  App as AntdApp,
-  Button,
-  Card,
-  Dropdown,
-  Empty,
-  Input,
-  Modal,
-  Pagination,
-  Segmented,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { App as AntdApp, Dropdown, Input, Modal, Pagination } from "antd";
 import type { MenuProps } from "antd";
-import { DesignerPageHeader } from "../components/DesignerPageHeader";
 import {
   LocalDesignerTemplate,
   useDesignerTemplates,
-  bumpSemver,
 } from "../DesignerTemplatesContext";
-import { DesignerStatusTag } from "../components/DesignerStatusTag";
 import {
-  buildInviteUTemplatePackage,
-  downloadPackageZip,
-} from "@/lib/template-packager";
-import { getAllGlobalThemePresets } from "@/lib/theme-system";
-import { InviteUTemplateJSON } from "@/lib/template-json";
+  DesignerTierFilter,
+  getTierLabel,
+  matchesExactTierFilter,
+} from "../utils/tierUtils";
 import {
-  loadUIPreferences,
-  saveUIPreferences,
-  exportTemplateToJSON,
-} from "@/lib/designer-storage";
-import { InvitationRenderer } from "@/components/invitations/InvitationRenderer";
+  DesignerStatusTag,
+  normalizeDesignerStatus,
+} from "../components/DesignerStatusTag";
 
-const TemplateImportWizardModal = dynamic(
-  () =>
-    import("./components/TemplateImportWizardModal").then(
-      (mod) => mod.TemplateImportWizardModal
-    ),
-  { ssr: false }
-);
+const importWizardLoader = () =>
+  import("./components/TemplateImportWizardModal").then(
+    (mod) => mod.TemplateImportWizardModal
+  );
+const previewModalLoader = () =>
+  import("@/components/designer/preview/DesignerTemplatePreviewModal").then(
+    (mod) => mod.DesignerTemplatePreviewModal
+  );
+const exportModalLoader = () =>
+  import("@/components/designer/export/TemplateExportModal").then(
+    (mod) => mod.TemplateExportModal
+  );
 
-const DesignerTemplatePreviewModal = dynamic(
-  () =>
-    import(
-      "@/components/designer/preview/DesignerTemplatePreviewModal"
-    ).then((mod) => mod.DesignerTemplatePreviewModal),
-  { ssr: false }
-);
+const TemplateImportWizardModal = dynamic(importWizardLoader, { ssr: false });
+const DesignerTemplatePreviewModal = dynamic(previewModalLoader, { ssr: false });
+const TemplateExportModal = dynamic(exportModalLoader, { ssr: false });
 
-const TemplateExportModal = dynamic(
-  () =>
-    import("@/components/designer/export/TemplateExportModal").then(
-      (mod) => mod.TemplateExportModal
-    ),
-  { ssr: false }
-);
+const PAGE_SIZE = 12;
 
-const { Text, Title } = Typography;
+const TIER_PILLS: Array<{ value: DesignerTierFilter; label: string }> = [
+  { value: "all", label: "Semua Tier" },
+  { value: "tier_1", label: "Tier 1" },
+  { value: "tier_2", label: "Tier 2" },
+  { value: "tier_3", label: "Tier 3" },
+];
 
-const PAGE_SIZE = 9;
-
-type StatusFilter =
-  | "all"
-  | "draft"
-  | "in_review"
-  | "approved"
-  | "rejected"
-  | "revision";
-type TierFilter = "all" | "basic" | "medium" | "pro";
-type SortOption =
-  | "updated_desc"
-  | "updated_asc"
-  | "created_desc"
-  | "created_asc"
-  | "name_asc"
-  | "name_desc";
-
-function normalizeStatus(status: string): string {
-  const normalized = String(status || "").trim().toLowerCase();
-  if (normalized === "pending_review" || normalized === "pending") {
-    return "in_review";
-  }
-  if (normalized === "published" || normalized === "active") {
-    return "approved";
-  }
-  if (
-    normalized === "revision_needed" ||
-    normalized === "revision" ||
-    normalized === "revisi"
-  ) {
-    return "revision";
-  }
-  return normalized;
-}
-
-function formatUpdatedAt(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("id-ID", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-}
-
-function getActionItems(
+function getCardMenuItems(
   template: LocalDesignerTemplate,
   callbacks: {
-    onPreview: (template: LocalDesignerTemplate) => void;
-    onDuplicate: (template: LocalDesignerTemplate) => void;
-    onExport: (template: LocalDesignerTemplate) => void;
-    onExportZip: (template: LocalDesignerTemplate) => void;
-    onExportModal: (template: LocalDesignerTemplate) => void;
-    onRevision: (template: LocalDesignerTemplate) => void;
-    onRename: (template: LocalDesignerTemplate) => void;
-    onSubmit: (template: LocalDesignerTemplate) => void;
-    onDelete: (template: LocalDesignerTemplate) => void;
+    onDuplicate: (t: LocalDesignerTemplate) => void;
+    onRename: (t: LocalDesignerTemplate) => void;
+    onExportModal: (t: LocalDesignerTemplate) => void;
+    onExportZip: (t: LocalDesignerTemplate) => void;
+    onDelete: (t: LocalDesignerTemplate) => void;
   }
 ): MenuProps["items"] {
-  const status = normalizeStatus(template.status);
-  const isDraft = status === "draft";
-  const isRejected = status === "rejected";
-  const isRevision = status === "revision";
-
-  const canSubmit = isDraft || isRejected || isRevision;
-  const canDelete = isDraft || isRejected || isRevision;
+  const status = normalizeDesignerStatus(template.status);
+  const canDelete = status === "draft" || status === "rejected";
 
   return [
     {
       key: "detail",
-      icon: <Eye size={15} strokeWidth={1.8} />,
-      label: <Link href={`/designer/templates/${template.id}`}>Detail & Pratinjau</Link>,
+      icon: <Eye size={14} />,
+      label: <Link href={`/designer/templates/${template.id}`}>Detail Template</Link>,
     },
-    {
-      key: "quick-preview",
-      icon: <Smartphone size={15} strokeWidth={1.8} />,
-      label: "Pratinjau Cepat",
-      onClick: () => callbacks.onPreview(template),
-    },
-    {
-      key: "export-modal",
-      icon: <Download size={15} strokeWidth={1.8} />,
-      label: "Ekspor Template (Pilih Format)...",
-      onClick: () => callbacks.onExportModal(template),
-    },
-    {
-      key: "export-zip",
-      icon: <FileArchive size={15} strokeWidth={1.8} />,
-      label: "Export Paket ZIP (Backup)",
-      onClick: () => callbacks.onExportZip(template),
-    },
-    ...(status === "approved" || isRevision || isRejected
-      ? [
-          {
-            key: "create-revision",
-            icon: <RotateCcw size={15} strokeWidth={1.8} />,
-            label: `Buat Versi Revisi Baru (v${bumpSemver(template.version || "1.0.0", "patch")})`,
-            onClick: () => callbacks.onRevision(template),
-          },
-        ]
-      : []),
     {
       key: "duplicate",
-      icon: <Copy size={15} strokeWidth={1.8} />,
-      label: "Duplicate",
+      icon: <Copy size={14} />,
+      label: "Duplikasi",
       onClick: () => callbacks.onDuplicate(template),
     },
     {
       key: "rename",
-      icon: <Edit size={15} strokeWidth={1.8} />,
+      icon: <Edit size={14} />,
       label: "Ganti Nama",
       onClick: () => callbacks.onRename(template),
     },
-    ...(canSubmit
-      ? [
-          {
-            key: "submit",
-            icon: <Send size={15} strokeWidth={1.8} />,
-            label: "Submit for Review (Simulasi)",
-            onClick: () => callbacks.onSubmit(template),
-          },
-        ]
-      : []),
+    {
+      key: "export",
+      icon: <Download size={14} />,
+      label: "Ekspor JSON / ZIP",
+      onClick: () => callbacks.onExportModal(template),
+    },
+    {
+      key: "export-zip",
+      icon: <FileArchive size={14} />,
+      label: "Unduh Paket ZIP",
+      onClick: () => callbacks.onExportZip(template),
+    },
     ...(canDelete
       ? [
           { type: "divider" as const },
           {
             key: "delete",
-            icon: <Trash2 size={15} strokeWidth={1.8} />,
+            icon: <Trash2 size={14} />,
             danger: true,
-            label: "Delete",
+            label: "Hapus",
             onClick: () => callbacks.onDelete(template),
           },
         ]
@@ -230,479 +121,314 @@ function getActionItems(
   ];
 }
 
-const TemplateCard = React.memo(function TemplateCard({
+const TemplateCatalogCard = React.memo(function TemplateCatalogCard({
   template,
   preloadThumbnail,
   onPreview,
   onDuplicate,
-  onExport,
-  onExportZip,
-  onExportModal,
-  onRevision,
   onRename,
+  onExportModal,
+  onExportZip,
   onDelete,
-  onSubmit,
 }: {
   template: LocalDesignerTemplate;
   preloadThumbnail: boolean;
-  onPreview: (template: LocalDesignerTemplate) => void;
-  onDuplicate: (template: LocalDesignerTemplate) => void;
-  onExport: (template: LocalDesignerTemplate) => void;
-  onExportZip: (template: LocalDesignerTemplate) => void;
-  onExportModal: (template: LocalDesignerTemplate) => void;
-  onRevision: (template: LocalDesignerTemplate) => void;
-  onRename: (template: LocalDesignerTemplate) => void;
-  onDelete: (template: LocalDesignerTemplate) => void;
-  onSubmit: (template: LocalDesignerTemplate) => void;
+  onPreview: (t: LocalDesignerTemplate) => void;
+  onDuplicate: (t: LocalDesignerTemplate) => void;
+  onRename: (t: LocalDesignerTemplate) => void;
+  onExportModal: (t: LocalDesignerTemplate) => void;
+  onExportZip: (t: LocalDesignerTemplate) => void;
+  onDelete: (t: LocalDesignerTemplate) => void;
 }) {
-  const [thumbnailError, setThumbnailError] = useState(false);
-  const actionItems = getActionItems(template, {
-    onPreview,
-    onDuplicate,
-    onExport,
-    onExportZip,
-    onExportModal,
-    onRevision,
-    onRename,
-    onSubmit,
-    onDelete,
-  });
+  const [imgError, setImgError] = useState(false);
+  const tierLabel = getTierLabel(template.packageTier);
+  const normStatus = normalizeDesignerStatus(template.status);
+  const bgMedia = template.backgroundMedia;
+  const hasBgVideo = bgMedia?.type === "video" && Boolean(bgMedia.url);
+  const hasBgImage = bgMedia?.type === "image" && Boolean(bgMedia.url);
+  const previewThumb =
+    (hasBgImage ? bgMedia?.url : null) ||
+    (!imgError && template.thumbnail ? template.thumbnail : "");
 
-  const tier = (template.packageTier || "basic").toLowerCase();
-
-  const status = normalizeStatus(template.status);
-  const swatches = useMemo(() => {
-    const rawPalette = (template.themeConfig as any)?.colorPalette || {};
-    return [
-      template.primaryColor || rawPalette.primary || "#3D2516",
-      template.secondaryColor || rawPalette.secondary || "#FFAD38",
-      rawPalette.accent || "#C5A880",
-      rawPalette.background || "#FAF8F5",
-    ];
-  }, [template.primaryColor, template.secondaryColor, template.themeConfig]);
+  const menuItems = useMemo(
+    () =>
+      getCardMenuItems(template, {
+        onDuplicate,
+        onRename,
+        onExportModal,
+        onExportZip,
+        onDelete,
+      }),
+    [template, onDuplicate, onRename, onExportModal, onExportZip, onDelete]
+  );
 
   return (
-    <Card
-      hoverable
-      className="h-full flex flex-col justify-between overflow-hidden rounded-[10px] border-[#EAE5DF] bg-white transition-all hover:border-[#FFAD38] shadow-xs hover:shadow-md"
-      styles={{ body: { padding: 16 } }}
-      cover={
-        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F7F6F4] border-b border-[#EAE5DF]">
-          <Link
-            href={`/designer/templates/${template.id}`}
-            aria-label={`Detail ${template.name}`}
-            className="block h-full w-full"
-          >
-            {template.thumbnail && !thumbnailError ? (
-              <Image
-                src={template.thumbnail}
-                alt={`Thumbnail ${template.name}`}
-                fill
-                sizes="(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                loading={preloadThumbnail ? "eager" : "lazy"}
-                className="object-cover"
-                unoptimized
-                onError={() => setThumbnailError(true)}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-[#99918A] bg-[#F7F6F4]">
-                Thumbnail belum tersedia
-              </div>
-            )}
-          </Link>
-          <div className="absolute left-2.5 top-2.5 z-10 pointer-events-none">
-            <Tag
-              color={tier === "pro" ? "gold" : tier === "medium" ? "cyan" : "default"}
-              className="!mr-0 !font-bold shadow-xs uppercase !text-[10px] !rounded-[4px]"
-            >
-              {tier}
-            </Tag>
-          </div>
-          <div className="absolute right-2.5 top-2.5 z-10 pointer-events-none">
-            <DesignerStatusTag status={template.status} />
-          </div>
-        </div>
-      }
+    <article
+      onMouseEnter={() => {
+        void previewModalLoader();
+      }}
+      className="group rounded-md bg-white border border-[#E4DDD4] hover:border-[#D98218] p-2.5 transition-colors flex flex-col justify-between"
     >
       <div>
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <Link href={`/designer/templates/${template.id}`}>
-              <Title
-                level={5}
-                className="!mb-0.5 !truncate !font-['Playfair_Display'] !text-[16px] !font-semibold !text-[#422B1C] hover:!text-[#FFAD38]"
-              >
-                {template.name}
-              </Title>
-            </Link>
-            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-              <Text className="truncate text-xs text-[#99918A]">
-                {template.category_name}
-              </Text>
-              <span className="text-stone-300">·</span>
-              <Tag color="orange" className="!mr-0 !text-[10px] !px-1.5 !py-0 !rounded-[4px]">
-                {template.themeId
-                  ? template.themeId.replace(/^theme-/, "")
-                  : template.style || "Minimalist"}
-              </Tag>
-              <Tag color="default" className="!mr-0 !font-mono !text-[10px] !px-1.5 !py-0 !rounded-[4px]">
-                v{template.version || "1.0.0"}
-              </Tag>
-            </div>
-
-            {/* Color Swatches (Hasil Ekstraksi Otomatis) */}
-            <div className="mt-2.5 flex items-center justify-between text-xs">
-              <span className="text-[11px] text-[#99918A]">Warna Tema:</span>
-              <div className="flex items-center -space-x-1" title="Palet Warna Ekstraksi Otomatis">
-                {swatches.map((color, i) => (
-                  <span
-                    key={i}
-                    className="inline-block h-3.5 w-3.5 rounded-full border border-white shadow-2xs shrink-0"
-                    style={{ backgroundColor: color }}
-                    title={color}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-          <Dropdown menu={{ items: actionItems }} trigger={["click"]}>
-            <Button
-              type="text"
-              icon={<MoreVertical size={16} strokeWidth={1.8} />}
-              size="small"
-              className="text-[#422B1C] hover:text-[#FFAD38]"
-              aria-label={`Aksi untuk ${template.name}`}
+        {/* Crisp Compact Preview Surface with Centered Phone Frame */}
+        <div className="relative aspect-[4/3] w-full rounded overflow-hidden bg-[#E7E1D9] flex items-center justify-center p-2.5 mb-2.5">
+          {/* Subtle tinted surface backdrop (no heavy blur filter) */}
+          {previewThumb && !hasBgVideo && (
+            <Image
+              src={previewThumb}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+              loading={preloadThumbnail ? "eager" : "lazy"}
+              unoptimized
+              onError={() => setImgError(true)}
+              className="object-cover opacity-25"
             />
-          </Dropdown>
+          )}
+          <div className="absolute inset-0 bg-[#3B2314]/20" />
+
+          {/* Centered Phone Frame */}
+          <button
+            type="button"
+            onClick={() => onPreview(template)}
+            aria-label={`Preview ${template.name}`}
+            className="relative z-10 h-[88%] aspect-[9/16] rounded-[8px] border-[2px] border-[#24140B] bg-white shadow-sm overflow-hidden cursor-pointer transition-transform duration-200 group-hover:scale-[1.02]"
+          >
+            <div className="relative w-full h-full bg-[#FAF8F5]">
+              {hasBgVideo && bgMedia?.url ? (
+                <video
+                  src={bgMedia.url}
+                  muted
+                  loop
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+              ) : previewThumb ? (
+                <Image
+                  src={previewThumb}
+                  alt={template.name}
+                  fill
+                  sizes="140px"
+                  loading={preloadThumbnail ? "eager" : "lazy"}
+                  unoptimized
+                  onError={() => setImgError(true)}
+                  className="object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-[#7A6C61] px-1.5 text-center">
+                  {template.name}
+                </div>
+              )}
+            </div>
+          </button>
+
+          {/* Status Indicator when Ditolak / Menunggu Review / Draft */}
+          {normStatus !== "approved" && (
+            <div className="absolute top-1.5 left-1.5 z-20">
+              <DesignerStatusTag status={template.status} />
+            </div>
+          )}
+
+          {/* Custom Background Media Tag */}
+          {(hasBgVideo || hasBgImage) && (
+            <div className="absolute bottom-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded bg-[#24140B]/90 px-1.5 py-0.5 text-[9.5px] font-semibold text-white">
+              {hasBgVideo ? <Film size={9} /> : <ImageIcon size={9} />}
+              <span>{hasBgVideo ? "BG Video" : "BG Foto"}</span>
+            </div>
+          )}
+
+          {/* Action Menu */}
+          <div className="absolute top-1.5 right-1.5 z-20">
+            <Dropdown menu={{ items: menuItems }} trigger={["click"]} placement="bottomRight">
+              <button
+                type="button"
+                aria-label={`Menu aksi ${template.name}`}
+                className="w-6 h-6 rounded bg-white/95 hover:bg-white border border-[#DFD7CD] text-[#24140B] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <MoreVertical size={12} />
+              </button>
+            </Dropdown>
+          </div>
+        </div>
+
+        {/* Title + Tier Badge */}
+        <div className="px-0.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <Link
+              href={`/designer/templates/${template.id}`}
+              className="text-[12.5px] font-bold text-[#24140B] hover:text-[#C97614] truncate transition-colors leading-snug"
+            >
+              {template.name}
+            </Link>
+            <span className="shrink-0 rounded bg-[#FAF1E2] border border-[#E5CFAF] px-1.5 py-0.5 text-[10px] font-bold text-[#6E4411] leading-none">
+              {tierLabel}
+            </span>
+          </div>
+          <div className="mt-0.5 text-[11px] text-[#7A6C61] truncate leading-snug">
+            {template.category_name} · {template.style || template.themeCategory}
+          </div>
         </div>
       </div>
 
-      {/* Tombol Aksi Sesuai Status Template (Edit Draft, Preview, Submit, Create Revision) */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#EAE5DF] pt-2.5 text-xs">
-        <Text suppressHydrationWarning className="truncate text-[11px] text-[#99918A]">
-          {formatUpdatedAt(template.updated_at)}
-        </Text>
-        <Space size={4} wrap>
-          {status === "draft" && (
-            <>
-              <Link href={`/designer/templates/${template.id}`}>
-                <Button
-                  size="small"
-                  icon={<Edit size={12} />}
-                  className="!rounded-lg text-xs border-[#EAE5DF] text-[#422B1C] hover:!border-[#FFAD38]"
-                >
-                  Edit Draft
-                </Button>
-              </Link>
-              <Button
-                size="small"
-                icon={<Smartphone size={12} />}
-                onClick={() => onPreview(template)}
-                className="!rounded-lg text-xs"
-              >
-                Preview
-              </Button>
-              <Button
-                size="small"
-                type="primary"
-                icon={<Send size={12} />}
-                onClick={() => onSubmit(template)}
-                className="!rounded-lg text-xs !bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]"
-              >
-                Submit
-              </Button>
-            </>
-          )}
-
-          {status === "approved" && (
-            <>
-              <Button
-                size="small"
-                icon={<Smartphone size={12} />}
-                onClick={() => onPreview(template)}
-                className="!rounded-lg text-xs"
-              >
-                Preview
-              </Button>
-              <Button
-                size="small"
-                icon={<RotateCcw size={12} />}
-                onClick={() => onRevision(template)}
-                className="!rounded-lg text-xs border-[#FFAD38] text-[#3D2516] font-medium hover:!bg-[#FAF8F5]"
-              >
-                Create Revision
-              </Button>
-              <Link href={`/designer/templates/${template.id}`}>
-                <Button
-                  size="small"
-                  type="primary"
-                  className="!rounded-lg text-xs !bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]"
-                >
-                  Detail
-                </Button>
-              </Link>
-            </>
-          )}
-
-          {(status === "rejected" || status === "revision") && (
-            <>
-              <Button
-                size="small"
-                icon={<Smartphone size={12} />}
-                onClick={() => onPreview(template)}
-                className="!rounded-lg text-xs"
-              >
-                Preview
-              </Button>
-              <Button
-                size="small"
-                danger
-                icon={<RotateCcw size={12} />}
-                onClick={() => onRevision(template)}
-                className="!rounded-lg text-xs font-medium"
-              >
-                Create Revision
-              </Button>
-              <Button
-                size="small"
-                type="primary"
-                icon={<Send size={12} />}
-                onClick={() => onSubmit(template)}
-                className="!rounded-lg text-xs !bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]"
-              >
-                Submit
-              </Button>
-            </>
-          )}
-
-          {status === "in_review" && (
-            <>
-              <Button
-                size="small"
-                icon={<Smartphone size={12} />}
-                onClick={() => onPreview(template)}
-                className="!rounded-lg text-xs"
-              >
-                Preview
-              </Button>
-              <Link href={`/designer/templates/${template.id}`}>
-                <Button
-                  size="small"
-                  type="primary"
-                  className="!rounded-lg text-xs !bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]"
-                >
-                  Detail
-                </Button>
-              </Link>
-            </>
-          )}
-        </Space>
+      {/* Footer Actions */}
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPreview(template)}
+          className="rounded border border-[#DFD7CD] bg-white hover:bg-[#FAF6F0] hover:border-[#D98218] py-1.5 text-[11px] font-semibold text-[#24140B] transition-colors cursor-pointer leading-none"
+        >
+          Preview
+        </button>
+        <Link
+          href={`/designer/templates/${template.id}`}
+          className="rounded bg-[#F5A638] hover:bg-[#E39422] py-1.5 text-[11px] font-bold text-[#24140B] text-center transition-colors leading-none"
+        >
+          Kelola
+        </Link>
       </div>
-    </Card>
+    </article>
   );
 });
 
-function TemplatesPageContent() {
+export default function DesignerTemplatesPage() {
   const { message } = AntdApp.useApp();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const {
     templates,
     duplicateTemplate,
     renameTemplate,
     deleteTemplate,
-    submitForReview,
-    createRevisedVersion,
     importTemplate,
   } = useDesignerTemplates();
 
-  // Load preferences from local storage
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  // Strictly 4 filters: Nama (search), Tier, Kategori, Tema
   const [search, setSearch] = useState("");
-  const initialStatus = (searchParams.get("status") as StatusFilter) || "all";
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus);
-  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
-  const [themeFilter, setThemeFilter] = useState<string>("all");
-  const [sortOption, setSortOption] = useState<SortOption>("updated_desc");
+  const [tierFilter, setTierFilter] = useState<DesignerTierFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [themeFilter, setThemeFilter] = useState("all");
   const [page, setPage] = useState(1);
 
-  // Sync preference on initial load
-  useEffect(() => {
-    const prefs = loadUIPreferences();
-    if (prefs.viewMode) setViewMode(prefs.viewMode);
-    if (prefs.sortOption) setSortOption(prefs.sortOption as SortOption);
-  }, []);
-
-  // Update URL param sync
-  useEffect(() => {
-    const statusParam = searchParams.get("status") as StatusFilter;
-    if (
-      statusParam &&
-      ["all", "draft", "in_review", "approved", "rejected", "revision"].includes(
-        statusParam
-      )
-    ) {
-      setStatusFilter(statusParam);
-      setPage(1);
-    }
-
-    if (searchParams.get("action") === "import") {
-      setIsImportModalOpen(true);
-    }
-  }, [searchParams]);
-
-  // Save UI preferences on change
-  const handleViewModeChange = (mode: "grid" | "list") => {
-    setViewMode(mode);
-    saveUIPreferences({ viewMode: mode });
-  };
-
-  const handleSortChange = (opt: SortOption) => {
-    setSortOption(opt);
-    saveUIPreferences({ sortOption: opt });
-  };
-
-  // Modals state
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [exportModalTemplate, setExportModalTemplate] = useState<LocalDesignerTemplate | null>(null);
-  const [previewTarget, setPreviewTarget] = useState<LocalDesignerTemplate | null>(null);
-  const [previewDevice, setPreviewDevice] = useState<"phone" | "tablet" | "desktop">("phone");
-  const [renameTarget, setRenameTarget] = useState<LocalDesignerTemplate | null>(null);
+  const [exportModalTemplate, setExportModalTemplate] =
+    useState<LocalDesignerTemplate | null>(null);
+  const [previewTarget, setPreviewTarget] =
+    useState<LocalDesignerTemplate | null>(null);
+  const [renameTarget, setRenameTarget] =
+    useState<LocalDesignerTemplate | null>(null);
   const [renameInput, setRenameInput] = useState("");
 
-  const handleRevision = useCallback((tmpl: LocalDesignerTemplate) => {
-    Modal.confirm({
-      title: `Buat Versi Revisi Baru untuk "${tmpl.name}"?`,
-      content: `Template berstatus ${tmpl.status}. Sistem akan mengarsipkan versi aktif (v${tmpl.version || "1.0.0"}) ke riwayat dan membuat draft revisi baru dengan nomor versi dinaikkan (v${bumpSemver(tmpl.version || "1.0.0", "patch")}).`,
-      okText: "Buat Draft Revisi",
-      cancelText: "Batal",
-      okButtonProps: {
-        className: "!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]",
-      },
-      onOk: () => {
-        createRevisedVersion(tmpl.id, "patch");
-        message.success(`Draft revisi baru untuk "${tmpl.name}" berhasil dibuat.`);
-        router.push(`/designer/templates/${tmpl.id}`);
-      },
+  // Check ?action=import without suspending the whole route
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") === "import") {
+      const id = window.requestAnimationFrame(() => setIsImportModalOpen(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, []);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    templates.forEach((t) => {
+      if (t.category_name?.trim()) set.add(t.category_name.trim());
     });
-  }, [createRevisedVersion, message, router]);
-
-  // Kategori unik untuk dropdown filter
-  const categories = useMemo(
-    () => [...new Set(templates.map((t) => t.category_name))],
-    [templates]
-  );
-  const [categoryFilter, setCategoryFilter] = useState("all");
-
-  const globalThemes = getAllGlobalThemePresets();
-
-  // Status counts for top tabs
-  const statusCounts = useMemo(() => {
-    return {
-      all: templates.length,
-      draft: templates.filter((t) => normalizeStatus(t.status) === "draft").length,
-      in_review: templates.filter((t) => normalizeStatus(t.status) === "in_review").length,
-      revision: templates.filter(
-        (t) =>
-          normalizeStatus(t.status) === "revision" ||
-          (normalizeStatus(t.status) === "rejected" && Boolean(t.rejection_note))
-      ).length,
-      approved: templates.filter((t) => normalizeStatus(t.status) === "approved").length,
-      rejected: templates.filter((t) => normalizeStatus(t.status) === "rejected").length,
-    };
+    return Array.from(set).sort();
   }, [templates]);
 
-  // Filtering & Sorting
+  const themes = useMemo(() => {
+    const set = new Set<string>();
+    templates.forEach((t) => {
+      const themeVal = (t.style || t.themeCategory || "").trim();
+      if (themeVal) set.add(themeVal);
+    });
+    return Array.from(set).sort();
+  }, [templates]);
+
   const filteredTemplates = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const filtered = templates.filter((template) => {
-      const matchesSearch =
-        template.name.toLowerCase().includes(query) ||
-        template.slug.toLowerCase().includes(query);
 
-      const status = normalizeStatus(template.status);
-      let matchesStatus = true;
-      if (statusFilter === "draft") matchesStatus = status === "draft";
-      else if (statusFilter === "in_review") matchesStatus = status === "in_review";
-      else if (statusFilter === "approved") matchesStatus = status === "approved";
-      else if (statusFilter === "rejected") matchesStatus = status === "rejected";
-      else if (statusFilter === "revision") {
-        matchesStatus =
-          status === "revision" ||
-          (status === "rejected" && Boolean(template.rejection_note));
+    return templates.filter((template) => {
+      if (query) {
+        const matchesName =
+          template.name.toLowerCase().includes(query) ||
+          template.slug.toLowerCase().includes(query);
+        if (!matchesName) return false;
       }
 
-      const matchesCategory =
-        categoryFilter === "all" || template.category_name === categoryFilter;
-
-      const templateTier = (template.packageTier || "basic").toLowerCase();
-      const matchesTier = tierFilter === "all" || templateTier === tierFilter;
-
-      const templateTheme = template.themeId || template.themeCategory || template.style;
-      const matchesTheme = themeFilter === "all" || templateTheme === themeFilter;
-
-      return matchesSearch && matchesStatus && matchesCategory && matchesTier && matchesTheme;
-    });
-
-    return filtered.sort((a, b) => {
-      switch (sortOption) {
-        case "updated_desc":
-          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-        case "updated_asc":
-          return new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime();
-        case "created_desc":
-          return (
-            new Date(b.created_at || b.updated_at).getTime() -
-            new Date(a.created_at || a.updated_at).getTime()
-          );
-        case "created_asc":
-          return (
-            new Date(a.created_at || a.updated_at).getTime() -
-            new Date(b.created_at || b.updated_at).getTime()
-          );
-        case "name_asc":
-          return a.name.localeCompare(b.name);
-        case "name_desc":
-          return b.name.localeCompare(a.name);
-        default:
-          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      if (!matchesExactTierFilter(template.packageTier, tierFilter)) {
+        return false;
       }
-    });
-  }, [templates, search, statusFilter, categoryFilter, tierFilter, themeFilter, sortOption]);
 
-  // Actions handlers
-  const handleDuplicate = useCallback((template: LocalDesignerTemplate) => {
-    try {
+      if (categoryFilter !== "all" && template.category_name !== categoryFilter) {
+        return false;
+      }
+
+      if (themeFilter !== "all") {
+        const tplTheme = (template.style || template.themeCategory || "").toLowerCase();
+        if (tplTheme !== themeFilter.toLowerCase()) return false;
+      }
+
+      return true;
+    });
+  }, [templates, search, tierFilter, categoryFilter, themeFilter]);
+
+  const hasActiveFilter =
+    Boolean(search.trim()) ||
+    tierFilter !== "all" ||
+    categoryFilter !== "all" ||
+    themeFilter !== "all";
+
+  const resetFilters = () => {
+    setSearch("");
+    setTierFilter("all");
+    setCategoryFilter("all");
+    setThemeFilter("all");
+    setPage(1);
+  };
+
+  const handleExportJson = useCallback(
+    async (template: LocalDesignerTemplate) => {
+      try {
+        const { exportTemplateToJSON } = await import("@/lib/designer-storage");
+        exportTemplateToJSON(template);
+        message.success(`Template "${template.name}" diekspor ke JSON.`);
+      } catch {
+        message.error("Gagal mengekspor JSON.");
+      }
+    },
+    [message]
+  );
+
+  const handleExportZip = useCallback(
+    async (template: LocalDesignerTemplate) => {
+      try {
+        const { buildInviteUTemplatePackage, downloadPackageZip } = await import(
+          "@/lib/template-packager"
+        );
+        const result = await buildInviteUTemplatePackage(template);
+        downloadPackageZip(result);
+        message.success(`Paket ZIP "${template.name}" berhasil diunduh.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Error";
+        message.error(`Gagal mengekspor ZIP: ${msg}`);
+      }
+    },
+    [message]
+  );
+
+  const handleDuplicate = useCallback(
+    (template: LocalDesignerTemplate) => {
       const newId = duplicateTemplate(template.id);
       if (newId) {
-        message.success(`Template "${template.name}" berhasil diduplikasi ke status Draft.`);
+        message.success(`Template "${template.name}" berhasil diduplikasi.`);
       } else {
-        message.error("Gagal menduplikasi template: Template sumber tidak ditemukan.");
+        message.error("Gagal menduplikasi template.");
       }
-    } catch {
-      message.error("Gagal menduplikasi template.");
-    }
-  }, [duplicateTemplate, message]);
-
-  const handleExport = useCallback((template: LocalDesignerTemplate) => {
-    try {
-      exportTemplateToJSON(template);
-      message.success(`Template "${template.name}" berhasil diekspor ke format JSON.`);
-    } catch {
-      message.error("Gagal mengekspor template ke format JSON.");
-    }
-  }, [message]);
-
-  const handleExportZip = useCallback(async (template: LocalDesignerTemplate) => {
-    try {
-      const result = await buildInviteUTemplatePackage(template);
-      downloadPackageZip(result);
-      message.success(`Paket ZIP standar "${template.name}" berhasil diekspor.`);
-    } catch (err: any) {
-      message.error(`Gagal mengekspor paket ZIP: ${err?.message || "Error"}`);
-    }
-  }, [message]);
+    },
+    [duplicateTemplate, message]
+  );
 
   const handleOpenRename = useCallback((template: LocalDesignerTemplate) => {
     setRenameTarget(template);
@@ -717,51 +443,27 @@ function TemplatesPageContent() {
       return;
     }
     renameTemplate(renameTarget.id, trimmed);
-    message.success(`Nama template berhasil diubah menjadi "${trimmed}".`);
+    message.success(`Nama template diubah menjadi "${trimmed}".`);
     setRenameTarget(null);
   }, [renameTarget, renameInput, renameTemplate, message]);
 
-  const handleDelete = useCallback((template: LocalDesignerTemplate) => {
-    Modal.confirm({
-      title: "Hapus Template?",
-      content: `Apakah Anda yakin ingin menghapus "${template.name}"? Tindakan ini tidak dapat dibatalkan dan akan menghapus template dari penyimpanan lokal Anda.`,
-      okText: "Hapus Permanen",
-      cancelText: "Batal",
-      okButtonProps: { danger: true },
-      onOk: () => {
-        try {
+  const handleDelete = useCallback(
+    (template: LocalDesignerTemplate) => {
+      Modal.confirm({
+        title: "Hapus Template?",
+        content: `Hapus "${template.name}" secara permanen dari workspace?`,
+        okText: "Hapus",
+        cancelText: "Batal",
+        okButtonProps: { danger: true },
+        onOk: () => {
           deleteTemplate(template.id);
           message.success("Template berhasil dihapus.");
-        } catch {
-          message.error("Gagal menghapus template.");
-        }
-      },
-    });
-  }, [deleteTemplate, message]);
+        },
+      });
+    },
+    [deleteTemplate, message]
+  );
 
-  const handleSubmit = useCallback((template: LocalDesignerTemplate) => {
-    Modal.confirm({
-      title: "Submit for Review (Simulasi)?",
-      content: `Template "${template.name}" akan diajukan ke antrean kurator admin. Status template akan beralih menjadi Pending Review secara lokal.`,
-      okText: "Ajukan Review",
-      cancelText: "Batal",
-      onOk: () => {
-        submitForReview(template.id);
-        message.success("Template berhasil diajukan untuk review (Simulasi lokal).");
-      },
-    });
-  }, [submitForReview, message]);
-
-  const resetFilters = () => {
-    setSearch("");
-    setStatusFilter("all");
-    setCategoryFilter("all");
-    setTierFilter("all");
-    setThemeFilter("all");
-    setPage(1);
-  };
-
-  // Pagination slice
   const totalPages = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginatedTemplates = filteredTemplates.slice(
@@ -769,451 +471,189 @@ function TemplatesPageContent() {
     currentPage * PAGE_SIZE
   );
 
-  // Table Columns for List View
-  const listColumns: ColumnsType<LocalDesignerTemplate> = [
-    {
-      title: "Template",
-      key: "template",
-      render: (_, template) => (
-        <div className="flex items-center gap-3">
-          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-[#EAE5DF] bg-[#F7F6F4]">
-            {template.thumbnail ? (
-              <Image
-                src={template.thumbnail}
-                alt={template.name}
-                fill
-                className="object-cover"
-                unoptimized
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-[10px] text-[#99918A]">
-                IU
-              </div>
-            )}
-          </div>
-          <div className="min-w-0">
-            <Link
-              href={`/designer/templates/${template.id}`}
-              className="block truncate font-semibold text-[#422B1C] hover:!text-[#FFAD38]"
-            >
-              {template.name}
-            </Link>
-            <div className="flex items-center gap-1.5 text-xs text-[#99918A]">
-              <span>{template.category_name}</span>
-              <span>·</span>
-              <Tag color="orange" className="!mr-0 !text-[10px] !px-1.5 !py-0">
-                {template.themeId
-                  ? template.themeId.replace(/^theme-/, "")
-                  : template.style || "Minimalist"}
-              </Tag>
-            </div>
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: "Warna Tema",
-      key: "swatches",
-      width: 120,
-      render: (_, template) => {
-        const rawPalette = (template.themeConfig as any)?.colorPalette || {};
-        const colors = [
-          template.primaryColor || rawPalette.primary || "#3D2516",
-          template.secondaryColor || rawPalette.secondary || "#FFAD38",
-          rawPalette.accent || "#C5A880",
-          rawPalette.background || "#FAF8F5",
-        ];
-        return (
-          <div className="flex items-center -space-x-1" title="Palet Warna Ekstraksi Otomatis">
-            {colors.map((color, i) => (
-              <span
-                key={i}
-                className="inline-block h-3.5 w-3.5 rounded-full border border-white shadow-2xs shrink-0"
-                style={{ backgroundColor: color }}
-                title={color}
-              />
-            ))}
-          </div>
-        );
-      },
-    },
-    {
-      title: "Versi",
-      dataIndex: "version",
-      key: "version",
-      width: 85,
-      render: (ver: string) => (
-        <Tag color="default" className="!font-mono !text-[10px] !rounded-[4px]">
-          v{ver || "1.0.0"}
-        </Tag>
-      ),
-    },
-    {
-      title: "Tier",
-      dataIndex: "packageTier",
-      key: "tier",
-      width: 90,
-      render: (tier: string) => {
-        const val = (tier || "basic").toLowerCase();
-        return (
-          <Tag
-            color={val === "pro" ? "gold" : val === "medium" ? "cyan" : "default"}
-            className="!font-bold uppercase !text-[10px] !rounded-[4px]"
-          >
-            {val}
-          </Tag>
-        );
-      },
-    },
-    {
-      title: "Status",
-      dataIndex: "status",
-      key: "status",
-      width: 140,
-      render: (status: string) => <DesignerStatusTag status={status} />,
-    },
-    {
-      title: "Terakhir Diedit",
-      dataIndex: "updated_at",
-      key: "updated_at",
-      width: 160,
-      responsive: ["md"],
-      render: (dateStr: string) => (
-        <Text suppressHydrationWarning className="text-xs text-[#99918A]">{formatUpdatedAt(dateStr)}</Text>
-      ),
-    },
-    {
-      title: "Aksi",
-      key: "actions",
-      align: "right",
-      width: 270,
-      render: (_, template) => {
-        const status = normalizeStatus(template.status);
-        const actionItems = getActionItems(template, {
-          onPreview: setPreviewTarget,
-          onDuplicate: handleDuplicate,
-          onExport: handleExport,
-          onExportZip: handleExportZip,
-          onExportModal: setExportModalTemplate,
-          onRevision: handleRevision,
-          onRename: handleOpenRename,
-          onSubmit: handleSubmit,
-          onDelete: handleDelete,
-        });
-
-        return (
-          <Space size={4} wrap className="justify-end">
-            {status === "draft" && (
-              <>
-                <Link href={`/designer/templates/${template.id}`}>
-                  <Button size="small" icon={<Edit size={12} />}>
-                    Edit Draft
-                  </Button>
-                </Link>
-                <Button
-                  size="small"
-                  icon={<Smartphone size={12} />}
-                  onClick={() => setPreviewTarget(template)}
-                >
-                  Preview
-                </Button>
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<Send size={12} />}
-                  onClick={() => handleSubmit(template)}
-                  className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold"
-                >
-                  Submit
-                </Button>
-              </>
-            )}
-
-            {status === "approved" && (
-              <>
-                <Button
-                  size="small"
-                  icon={<Smartphone size={12} />}
-                  onClick={() => setPreviewTarget(template)}
-                >
-                  Preview
-                </Button>
-                <Button
-                  size="small"
-                  icon={<RotateCcw size={12} />}
-                  onClick={() => handleRevision(template)}
-                  className="border-[#FFAD38] text-[#3D2516] font-medium"
-                >
-                  Create Revision
-                </Button>
-                <Link href={`/designer/templates/${template.id}`}>
-                  <Button
-                    size="small"
-                    type="primary"
-                    className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold"
-                  >
-                    Detail
-                  </Button>
-                </Link>
-              </>
-            )}
-
-            {(status === "rejected" || status === "revision") && (
-              <>
-                <Button
-                  size="small"
-                  icon={<Smartphone size={12} />}
-                  onClick={() => setPreviewTarget(template)}
-                >
-                  Preview
-                </Button>
-                <Button
-                  size="small"
-                  danger
-                  icon={<RotateCcw size={12} />}
-                  onClick={() => handleRevision(template)}
-                >
-                  Create Revision
-                </Button>
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<Send size={12} />}
-                  onClick={() => handleSubmit(template)}
-                  className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold"
-                >
-                  Submit
-                </Button>
-              </>
-            )}
-
-            {status === "in_review" && (
-              <>
-                <Button
-                  size="small"
-                  icon={<Smartphone size={12} />}
-                  onClick={() => setPreviewTarget(template)}
-                >
-                  Preview
-                </Button>
-                <Link href={`/designer/templates/${template.id}`}>
-                  <Button
-                    size="small"
-                    type="primary"
-                    className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold"
-                  >
-                    Detail
-                  </Button>
-                </Link>
-              </>
-            )}
-
-            <Dropdown menu={{ items: actionItems }} trigger={["click"]}>
-              <Button
-                size="small"
-                icon={<MoreVertical size={16} strokeWidth={1.8} />}
-                className="border-transparent hover:border-[#EAE5DF]"
-              />
-            </Dropdown>
-          </Space>
-        );
-      },
-    },
-  ];
-
   return (
     <div className="space-y-4">
-      {/* 1. Header & Actions */}
-      <DesignerPageHeader
-        title="Template Management"
-        description="Pusat inventaris dan tata kelola template undangan digital: validasi, pratinjau multi-device, ekspor, dan kurasi."
-        actions={
-          <Button
-            type="primary"
-            icon={<Upload size={16} strokeWidth={2.0} />}
-            onClick={() => setIsImportModalOpen(true)}
-            className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38] shadow-xs !rounded-lg"
-          >
-            Upload Template Baru
-          </Button>
-        }
-      />
+      {/* 1. Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#E4DDD4]">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#24140B] tracking-tight m-0">
+            Template Management
+          </h1>
+          <p className="text-xs text-[#7A6C61] mt-0.5 mb-0">
+            Katalog template undangan ({filteredTemplates.length} tersedia)
+          </p>
+        </div>
 
-      {/* 2. Top-level Status Tabs & Compact Filtering Toolbar */}
-      <div className="space-y-3">
-        {/* Status Segmented Tabs */}
-        <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1">
-          <Segmented
-            value={statusFilter}
-            onChange={(val) => {
-              setStatusFilter(val as StatusFilter);
+        <button
+          type="button"
+          onMouseEnter={() => {
+            void importWizardLoader();
+          }}
+          onClick={() => setIsImportModalOpen(true)}
+          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F5A638] hover:bg-[#E39422] px-3.5 py-2 text-xs font-bold text-[#24140B] transition-colors cursor-pointer shrink-0"
+        >
+          <Upload size={14} strokeWidth={2.2} />
+          <span>Upload Template</span>
+        </button>
+      </div>
+
+      {/* 2. Single-Row Desktop Filter Bar (Nama, Tier, Kategori, Tema) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full">
+        {/* Search by Nama */}
+        <div className="relative flex-1 min-w-[160px]">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#93857A]"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            className="p-1 bg-white border border-[#EAE5DF] rounded-[10px] shadow-xs"
-            options={[
-              { value: "all", label: `Semua (${statusCounts.all})` },
-              { value: "draft", label: `Draft (${statusCounts.draft})` },
-              { value: "in_review", label: `Pending Review (${statusCounts.in_review})` },
-              { value: "revision", label: `Revision Required (${statusCounts.revision})` },
-              { value: "approved", label: `Approved (${statusCounts.approved})` },
-            ]}
+            placeholder="Cari nama template"
+            className="w-full h-9 rounded-md border border-[#DFD7CD] bg-white pl-8.5 pr-7 text-xs text-[#24140B] placeholder-[#93857A] focus:outline-none focus:border-[#D98218] transition-colors"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              aria-label="Hapus pencarian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#93857A] hover:text-[#24140B] cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
+        {/* Tier Segmented Group (Semua Tier, Tier 1, Tier 2, Tier 3) */}
+        <div className="inline-flex items-center h-9 rounded-md border border-[#DFD7CD] bg-white p-0.5 shrink-0">
+          {TIER_PILLS.map((pill) => {
+            const active = tierFilter === pill.value;
+            return (
+              <button
+                key={pill.value}
+                type="button"
+                onClick={() => {
+                  setTierFilter(pill.value);
+                  setPage(1);
+                }}
+                className={`h-full px-2.5 xl:px-3 rounded text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[#361E10] text-white"
+                    : "text-[#5A4B40] hover:text-[#24140B]"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Kategori Dropdown */}
+        <div className="relative w-[132px] xl:w-[148px] shrink-0">
+          <select
+            aria-label="Filter Kategori"
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-full h-9 appearance-none rounded-md border border-[#DFD7CD] bg-white pl-2.5 pr-7 text-xs font-semibold text-[#24140B] focus:outline-none focus:border-[#D98218] cursor-pointer truncate"
+          >
+            <option value="all">Semua Kategori</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={13}
+            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6B5B4F]"
           />
         </div>
 
-        {/* Search, Category, Tier, Theme, Sort & View Mode Toolbar */}
-        <Card
-          className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs"
-          styles={{ body: { padding: "12px 16px" } }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Left Controls */}
-            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-              <div className="w-full sm:w-64">
-                <Input
-                  allowClear
-                  prefix={<Search size={14} className="text-[#99918A]" />}
-                  placeholder="Cari nama template..."
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  className="!rounded-lg"
-                />
-              </div>
+        {/* Tema Dropdown */}
+        <div className="relative w-[132px] xl:w-[152px] shrink-0">
+          <select
+            aria-label="Filter Tema"
+            value={themeFilter}
+            onChange={(e) => {
+              setThemeFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-full h-9 appearance-none rounded-md border border-[#DFD7CD] bg-white pl-2.5 pr-7 text-xs font-semibold text-[#24140B] focus:outline-none focus:border-[#D98218] cursor-pointer truncate"
+          >
+            <option value="all">Semua Tema</option>
+            {themes.map((theme) => (
+              <option key={theme} value={theme}>
+                {theme}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={13}
+            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6B5B4F]"
+          />
+        </div>
 
-              {/* Category Filter */}
-              <Select
-                className="w-36"
-                value={categoryFilter}
-                onChange={(val) => {
-                  setCategoryFilter(val);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "all", label: "Semua Kategori" },
-                  ...categories.map((c) => ({ value: c, label: c })),
-                ]}
-              />
-
-              {/* Tier Filter */}
-              <Select
-                className="w-28"
-                value={tierFilter}
-                onChange={(val: TierFilter) => {
-                  setTierFilter(val);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "all", label: "Semua Tier" },
-                  { value: "basic", label: "Basic" },
-                  { value: "medium", label: "Medium" },
-                  { value: "pro", label: "Pro" },
-                ]}
-              />
-
-              {/* Theme Filter */}
-              <Select
-                className="w-36"
-                value={themeFilter}
-                onChange={(val) => {
-                  setThemeFilter(val);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "all", label: "Semua Tema" },
-                  ...globalThemes.map((t) => ({ value: t.id, label: t.name })),
-                ]}
-              />
-
-              {/* Sort By */}
-              <Select
-                className="w-44"
-                value={sortOption}
-                onChange={(val: SortOption) => handleSortChange(val)}
-                options={[
-                  { value: "updated_desc", label: "Diedit: Terbaru" },
-                  { value: "updated_asc", label: "Diedit: Terlama" },
-                  { value: "created_desc", label: "Dibuat: Terbaru" },
-                  { value: "created_asc", label: "Dibuat: Terlama" },
-                  { value: "name_asc", label: "Nama: A - Z" },
-                  { value: "name_desc", label: "Nama: Z - A" },
-                ]}
-              />
-            </div>
-
-            {/* Right Controls: View Mode */}
-            <div className="flex items-center gap-2">
-              <Segmented
-                value={viewMode}
-                onChange={(val) => handleViewModeChange(val as "grid" | "list")}
-                className="bg-[#F7F6F4] p-0.5 border border-[#EAE5DF] rounded-lg"
-                options={[
-                  {
-                    value: "grid",
-                    icon: <LayoutGrid size={15} className="mt-0.5" />,
-                  },
-                  {
-                    value: "list",
-                    icon: <ListIcon size={15} className="mt-0.5" />,
-                  },
-                ]}
-              />
-            </div>
-          </div>
-        </Card>
+        {/* Compact Reset Button (only when filtered) */}
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            title="Reset filter"
+            aria-label="Reset filter"
+            className="h-9 w-9 shrink-0 rounded-md border border-[#DFD7CD] bg-white hover:border-[#D98218] text-[#5A4B40] hover:text-[#24140B] inline-flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <RotateCcw size={13} />
+          </button>
+        )}
       </div>
 
-      {/* 3. Main Content: Grid or List */}
+      {/* 3. Balanced Compact 4-Column Catalog Grid */}
       {filteredTemplates.length === 0 ? (
-        <Card className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs py-12 text-center">
-          {templates.length === 0 ? (
-            <Empty description="Belum ada template tersimpan pada workspace Anda.">
-              <Button
-                type="primary"
-                icon={<Upload size={16} strokeWidth={2.0} />}
-                onClick={() => setIsImportModalOpen(true)}
-                className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold !rounded-lg"
-              >
-                Import Template (.json)
-              </Button>
-            </Empty>
-          ) : (
-            <Empty description="Tidak ada template yang cocok dengan filter atau kata kunci pencarian.">
-              <Button
-                icon={<RotateCcw size={14} />}
-                onClick={resetFilters}
-                className="!rounded-lg text-xs"
-              >
-                Reset Semua Filter
-              </Button>
-            </Empty>
-          )}
-        </Card>
-      ) : viewMode === "grid" ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="rounded-md bg-white border border-dashed border-[#D6CCC0] py-10 px-6 text-center">
+          <p className="text-sm font-bold text-[#24140B] m-0">
+            Template tidak ditemukan
+          </p>
+          <p className="text-xs text-[#7A6C61] mt-1 mb-4">
+            Ubah kata kunci pencarian atau pilih filter lainnya.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#361E10] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4A2B18] transition-colors cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>Reset Filter</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {paginatedTemplates.map((template, idx) => (
-              <TemplateCard
+              <TemplateCatalogCard
                 key={template.id}
                 template={template}
-                preloadThumbnail={idx < 3}
+                preloadThumbnail={idx < 4}
                 onPreview={setPreviewTarget}
                 onDuplicate={handleDuplicate}
-                onExport={handleExport}
-                onExportZip={handleExportZip}
-                onExportModal={setExportModalTemplate}
-                onRevision={handleRevision}
                 onRename={handleOpenRename}
+                onExportModal={setExportModalTemplate}
+                onExportZip={handleExportZip}
                 onDelete={handleDelete}
-                onSubmit={handleSubmit}
               />
             ))}
           </div>
 
-          {/* Pagination */}
           {filteredTemplates.length > PAGE_SIZE && (
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-1">
               <Pagination
                 current={currentPage}
                 total={filteredTemplates.length}
@@ -1224,28 +664,15 @@ function TemplatesPageContent() {
             </div>
           )}
         </div>
-      ) : (
-        <Card className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs overflow-hidden" styles={{ body: { padding: 0 } }}>
-          <Table
-            columns={listColumns}
-            dataSource={filteredTemplates}
-            rowKey="id"
-            pagination={{
-              pageSize: PAGE_SIZE,
-              showSizeChanger: false,
-              className: "!px-4 !mb-4",
-            }}
-          />
-        </Card>
       )}
 
-      {/* 4. Interactive Responsive Preview Modal */}
+      {/* 4. Preview Modal */}
       {Boolean(previewTarget) && (
         <DesignerTemplatePreviewModal
           open={Boolean(previewTarget)}
           onCancel={() => setPreviewTarget(null)}
           template={previewTarget}
-          onExportJson={handleExport}
+          onExportJson={handleExportJson}
           onExportZip={handleExportZip}
           onOpenDetail={(tmpl) => {
             setPreviewTarget(null);
@@ -1263,18 +690,20 @@ function TemplatesPageContent() {
         okText="Simpan"
         cancelText="Batal"
       >
-        <div className="py-2 space-y-2">
-          <label className="text-xs font-semibold text-[#422B1C]">Nama Baru:</label>
+        <div className="py-2 space-y-1.5">
+          <label className="text-xs font-semibold text-[#24140B]">
+            Nama Template
+          </label>
           <Input
             value={renameInput}
             onChange={(e) => setRenameInput(e.target.value)}
-            placeholder="Masukkan nama template baru"
+            placeholder="Masukkan nama template"
             onPressEnter={handleConfirmRename}
           />
         </div>
       </Modal>
 
-      {/* 6. Standard Package & JSON Import Wizard */}
+      {/* 6. Import Wizard Modal */}
       {isImportModalOpen && (
         <TemplateImportWizardModal
           open={isImportModalOpen}
@@ -1282,13 +711,13 @@ function TemplatesPageContent() {
           existingTemplates={templates}
           onImportComplete={(importedTemplate) => {
             importTemplate(importedTemplate);
-            message.success(`Template "${importedTemplate.name}" berhasil diimpor sebagai Draft.`);
+            message.success(`Template "${importedTemplate.name}" berhasil ditambahkan.`);
             router.push(`/designer/templates/${importedTemplate.id}`);
           }}
         />
       )}
 
-      {/* 7. Template Export Modal (MVP 5 Standard Format & Guidance) */}
+      {/* 7. Export Modal */}
       {Boolean(exportModalTemplate) && (
         <TemplateExportModal
           open={Boolean(exportModalTemplate)}
@@ -1297,19 +726,5 @@ function TemplatesPageContent() {
         />
       )}
     </div>
-  );
-}
-
-export default function DesignerTemplatesPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="py-12 text-center text-xs text-[#99918A]">
-          Memuat template...
-        </div>
-      }
-    >
-      <TemplatesPageContent />
-    </Suspense>
   );
 }

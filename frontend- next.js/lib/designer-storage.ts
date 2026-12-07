@@ -25,7 +25,7 @@ const STORE_TEMPLATES = "templates";
 const STORE_ASSETS = "assets";
 const STORE_THEMES = "themes";
 
-const LOCAL_STORAGE_CACHE_KEY = "inviteu_designer_templates_cache_v2";
+const LOCAL_STORAGE_CACHE_KEY = "inviteu_designer_templates_cache_v3";
 const LOCAL_STORAGE_PREFS_KEY = "inviteu_designer_ui_preferences_v1";
 const LOCAL_STORAGE_CUSTOM_THEMES_KEY = "inviteu_designer_custom_themes_v1";
 const LOCAL_STORAGE_ASSET_METADATA_KEY = "inviteu_designer_assets_meta_v1";
@@ -250,15 +250,22 @@ export function getSystemThemes(): DesignerTheme[] {
 }
 
 // =============================================================================
-// KONEKSI INDEXEDDB
+// KONEKSI INDEXEDDB (CACHED SINGLETON CONNECTION)
 // =============================================================================
+
+let cachedDbPromise: Promise<IDBDatabase | null> | null = null;
+const inMemoryBlobUrlCache = new Map<string, string>();
 
 function openIndexedDB(): Promise<IDBDatabase | null> {
   if (typeof window === "undefined" || !("indexedDB" in window)) {
     return Promise.resolve(null);
   }
 
-  return new Promise((resolve) => {
+  if (cachedDbPromise) {
+    return cachedDbPromise;
+  }
+
+  cachedDbPromise = new Promise((resolve) => {
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -295,16 +302,26 @@ function openIndexedDB(): Promise<IDBDatabase | null> {
         }
       };
 
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onclose = () => {
+          cachedDbPromise = null;
+        };
+        resolve(db);
+      };
       request.onerror = () => {
+        cachedDbPromise = null;
         console.warn("IndexedDB gagal dibuka, beralih ke fallback LocalStorage.");
         resolve(null);
       };
     } catch (err) {
+      cachedDbPromise = null;
       console.warn("Exception saat membuka IndexedDB:", err);
       resolve(null);
     }
   });
+
+  return cachedDbPromise;
 }
 
 // =============================================================================
@@ -349,10 +366,39 @@ export function loadTemplatesFromLocalStorageCache(): LocalDesignerTemplate[] | 
   }
 }
 
+function stripHeavyFieldsForFastCache(
+  templates: LocalDesignerTemplate[]
+): LocalDesignerTemplate[] {
+  return templates.map((t) => {
+    const isLargeThumb =
+      typeof t.thumbnail === "string" &&
+      t.thumbnail.startsWith("data:") &&
+      t.thumbnail.length > 60_000;
+    return {
+      ...t,
+      thumbnail: isLargeThumb ? "/templates/wedding/couple-main.jpg" : t.thumbnail,
+      combinedRawHtml: undefined,
+      initialCombinedRawHtml: undefined,
+      combinedRawCss: undefined,
+      site_custom_code_head: undefined,
+      page_custom_code_head: undefined,
+      page_custom_code_footer: undefined,
+      builderDocument: undefined,
+      versionHistory: undefined,
+      photoOverrides: undefined,
+      audioUrl:
+        typeof t.audioUrl === "string" && t.audioUrl.startsWith("data:")
+          ? undefined
+          : t.audioUrl,
+    };
+  });
+}
+
 export function saveTemplatesToLocalStorageCache(templates: LocalDesignerTemplate[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(templates));
+    const compact = stripHeavyFieldsForFastCache(templates);
+    localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(compact));
   } catch (err) {
     console.warn("Gagal menulis cache LocalStorage (mungkin melebihi kuota):", err);
   }
@@ -698,12 +744,95 @@ export async function persistAssetsToIndexedDB(assets: DesignerStoredAsset[]): P
 }
 
 export async function saveAssetToIndexedDB(asset: DesignerStoredAsset): Promise<void> {
-  const current = await loadAssetsFromIndexedDB();
-  const updated = [asset, ...current.filter((a) => a.id !== asset.id)];
-  await persistAssetsToIndexedDB(updated);
+  const db = await openIndexedDB();
+  if (!db) {
+    const current = loadAssetsFromLocalStorage();
+    saveAssetsToLocalStorage([asset, ...current.filter((a) => a.id !== asset.id)]);
+    return;
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const transaction = db.transaction([STORE_ASSETS], "readwrite");
+      const store = transaction.objectStore(STORE_ASSETS);
+      store.put(asset);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function saveMediaBlobToIndexedDB(
+  file: File,
+  category: AssetCategory = "images"
+): Promise<{ assetId: string; previewUrl: string }> {
+  const assetId = `ast_bg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const previewUrl =
+    typeof window !== "undefined" ? URL.createObjectURL(file) : "";
+
+  if (previewUrl) {
+    inMemoryBlobUrlCache.set(assetId, previewUrl);
+  }
+
+  const stored: DesignerStoredAsset = {
+    id: assetId,
+    name: file.name,
+    fileName: file.name,
+    category,
+    mimeType: file.type || (category === "video" ? "video/mp4" : "image/jpeg"),
+    fileSize: file.size,
+    formattedSize: formatByteSize(file.size),
+    blob: file,
+    previewUrl,
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveAssetToIndexedDB(stored);
+  return { assetId, previewUrl };
+}
+
+export async function getAssetBlobUrlFromIndexedDB(
+  assetId: string
+): Promise<string | null> {
+  if (!assetId || typeof window === "undefined") return null;
+
+  const cached = inMemoryBlobUrlCache.get(assetId);
+  if (cached) return cached;
+
+  const db = await openIndexedDB();
+  if (!db) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const transaction = db.transaction([STORE_ASSETS], "readonly");
+      const store = transaction.objectStore(STORE_ASSETS);
+      const request = store.get(assetId);
+
+      request.onsuccess = () => {
+        const asset = request.result as DesignerStoredAsset | undefined;
+        if (asset?.blob) {
+          try {
+            const url = URL.createObjectURL(asset.blob);
+            inMemoryBlobUrlCache.set(assetId, url);
+            resolve(url);
+            return;
+          } catch {
+            // fallback below
+          }
+        }
+        resolve(asset?.dataUrl || asset?.previewUrl || null);
+      };
+      request.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
 }
 
 export async function deleteAssetFromIndexedDB(id: string): Promise<void> {
+  inMemoryBlobUrlCache.delete(id);
   const current = await loadAssetsFromIndexedDB();
   const updated = current.filter((a) => a.id !== id);
   await persistAssetsToIndexedDB(updated);
