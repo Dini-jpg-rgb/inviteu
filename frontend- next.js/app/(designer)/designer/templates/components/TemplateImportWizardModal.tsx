@@ -21,59 +21,58 @@ import {
   ArrowRight,
   ArrowLeft,
   Plus,
-  Trash2,
   Palette,
-  Info,
+  Film,
+  AlertCircle,
 } from "lucide-react";
 import {
   Modal,
   Steps,
   Button,
-  Input,
-  Select,
   Card,
   Tag,
-  Typography,
   Alert,
   Segmented,
-  Tooltip,
   Upload,
   App as AntdApp,
 } from "antd";
-import {
-  processPackageZip,
-  processTemplateJSONString,
-  ImportProcessingResult,
-} from "@/lib/template-importer";
+import type { ImportProcessingResult } from "@/lib/template-importer";
 import {
   extractPaletteFromTemplateData,
-  calculateLuminance,
   ExtractedPaletteResult,
-  SemanticColorMapping,
 } from "@/lib/palette-extractor";
 import {
   validateTemplateForSubmission,
   TemplateValidationReport,
 } from "@/lib/validation-engine";
-import { getAllGlobalThemePresets } from "@/lib/theme-system";
-import { saveAssetToIndexedDB } from "@/lib/designer-storage";
-import { InvitationRenderer } from "@/components/invitations/InvitationRenderer";
+import {
+  saveAssetToIndexedDB,
+  saveMediaBlobToIndexedDB,
+} from "@/lib/designer-storage";
 import { UnifiedTemplatePreview } from "@/components/designer/preview/UnifiedTemplatePreview";
 import { SectionConfig } from "@/components/builder/registry";
 import {
   LocalDesignerTemplate,
   SubmissionHistoryItem,
+  TemplateBackgroundMedia,
 } from "../../DesignerTemplatesContext";
+import { normalizeTierKey, TIER_CAPABILITIES } from "../../utils/tierUtils";
+import {
+  TemplateMetadataFormFields,
+  TemplateMetadataFormState,
+} from "./TemplateMetadataFormFields";
 
 const { Dragger } = Upload;
-const { Text, Title, Paragraph } = Typography;
-const { TextArea } = Input;
 
 interface TemplateImportWizardModalProps {
   open: boolean;
   onCancel: () => void;
   existingTemplates: LocalDesignerTemplate[];
-  onImportComplete: (importedTemplate: LocalDesignerTemplate) => void;
+  reuploadTemplate?: LocalDesignerTemplate | null;
+  onImportComplete: (
+    importedTemplate: LocalDesignerTemplate,
+    mode?: "draft" | "submit"
+  ) => void;
 }
 
 interface DetectedWidgetInfo {
@@ -81,338 +80,179 @@ interface DetectedWidgetInfo {
   name: string;
   detected: boolean;
   count: number;
-  locationHint?: string;
 }
 
 const TARGET_NINE_WIDGETS = [
-  { key: "event_details", name: "Detail Acara (event_details)", icon: Calendar },
-  { key: "gallery", name: "Galeri Foto (gallery)", icon: ImageIcon },
-  { key: "countdown", name: "Hitung Mundur (countdown)", icon: Clock },
-  { key: "music", name: "Musik Latar (music)", icon: Music },
-  { key: "rsvp", name: "Konfirmasi Kehadiran (rsvp)", icon: UserCheck },
-  { key: "guestbook", name: "Buku Tamu & Ucapan (guestbook)", icon: BookOpen },
-  { key: "digital_gift", name: "Hadiah Digital (digital_gift)", icon: Gift },
-  { key: "location_maps", name: "Peta Lokasi (location_maps)", icon: MapPin },
-  { key: "video_greeting_slot", name: "Slot Video Ucapan (video_greeting_slot)", icon: Video },
+  { key: "event_details", name: "Detail Acara", icon: Calendar },
+  { key: "gallery", name: "Galeri Foto", icon: ImageIcon },
+  { key: "countdown", name: "Hitung Mundur", icon: Clock },
+  { key: "music", name: "Musik Latar", icon: Music },
+  { key: "rsvp", name: "RSVP", icon: UserCheck },
+  { key: "guestbook", name: "Buku Tamu", icon: BookOpen },
+  { key: "digital_gift", name: "Hadiah Digital", icon: Gift },
+  { key: "location_maps", name: "Peta Lokasi", icon: MapPin },
+  { key: "video_greeting_slot", name: "Slot Video Ucapan", icon: Video },
 ];
 
-/**
- * Deep Recursive Widget Scanner:
- * Memindai seluruh struktur JSON secara rekursif (baik standar InviteU, Elementor export, maupun custom JSON)
- * untuk mendeteksi 9 widget resmi InviteU serta dukungan slot video greeting.
- */
+function createInitialMetaState(
+  reupload?: LocalDesignerTemplate | null
+): TemplateMetadataFormState {
+  if (!reupload) {
+    return {
+      title: "",
+      category: "Wedding",
+      themeName: "",
+      tierKey: "tier_1",
+      description: "",
+      thumbnailPreview: null,
+      bgMediaMode: "none",
+      bgImageFile: null,
+      bgImagePreviewUrl: null,
+      bgImageFileName: "",
+      bgVideoFile: null,
+      bgVideoPreviewUrl: null,
+      bgVideoFileName: "",
+    };
+  }
+
+  const tierKey = normalizeTierKey(reupload.packageTier);
+  const bg = reupload.backgroundMedia;
+  return {
+    title: reupload.name || "",
+    category: reupload.category_name || "Wedding",
+    themeName: reupload.style || reupload.themeCategory || "",
+    tierKey,
+    description: reupload.description || "",
+    thumbnailPreview: reupload.thumbnail || null,
+    bgMediaMode: bg?.type || "none",
+    bgImageFile: null,
+    bgImagePreviewUrl: bg?.type === "image" ? bg.url || null : null,
+    bgImageFileName: bg?.type === "image" ? bg.fileName || "" : "",
+    bgVideoFile: null,
+    bgVideoPreviewUrl: bg?.type === "video" ? bg.url || null : null,
+    bgVideoFileName: bg?.type === "video" ? bg.fileName || "" : "",
+  };
+}
+
 function deepScanNineWidgets(
-  templateJson: any,
+  templateJson: unknown,
   templateObj?: LocalDesignerTemplate | null
 ): { widgets: DetectedWidgetInfo[]; hasVideoGreeting: boolean } {
   const counts: Record<string, number> = {};
-  const hints: Record<string, string> = {};
   TARGET_NINE_WIDGETS.forEach((t) => {
     counts[t.key] = 0;
   });
 
   let hasVideoGreetingFlag = false;
 
-  const testString = (str: string, contextHint?: string) => {
+  const testString = (str: string) => {
     if (!str || typeof str !== "string") return;
     const s = str.toLowerCase();
-
-    // 1. event_details: acara, akad, resepsi, ucx-acara
     if (
       s.includes("event_details") ||
-      s.includes("event") ||
       s.includes("acara") ||
-      s.includes("ucx-acara") ||
-      s.includes("jadwal") ||
       s.includes("reception") ||
-      s.includes("ceremony") ||
       s.includes("resepsi") ||
       s.includes("akad")
-    ) {
-      counts.event_details = (counts.event_details || 0) + 1;
-      if (!hints.event_details && contextHint) hints.event_details = contextHint;
-    }
-
-    // 2. gallery: galeri, gallery, ucx-galeri
-    if (
-      s.includes("gallery") ||
-      s.includes("galeri") ||
-      s.includes("ucx-galeri") ||
-      s.includes("photo") ||
-      s.includes("media_gallery") ||
-      s.includes("album") ||
-      s.includes("portfolio")
-    ) {
-      counts.gallery = (counts.gallery || 0) + 1;
-      if (!hints.gallery && contextHint) hints.gallery = contextHint;
-    }
-
-    // 3. countdown: countdown, menuju hari, ucx-countdown
+    )
+      counts.event_details++;
+    if (s.includes("gallery") || s.includes("galeri") || s.includes("album"))
+      counts.gallery++;
     if (
       s.includes("countdown") ||
-      s.includes("ucx-countdown") ||
       s.includes("menuju hari") ||
-      s.includes("menujuhari") ||
-      s.includes("timer") ||
-      s.includes("hitung_mundur") ||
-      s.includes("hitungmundur")
-    ) {
-      counts.countdown = (counts.countdown || 0) + 1;
-      if (!hints.countdown && contextHint) hints.countdown = contextHint;
-    }
-
-    // 4. music: audio, music, musik
-    if (
-      s.includes("music") ||
-      s.includes("musik") ||
-      s.includes("audio") ||
-      s.includes("sound") ||
-      s.includes("song") ||
-      s.includes("playlist") ||
-      s.includes("bgm")
-    ) {
-      counts.music = (counts.music || 0) + 1;
-      if (!hints.music && contextHint) hints.music = contextHint;
-    }
-
-    // 5. rsvp: rsvp, kehadiran, ucx-rsvp
-    if (
-      s.includes("rsvp") ||
-      s.includes("ucx-rsvp") ||
-      s.includes("konfirmasi") ||
-      s.includes("attendance") ||
-      s.includes("kehadiran") ||
-      s.includes("form")
-    ) {
-      counts.rsvp = (counts.rsvp || 0) + 1;
-      if (!hints.rsvp && contextHint) hints.rsvp = contextHint;
-    }
-
-    // 6. guestbook: ucapan, doa, ucx-ucapan, ucx-wish
+      s.includes("hitung_mundur")
+    )
+      counts.countdown++;
+    if (s.includes("music") || s.includes("musik") || s.includes("audio"))
+      counts.music++;
+    if (s.includes("rsvp") || s.includes("konfirmasi") || s.includes("kehadiran"))
+      counts.rsvp++;
     if (
       s.includes("guestbook") ||
       s.includes("ucapan") ||
-      s.includes("doa") ||
-      s.includes("ucx-ucapan") ||
-      s.includes("ucx-wish") ||
       s.includes("buku_tamu") ||
-      s.includes("bukutamu") ||
-      s.includes("wishes") ||
-      s.includes("testimonial") ||
-      s.includes("review")
-    ) {
-      counts.guestbook = (counts.guestbook || 0) + 1;
-      if (!hints.guestbook && contextHint) hints.guestbook = contextHint;
-    }
-
-    // 7. digital_gift: hadiah, gift, rekening, ucx-hadiah
+      s.includes("wishes")
+    )
+      counts.guestbook++;
     if (
       s.includes("gift") ||
       s.includes("amplop") ||
       s.includes("hadiah") ||
-      s.includes("ucx-hadiah") ||
-      s.includes("rekening") ||
-      s.includes("bank") ||
-      s.includes("digital_gift") ||
-      s.includes("paypal") ||
-      s.includes("angpao") ||
-      s.includes("price-table")
-    ) {
-      counts.digital_gift = (counts.digital_gift || 0) + 1;
-      if (!hints.digital_gift && contextHint) hints.digital_gift = contextHint;
-    }
-
-    // 8. location_maps: google.com/maps, buka peta
+      s.includes("rekening")
+    )
+      counts.digital_gift++;
     if (
       s.includes("google.com/maps") ||
       s.includes("maps.google") ||
-      s.includes("buka peta") ||
-      s.includes("bukapeta") ||
-      s.includes("map") ||
-      s.includes("location") ||
-      s.includes("lokasi") ||
+      s.includes("location_maps") ||
       s.includes("peta") ||
-      s.includes("denah") ||
-      s.includes("google_maps") ||
-      s.includes("coordinates")
-    ) {
-      counts.location_maps = (counts.location_maps || 0) + 1;
-      if (!hints.location_maps && contextHint) hints.location_maps = contextHint;
-    }
-
-    // 9. video_greeting_slot & support_video_greeting
+      s.includes("lokasi")
+    )
+      counts.location_maps++;
     if (
       s.includes("video_greeting") ||
       s.includes("videogreeting") ||
-      s.includes("video_slot") ||
-      s.includes("video_greeting_slot") ||
-      s.includes("support_video_greeting") ||
-      s.includes("greeting_video")
+      s.includes("support_video_greeting")
     ) {
-      counts.video_greeting_slot = (counts.video_greeting_slot || 0) + 1;
+      counts.video_greeting_slot++;
       hasVideoGreetingFlag = true;
-      if (!hints.video_greeting_slot && contextHint) hints.video_greeting_slot = contextHint;
     }
   };
 
-  // Deep recursive scan through any JS object or array
-  const deepScan = (node: any, path: string = "") => {
-    if (!node) return;
-
+  const scan = (node: unknown, depth = 0) => {
+    if (!node || depth > 14) return;
     if (typeof node === "string") {
-      testString(node, path);
+      if (node.length < 4000) testString(node);
       return;
     }
-
-    if (typeof node === "boolean" && node === true) {
-      const lowerPath = path.toLowerCase();
-      if (lowerPath.includes("video") || lowerPath.includes("support_video_greeting")) {
-        counts.video_greeting_slot = Math.max(counts.video_greeting_slot || 0, 1);
-        hasVideoGreetingFlag = true;
-      }
-      return;
-    }
-
     if (Array.isArray(node)) {
-      node.forEach((item, idx) => deepScan(item, `${path}[${idx}]`));
+      for (let i = 0; i < node.length; i++) scan(node[i], depth + 1);
       return;
     }
-
     if (typeof node === "object") {
-      for (const [key, val] of Object.entries(node)) {
-        const lowerKey = key.toLowerCase();
-
-        // Check key name itself
-        testString(key, path);
-
-        // Check support_video_greeting specifically
+      for (const [key, val] of Object.entries(node as Record<string, unknown>)) {
+        testString(key);
         if (
-          lowerKey === "support_video_greeting" ||
-          lowerKey === "supportvideogreeting" ||
-          lowerKey === "has_video_greeting" ||
-          lowerKey === "hasvideoslot"
+          (key.toLowerCase() === "support_video_greeting" ||
+            key.toLowerCase() === "has_video_greeting") &&
+          (val === true || val === "true" || val === 1)
         ) {
-          const isTruthy =
-            val === true ||
-            val === "true" ||
-            val === "yes" ||
-            val === 1 ||
-            val === "supported";
-          if (isTruthy) {
-            counts.video_greeting_slot = Math.max(counts.video_greeting_slot || 0, 1);
-            hasVideoGreetingFlag = true;
-            if (!hints.video_greeting_slot) {
-              hints.video_greeting_slot = `Key '${key}' terdeteksi aktif`;
-            }
-          }
+          counts.video_greeting_slot = Math.max(counts.video_greeting_slot, 1);
+          hasVideoGreetingFlag = true;
         }
-
-        // Elementor widgetType or elType
-        if (lowerKey === "widgettype" || lowerKey === "eltype" || lowerKey === "type") {
-          if (typeof val === "string") {
-            testString(val, `${path}.${key}`);
-          }
-        }
-
-        deepScan(val, path ? `${path}.${key}` : key);
+        scan(val, depth + 1);
       }
     }
   };
 
-  deepScan(templateJson);
-  if (templateObj) {
-    deepScan(templateObj);
+  scan(templateJson);
+  if (templateObj && templateObj !== templateJson) {
+    scan(templateObj.sections);
   }
 
-  const widgets: DetectedWidgetInfo[] = TARGET_NINE_WIDGETS.map((t) => ({
-    key: t.key,
-    name: t.name,
-    detected: (counts[t.key] || 0) > 0,
-    count: counts[t.key] || 0,
-    locationHint: hints[t.key],
-  }));
-
-  const hasVideoGreeting = hasVideoGreetingFlag || (counts.video_greeting_slot || 0) > 0;
-
-  return { widgets, hasVideoGreeting };
-}
-
-function determineColorHarmony(palette: SemanticColorMapping): {
-  name: string;
-  description: string;
-} {
-  const { primary, secondary, background, accent } = palette;
-  const pLum = calculateLuminance(primary);
-  const bgLum = calculateLuminance(background);
-  const hex = (primary + secondary + accent).toLowerCase();
-
-  if (
-    hex.includes("c5a") ||
-    hex.includes("d4a") ||
-    hex.includes("ffad") ||
-    hex.includes("e5c") ||
-    hex.includes("c89d") ||
-    hex.includes("f5a")
-  ) {
-    return {
-      name: "Golden Luxury & Warm Gold",
-      description: "Harmoni warna emas dan aksen mewah, sangat cocok untuk tema pesta pernikahan eksklusif.",
-    };
-  }
-  if (
-    hex.includes("1a2") ||
-    hex.includes("2c3") ||
-    hex.includes("0f1") ||
-    hex.includes("1e2") ||
-    hex.includes("2b3")
-  ) {
-    return {
-      name: "Royal Classic & Deep Navy",
-      description: "Harmoni kontras kerajaan dengan dominasi warna navy megah dan tipografi serif berwibawa.",
-    };
-  }
-  if (
-    hex.includes("7a9") ||
-    hex.includes("8a9") ||
-    hex.includes("6b8") ||
-    hex.includes("4a6") ||
-    hex.includes("556")
-  ) {
-    return {
-      name: "Botanical Sage & Organic Natural",
-      description: "Harmoni hijau sage alami yang lembut, menyejukkan, dan memberikan kesan tenang.",
-    };
-  }
-  if (
-    hex.includes("d8b") ||
-    hex.includes("f4a") ||
-    hex.includes("e8c") ||
-    hex.includes("e0a") ||
-    hex.includes("f2d")
-  ) {
-    return {
-      name: "Floral Romance & Pastel Blush",
-      description: "Harmoni romantis bernuansa merah muda lembut, menciptakan impresi hangat dan manis.",
-    };
-  }
-  if (Math.abs(pLum - bgLum) > 160) {
-    return {
-      name: "Monochrome Modern & Clean Contrast",
-      description: "Harmoni modern monokromatik dengan tingkat keterbacaan tinggi dan visual minimalis.",
-    };
-  }
   return {
-    name: "Earthy Warm & Balanced Harmony",
-    description: "Harmoni bernuansa tanah hangat yang seimbang dan nyaman dipandang di berbagai layar.",
+    widgets: TARGET_NINE_WIDGETS.map((t) => ({
+      key: t.key,
+      name: t.name,
+      detected: counts[t.key] > 0,
+      count: counts[t.key],
+    })),
+    hasVideoGreeting: hasVideoGreetingFlag || counts.video_greeting_slot > 0,
   };
 }
 
-const LOCALHOST_URL_REGEX = /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/[^\s"'<>\)]+/gi;
+const LOCALHOST_URL_REGEX =
+  /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/[^\s"'<>\)]+/gi;
 
 function extractLocalhostUrls(content: string): string[] {
-  if (!content) return [];
+  if (!content || (!content.includes("localhost") && !content.includes("127.0.0.1"))) {
+    return [];
+  }
   const matches = Array.from(content.matchAll(LOCALHOST_URL_REGEX), (m) => m[0]);
-  return Array.from(new Set(matches.map((u) => u.replace(/[\"'\\,]+$/, "")).filter(Boolean)));
+  return Array.from(
+    new Set(matches.map((u) => u.replace(/[\"'\\,]+$/, "")).filter(Boolean))
+  );
 }
 
 function getUrlBasename(urlOrPath: string): string {
@@ -425,12 +265,14 @@ function getUrlBasename(urlOrPath: string): string {
   }
 }
 
-function replaceLocalhostUrlsWithAssets(
-  templateObj: any,
+function replaceLocalhostUrlsWithAssets<T>(
+  templateObj: T,
   assetMap: Map<string, string>,
   targetUrls: string[]
-): any {
-  if (!templateObj || assetMap.size === 0 || targetUrls.length === 0) return templateObj;
+): T {
+  if (!templateObj || assetMap.size === 0 || targetUrls.length === 0) {
+    return templateObj;
+  }
   let jsonStr = JSON.stringify(templateObj);
   for (const url of targetUrls) {
     const base = getUrlBasename(url);
@@ -444,7 +286,7 @@ function replaceLocalhostUrlsWithAssets(
     }
   }
   try {
-    return JSON.parse(jsonStr);
+    return JSON.parse(jsonStr) as T;
   } catch {
     return templateObj;
   }
@@ -454,70 +296,51 @@ export function TemplateImportWizardModal({
   open,
   onCancel,
   existingTemplates,
+  reuploadTemplate = null,
   onImportComplete,
 }: TemplateImportWizardModalProps) {
   const { message } = AntdApp.useApp();
+  const isReupload = Boolean(reuploadTemplate);
 
-  // Wizard Step: 0 = Metadata (Step 1), 1 = Import JSON & Preview (Step 2)
   const [currentStep, setCurrentStep] = useState(0);
-
-  // Step 1: Pre-Import Metadata Form
-  const [title, setTitle] = useState("");
-  const [invitationType] = useState("Undangan Pernikahan");
-  const [packageTier, setPackageTier] = useState<"Tier 1" | "Tier 2" | "Tier 3">("Tier 1");
-  const [description, setDescription] = useState("");
-  const [themeName, setThemeName] = useState("");
-  const [themeSearchText, setThemeSearchText] = useState("");
-  const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
+  const [meta, setMeta] = useState<TemplateMetadataFormState>(() =>
+    createInitialMetaState(reuploadTemplate)
+  );
   const [metadataValidated, setMetadataValidated] = useState(false);
 
-  // Creatable Combobox: Dynamic theme list
-  const [themeOptions, setThemeOptions] = useState<Array<{ value: string; label: string }>>(() => {
-    const presets = getAllGlobalThemePresets().map((p) => ({ value: p.name, label: p.name }));
-    const existing = (existingTemplates || [])
-      .map((t) => t.themeCategory)
-      .filter((cat): cat is string => Boolean(cat && cat.trim()));
-    const combined = [...presets];
-    existing.forEach((name) => {
-      if (!combined.some((item) => item.value.toLowerCase() === name.trim().toLowerCase())) {
-        combined.push({ value: name.trim(), label: name.trim() });
-      }
-    });
-    return combined;
-  });
-
-  // Step 2: JSON Import & Validation State
+  // Step 2: JSON Import State
   const [jsonFile, setJsonFile] = useState<File | null>(null);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
-  const [importResult, setImportResult] = useState<ImportProcessingResult | null>(null);
-  const [extractedPalette, setExtractedPalette] = useState<ExtractedPaletteResult | null>(null);
+  const [importResult, setImportResult] =
+    useState<ImportProcessingResult | null>(null);
+  const [extractedPalette, setExtractedPalette] =
+    useState<ExtractedPaletteResult | null>(null);
   const [detectedWidgets, setDetectedWidgets] = useState<{
     widgets: DetectedWidgetInfo[];
     hasVideoGreeting: boolean;
   }>({ widgets: [], hasVideoGreeting: false });
 
-  // Localhost Asset Handling
   const [localhostUrls, setLocalhostUrls] = useState<string[]>([]);
-  const [attachedAssets, setAttachedAssets] = useState<Map<string, string>>(new Map());
+  const [attachedAssets, setAttachedAssets] = useState<Map<string, string>>(
+    new Map()
+  );
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
+    "mobile"
+  );
+  const [submissionReport, setSubmissionReport] =
+    useState<TemplateValidationReport | null>(null);
 
-  // Preview Device: Desktop vs Mobile (390px)
-  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("mobile");
+  const step2BgVideoInputRef = useRef<HTMLInputElement | null>(null);
+  const tierCapability = TIER_CAPABILITIES[meta.tierKey];
 
-  // Submission Validation Alert
-  const [submissionReport, setSubmissionReport] = useState<TemplateValidationReport | null>(null);
+  const patchMeta = useCallback((patch: Partial<TemplateMetadataFormState>) => {
+    setMeta((prev) => ({ ...prev, ...patch }));
+  }, []);
 
-  const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Reset modal state
   const handleReset = useCallback(() => {
     setCurrentStep(0);
-    setTitle("");
-    setPackageTier("Tier 1");
-    setDescription("");
-    setThemeName("");
-    setThemeSearchText("");
-    setThumbnailPreview(null);
+    setMeta(createInitialMetaState(null));
     setMetadataValidated(false);
     setJsonFile(null);
     setJsonError(null);
@@ -530,168 +353,116 @@ export function TemplateImportWizardModal({
     onCancel();
   }, [onCancel]);
 
-  // ===========================================================================
-  // THEME CREATABLE COMBOBOX LOGIC
-  // ===========================================================================
-  const displayedThemeOptions = useMemo(() => {
-    const trimmed = themeSearchText.trim();
-    if (!trimmed) return themeOptions;
-    const exists = themeOptions.some((opt) => opt.value.toLowerCase() === trimmed.toLowerCase());
-    if (!exists) {
-      return [...themeOptions, { value: trimmed, label: `+ Buat Tema Baru: "${trimmed}"` }];
-    }
-    return themeOptions;
-  }, [themeOptions, themeSearchText]);
-
-  const handleSelectTheme = (selectedVal: string) => {
-    const trimmed = selectedVal.trim();
-    const existing = themeOptions.find((opt) => opt.value.toLowerCase() === trimmed.toLowerCase());
-    if (existing) {
-      setThemeName(existing.value);
-    } else {
-      const newOption = { value: trimmed, label: trimmed };
-      setThemeOptions((prev) => [...prev, newOption]);
-      setThemeName(trimmed);
-    }
-    setThemeSearchText("");
-  };
-
-  // ===========================================================================
-  // THUMBNAIL VALIDATION (Client-side format & 2 MB limit)
-  // ===========================================================================
-  const handleThumbnailSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const validMimes = ["image/jpeg", "image/png", "image/webp"];
-    const ext = "." + file.name.split(".").pop()?.toLowerCase();
-    const validExts = [".jpg", ".jpeg", ".png", ".webp"];
-
-    if (!validMimes.includes(file.type) && !validExts.includes(ext)) {
-      message.error("Format gambar harus berupa .jpg, .jpeg, .png, atau .webp.");
-      return;
-    }
-
-    const maxSize = 2 * 1024 * 1024; // 2 MB
-    if (file.size > maxSize) {
-      message.error(
-        `Ukuran berkas melebihi batas 2 MB (${(file.size / (1024 * 1024)).toFixed(2)} MB). Harap pilih gambar lebih kecil.`
-      );
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setThumbnailPreview(event.target?.result as string);
-      message.success("Thumbnail template berhasil dimuat.");
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // ===========================================================================
-  // STEP 1 -> STEP 2 VALIDATION GATE
-  // ===========================================================================
   const handleProceedToStep2 = () => {
     setMetadataValidated(true);
-
-    if (!title.trim()) {
-      message.error("Judul Template wajib diisi (maks. 80 karakter).");
+    if (!meta.title.trim()) {
+      message.error("Nama template wajib diisi.");
       return;
     }
-    if (title.trim().length > 80) {
-      message.error("Judul Template melebihi batas 80 karakter.");
+    if (!meta.themeName.trim()) {
+      message.error("Tema wajib dipilih atau dibuat.");
       return;
     }
-    if (!description.trim()) {
-      message.error("Deskripsi Template wajib diisi (maks. 300 karakter).");
+    if (!meta.description.trim()) {
+      message.error("Deskripsi template wajib diisi.");
       return;
     }
-    if (description.trim().length > 300) {
-      message.error("Deskripsi Template melebihi batas 300 karakter.");
-      return;
-    }
-    if (!themeName.trim()) {
-      message.error("Tema (Theme) wajib dipilih atau dibuat.");
-      return;
-    }
-
     setCurrentStep(1);
   };
 
-  // ===========================================================================
-  // STEP 2: JSON DROPZONE PARSER & WIDGET / COLOR VALIDATION (SAFE FALLBACK)
-  // ===========================================================================
-  const handleJsonUpload = async (fileInput: any) => {
-    // Fallback aman untuk Dragger / Upload file object
-    const rawFile = (fileInput as any)?.originFileObj ?? fileInput;
-    if (!rawFile) return;
+  const handleStep2BgVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      message.error("Ukuran file video maksimal 50 MB.");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    patchMeta({
+      bgVideoFile: file,
+      bgVideoPreviewUrl: url,
+      bgVideoFileName: file.name,
+      bgMediaMode: "video",
+    });
+    message.success(`Video "${file.name}" siap digunakan sebagai background.`);
+  };
 
-    const fileName = String(rawFile?.name || "").toLowerCase();
-    if (!fileName) return;
+  const handleJsonUpload = async (fileInput: unknown) => {
+    const rawFile =
+      (fileInput as { originFileObj?: File })?.originFileObj ?? (fileInput as File);
+    if (!rawFile || !rawFile.name) return;
 
+    const fileName = rawFile.name.toLowerCase();
     setJsonFile(rawFile);
     setProcessing(true);
     setJsonError(null);
     setSubmissionReport(null);
 
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
     try {
       let result: ImportProcessingResult;
-      let parsedObj: any = null;
+      let parsedObj: unknown = null;
       let rawText = "";
 
       if (fileName.endsWith(".json")) {
-        const text = await (rawFile as File).text();
+        const [{ processTemplateJSONString }, text] = await Promise.all([
+          import("@/lib/template-importer"),
+          rawFile.text(),
+        ]);
         rawText = text;
         try {
           parsedObj = JSON.parse(text);
-        } catch (syntaxErr: any) {
-          setJsonError(`Berkas JSON tidak valid atau struktur rusak: ${syntaxErr?.message || "Syntax Error"}`);
+        } catch (syntaxErr: unknown) {
+          const errMsg = syntaxErr instanceof Error ? syntaxErr.message : "Syntax Error";
+          setJsonError(`Format JSON tidak valid: ${errMsg}`);
           setImportResult(null);
-          setProcessing(false);
           return;
         }
         result = await processTemplateJSONString(text, existingTemplates);
       } else if (fileName.endsWith(".zip")) {
-        const buffer = await (rawFile as File).arrayBuffer();
+        const [{ processPackageZip }, buffer] = await Promise.all([
+          import("@/lib/template-importer"),
+          rawFile.arrayBuffer(),
+        ]);
         result = await processPackageZip(new Uint8Array(buffer), existingTemplates);
         parsedObj = result.extractedTemplate;
         rawText = JSON.stringify(result.extractedTemplate || "");
       } else {
-        setJsonError("Format berkas tidak didukung. Harap unggah berkas berekstensi .json.");
+        setJsonError("Gunakan file berformat .json atau .zip.");
         setImportResult(null);
-        setProcessing(false);
         return;
       }
 
       setImportResult(result);
-
-      // Deteksi URL aset localhost pada JSON
-      const foundLocalUrls = extractLocalhostUrls(rawText);
-      setLocalhostUrls(foundLocalUrls);
+      setLocalhostUrls(extractLocalhostUrls(rawText));
       setAttachedAssets(new Map());
 
-      // Deep scan Color Palette
-      const palette = extractPaletteFromTemplateData(parsedObj || result.extractedTemplate);
+      const palette = extractPaletteFromTemplateData(
+        (parsedObj || result.extractedTemplate) as Record<string, unknown>
+      );
       setExtractedPalette(palette);
 
-      // Deep scan 9 target widgets & video greeting slot
-      const detected = deepScanNineWidgets(parsedObj || result.extractedTemplate, result.extractedTemplate);
+      const detected = deepScanNineWidgets(
+        parsedObj || result.extractedTemplate,
+        result.extractedTemplate
+      );
       setDetectedWidgets(detected);
 
       if (result.canProceed) {
-        message.success("Berkas JSON berhasil dianalisis!");
+        message.success("File berhasil diproses.");
       } else {
-        message.warning("Berkas berhasil dibaca, namun ditemukan beberapa catatan validasi.");
+        message.warning("File terbaca dengan beberapa catatan validasi.");
       }
-    } catch (err: any) {
-      setJsonError(`Gagal membaca berkas: ${err?.message || "Error tidak diketahui"}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Gagal membaca berkas";
+      setJsonError(msg);
       setImportResult(null);
     } finally {
       setProcessing(false);
     }
   };
 
-  // Handler untuk menghubungkan aset lokal (gambar / SVG)
   const handleLocalAssetFile = (file: File) => {
     const baseName = file.name.toLowerCase();
     const reader = new FileReader();
@@ -703,7 +474,7 @@ export function TemplateImportWizardModal({
           next.set(baseName, dataUrl);
           return next;
         });
-        message.success(`Aset "${file.name}" berhasil dihubungkan.`);
+        message.success(`Aset "${file.name}" terhubung.`);
       }
     };
     reader.readAsDataURL(file);
@@ -721,53 +492,134 @@ export function TemplateImportWizardModal({
     return missing;
   }, [localhostUrls, attachedAssets]);
 
-  // Build merged template data incorporating Step 1 metadata
+  const activeBackgroundMediaPreview = useMemo<
+    TemplateBackgroundMedia | undefined
+  >(() => {
+    if (
+      tierCapability.allowVideoBackground &&
+      meta.bgMediaMode === "video" &&
+      meta.bgVideoPreviewUrl
+    ) {
+      return {
+        type: "video",
+        url: meta.bgVideoPreviewUrl,
+        fileName: meta.bgVideoFileName || meta.bgVideoFile?.name,
+        fileSize: meta.bgVideoFile?.size,
+        mimeType: meta.bgVideoFile?.type || "video/mp4",
+      };
+    }
+    if (
+      tierCapability.allowImageBackground &&
+      meta.bgMediaMode === "image" &&
+      meta.bgImagePreviewUrl
+    ) {
+      return {
+        type: "image",
+        url: meta.bgImagePreviewUrl,
+        fileName: meta.bgImageFileName || meta.bgImageFile?.name,
+        fileSize: meta.bgImageFile?.size,
+        mimeType: meta.bgImageFile?.type || "image/jpeg",
+      };
+    }
+    return undefined;
+  }, [tierCapability, meta]);
+
   const buildFinalTemplateObject = useCallback(
-    (status: "draft" | "in_review"): LocalDesignerTemplate => {
-      const rawBase = importResult?.extractedTemplate;
+    async (status: "draft" | "in_review"): Promise<LocalDesignerTemplate> => {
+      const rawBase = importResult?.extractedTemplate || reuploadTemplate;
       const base =
         attachedAssets.size > 0 && localhostUrls.length > 0
           ? replaceLocalhostUrlsWithAssets(rawBase, attachedAssets, localhostUrls)
           : rawBase;
       const palette = extractedPalette?.semanticPalette;
-      const tId = base?.id ? Number(base.id) : Date.now();
+      const tId = reuploadTemplate?.id ?? (base?.id ? Number(base.id) : Date.now());
+
+      let persistedBackgroundMedia: TemplateBackgroundMedia | undefined;
+      if (tierCapability.allowVideoBackground && meta.bgMediaMode === "video") {
+        if (meta.bgVideoFile) {
+          const saved = await saveMediaBlobToIndexedDB(meta.bgVideoFile, "video");
+          persistedBackgroundMedia = {
+            type: "video",
+            assetId: saved.assetId,
+            url: saved.previewUrl,
+            fileName: meta.bgVideoFile.name,
+            fileSize: meta.bgVideoFile.size,
+            mimeType: meta.bgVideoFile.type || "video/mp4",
+          };
+        } else if (meta.bgVideoPreviewUrl) {
+          persistedBackgroundMedia = {
+            ...(reuploadTemplate?.backgroundMedia || {}),
+            type: "video",
+            url: meta.bgVideoPreviewUrl,
+            fileName: meta.bgVideoFileName,
+          };
+        }
+      } else if (tierCapability.allowImageBackground && meta.bgMediaMode === "image") {
+        if (meta.bgImageFile) {
+          const saved = await saveMediaBlobToIndexedDB(meta.bgImageFile, "images");
+          persistedBackgroundMedia = {
+            type: "image",
+            assetId: saved.assetId,
+            url: saved.previewUrl,
+            fileName: meta.bgImageFile.name,
+            fileSize: meta.bgImageFile.size,
+            mimeType: meta.bgImageFile.type || "image/jpeg",
+          };
+        } else if (meta.bgImagePreviewUrl) {
+          persistedBackgroundMedia = {
+            ...(reuploadTemplate?.backgroundMedia || {}),
+            type: "image",
+            url: meta.bgImagePreviewUrl,
+            fileName: meta.bgImageFileName,
+          };
+        }
+      }
 
       return {
         ...(base || {}),
         id: tId,
         designer_id: 1,
-        name: title.trim(),
-        title: title.trim(),
-        slug: title
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, ""),
-        category_name: "Undangan Pernikahan",
-        packageTier,
-        description: description.trim(),
-        themeCategory: themeName.trim(),
-        themeId: themeName.toLowerCase().replace(/\s+/g, "-"),
+        name: meta.title.trim(),
+        slug:
+          reuploadTemplate?.slug ||
+          meta.title
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, ""),
+        category_name: meta.category,
+        style: meta.themeName.trim(),
+        packageTier: tierCapability.label,
+        description: meta.description.trim(),
+        themeCategory: meta.themeName.trim(),
+        themeId: meta.themeName.toLowerCase().replace(/\s+/g, "-"),
         thumbnail:
-          thumbnailPreview || base?.thumbnail || "/templates/wedding/couple-main.jpg",
-        primaryColor: palette?.primary || "#3D2516",
-        secondaryColor: palette?.secondary || "#FFAD38",
+          meta.thumbnailPreview ||
+          (persistedBackgroundMedia?.type === "image"
+            ? persistedBackgroundMedia.url
+            : undefined) ||
+          base?.thumbnail ||
+          "/templates/wedding/couple-main.jpg",
+        backgroundMedia: persistedBackgroundMedia,
+        primaryColor: palette?.primary || base?.primaryColor || "#3D2516",
+        secondaryColor: palette?.secondary || base?.secondaryColor || "#F5A638",
         themeConfig: {
           colorPalette: palette || {
             primary: "#3D2516",
-            secondary: "#FFAD38",
+            secondary: "#F5A638",
             accent: "#C5A880",
-            background: "#FDFCFA",
+            background: "#FAF8F5",
             surface: "#FFFFFF",
-            text: "#2C1810",
+            text: "#24140B",
           },
         },
         status,
+        rejection_note: status === "in_review" ? null : reuploadTemplate?.rejection_note ?? null,
         version: base?.version || "1.0.0",
         created_at: base?.created_at || new Date().toISOString(),
         updated_at: new Date().toISOString(),
         sections: base?.sections || [],
         builderDocument: base?.builderDocument || {
-          sections: base?.sections || [],
+          sections: (base?.sections as unknown as []) || [],
         },
         site_custom_code_head: base?.site_custom_code_head || "",
         page_custom_code_head: base?.page_custom_code_head || "",
@@ -779,79 +631,77 @@ export function TemplateImportWizardModal({
     },
     [
       importResult,
+      reuploadTemplate,
       extractedPalette,
-      title,
-      packageTier,
-      description,
-      themeName,
-      thumbnailPreview,
+      meta,
+      tierCapability,
       attachedAssets,
       localhostUrls,
     ]
   );
 
-  // ===========================================================================
-  // ACTION: SAVE DRAFT
-  // ===========================================================================
+  const canComplete = Boolean(
+    (importResult &&
+      importResult.canProceed &&
+      !jsonError &&
+      importResult.extractedTemplate) ||
+      (isReupload && !jsonError)
+  );
+
   const handleSaveDraft = async () => {
-    if (!importResult || !importResult.extractedTemplate) {
-      message.error("Harap unggah berkas .json yang valid sebelum menyimpan draft.");
+    if (!canComplete) {
+      message.error("Unggah file .json yang valid terlebih dahulu.");
       return;
     }
 
     setProcessing(true);
     try {
-      if (importResult.extractedAssets && importResult.extractedAssets.length > 0) {
-        for (const asset of importResult.extractedAssets) {
-          await saveAssetToIndexedDB(asset);
-        }
+      if (importResult?.extractedAssets?.length) {
+        await Promise.all(
+          importResult.extractedAssets.map((asset) => saveAssetToIndexedDB(asset))
+        );
       }
 
-      const draftTemplate = buildFinalTemplateObject("draft");
-      onImportComplete(draftTemplate);
-      message.success(`Template "${draftTemplate.name}" berhasil disimpan sebagai Draft.`);
+      const draftTemplate = await buildFinalTemplateObject("draft");
+      onImportComplete(draftTemplate, "draft");
       handleReset();
-    } catch (err: any) {
-      message.error(`Gagal menyimpan template draft: ${err?.message || "Error"}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error";
+      message.error(`Gagal menyimpan draft: ${msg}`);
     } finally {
       setProcessing(false);
     }
   };
 
-  // ===========================================================================
-  // ACTION: SUBMIT FOR APPROVAL
-  // ===========================================================================
   const handleSubmitForApproval = async () => {
-    if (!importResult || !importResult.extractedTemplate) {
-      message.error("Harap unggah berkas .json yang valid sebelum mengajukan review.");
+    if (!canComplete) {
+      message.error("Unggah file .json yang valid terlebih dahulu.");
       return;
     }
 
     setProcessing(true);
     try {
-      const templateCandidate = buildFinalTemplateObject("in_review");
-
-      // Validasi ketat mesin validasi InviteU
+      const templateCandidate = await buildFinalTemplateObject("in_review");
       const report = validateTemplateForSubmission(templateCandidate);
       setSubmissionReport(report);
 
       if (!report.isEligibleForSubmission || report.criticalErrors.length > 0) {
         message.error(
-          `Pengajuan diblokir: Ditemukan ${report.criticalErrors.length} kesalahan kritis yang harus diperbaiki.`
+          `Ditemukan ${report.criticalErrors.length} kesalahan yang perlu diperbaiki.`
         );
-        setProcessing(false);
         return;
       }
 
-      // Catat log pengajuan review
       const submissionLog: SubmissionHistoryItem = {
         id: `sub-${Date.now()}`,
         date: new Date().toISOString(),
         templateVersion: templateCandidate.version || "1.0.0",
-        previousStatus: "draft",
+        previousStatus: reuploadTemplate ? "rejected" : "draft",
         currentStatus: "in_review",
         actor: "Desainer",
-        note: "Pengajuan template awal via 2-Step Import Wizard.",
+        note: reuploadTemplate
+          ? "Upload ulang & diajukan kembali ke Admin."
+          : "Pengajuan template baru ke Admin.",
       };
 
       templateCandidate.submissionHistory = [
@@ -859,143 +709,121 @@ export function TemplateImportWizardModal({
         ...(templateCandidate.submissionHistory || []),
       ];
 
-      if (importResult.extractedAssets && importResult.extractedAssets.length > 0) {
-        for (const asset of importResult.extractedAssets) {
-          await saveAssetToIndexedDB(asset);
-        }
+      if (importResult?.extractedAssets?.length) {
+        await Promise.all(
+          importResult.extractedAssets.map((asset) => saveAssetToIndexedDB(asset))
+        );
       }
 
-      onImportComplete(templateCandidate);
-      message.success(
-        `Template "${templateCandidate.name}" berhasil diajukan untuk peninjauan (Pending Review).`
-      );
+      onImportComplete(templateCandidate, "submit");
       handleReset();
-    } catch (err: any) {
-      message.error(`Gagal mengajukan template: ${err?.message || "Error"}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error";
+      message.error(`Gagal mengajukan template: ${msg}`);
     } finally {
       setProcessing(false);
     }
   };
 
-  // Sections for live preview
   const previewSections: SectionConfig[] = useMemo(() => {
-    if (!importResult?.extractedTemplate) return [];
-    const base =
-      importResult.extractedTemplate.builderDocument?.sections ||
-      importResult.extractedTemplate.sections ||
-      [];
-    return base as SectionConfig[];
-  }, [importResult]);
+    const src = importResult?.extractedTemplate || reuploadTemplate;
+    if (!src) return [];
+    return (src.builderDocument?.sections || src.sections || []) as SectionConfig[];
+  }, [importResult, reuploadTemplate]);
 
-  // Unified Template for live preview
   const previewTemplate = useMemo(() => {
-    const rawBase = importResult?.extractedTemplate;
+    const rawBase = importResult?.extractedTemplate || reuploadTemplate;
     const base =
       attachedAssets.size > 0 && localhostUrls.length > 0
         ? replaceLocalhostUrlsWithAssets(rawBase, attachedAssets, localhostUrls)
         : rawBase;
     const palette = extractedPalette?.semanticPalette;
     if (!base && !palette) return null;
+
     return {
       ...(base || {}),
-      name: title.trim() || base?.name || "The Wedding Celebration",
-      title: title.trim() || base?.name || "The Wedding Celebration",
-      description: description.trim() || base?.description || "",
-      primaryColor: palette?.primary || "#3D2516",
-      secondaryColor: palette?.secondary || "#FFAD38",
-      theme_tokens: palette || (base as any)?.designTokens?.colors,
-      sections: previewSections.length > 0 ? previewSections : (base?.sections || []),
-      site_custom_code_head: base?.site_custom_code_head || "",
-      page_custom_code_head: base?.page_custom_code_head || "",
-      page_custom_code_footer: base?.page_custom_code_footer || "",
-      combinedRawCss: base?.combinedRawCss || "",
-      combinedRawHtml: base?.combinedRawHtml || "",
-      editableFields: base?.editableFields || [],
+      name: meta.title.trim() || base?.name || "Pratinjau Template",
+      description: meta.description.trim() || base?.description || "",
+      primaryColor: palette?.primary || base?.primaryColor || "#3D2516",
+      secondaryColor: palette?.secondary || base?.secondaryColor || "#F5A638",
+      backgroundMedia: activeBackgroundMediaPreview,
+      sections: previewSections.length > 0 ? previewSections : base?.sections || [],
     };
   }, [
     importResult,
+    reuploadTemplate,
     extractedPalette,
-    title,
-    description,
+    meta.title,
+    meta.description,
     previewSections,
     attachedAssets,
     localhostUrls,
+    activeBackgroundMediaPreview,
   ]);
-
-  const colorHarmony = useMemo(() => {
-    if (!extractedPalette?.semanticPalette) return null;
-    return determineColorHarmony(extractedPalette.semanticPalette);
-  }, [extractedPalette]);
-
-  // Tombol aksi hanya aktif jika berkas JSON valid dan berhasil diekstrak
-  const isJsonReady = Boolean(
-    importResult && importResult.canProceed && !jsonError && importResult.extractedTemplate
-  );
 
   return (
     <Modal
       open={open}
       onCancel={handleReset}
-      width={920}
+      width={860}
       style={{ top: 24 }}
       title={
         <div className="flex items-center gap-2">
-          <FileArchive size={20} className="text-[#FFAD38]" />
-          <span className="font-['Playfair_Display'] text-[18px] font-semibold text-[#422B1C]">
-            Upload Template Baru — Alur 2 Langkah
+          <FileArchive size={17} className="text-[#D98218]" />
+          <span className="text-[16px] font-bold text-[#24140B]">
+            {isReupload
+              ? `Upload Ulang Template — ${reuploadTemplate?.name}`
+              : "Upload Template Baru"}
           </span>
         </div>
       }
       footer={
-        <div className="flex items-center justify-between">
-          <Text className="text-xs text-[#99918A]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[#7A6C61]">
             {currentStep === 0
-              ? "Langkah 1 dari 2: Pre-Import Metadata"
-              : "Langkah 2 dari 2: Import JSON & Pratinjau"}
-          </Text>
+              ? "Langkah 1 dari 2 · Metadata & Tier"
+              : "Langkah 2 dari 2 · Import JSON & Pratinjau"}
+          </span>
 
           <div className="flex items-center gap-2">
-            {currentStep === 0 && (
+            {currentStep === 0 ? (
               <>
                 <Button onClick={handleReset}>Batal</Button>
                 <Button
                   type="primary"
                   icon={<ArrowRight size={14} />}
                   onClick={handleProceedToStep2}
-                  className="!bg-[#FFAD38] !border-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623]"
+                  className="!bg-[#F5A638] !border-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422]"
                 >
-                  Lanjutkan ke Import JSON
+                  Lanjut ke Import JSON
                 </Button>
               </>
-            )}
-
-            {currentStep === 1 && (
+            ) : (
               <>
                 <Button
                   icon={<ArrowLeft size={14} />}
                   onClick={() => setCurrentStep(0)}
                   disabled={processing}
                 >
-                  Kembali ke Metadata
+                  Kembali
                 </Button>
                 <Button
                   icon={<Save size={14} />}
                   loading={processing}
-                  disabled={!isJsonReady}
+                  disabled={!canComplete}
                   onClick={handleSaveDraft}
-                  className="border-[#258447] text-[#258447] font-medium hover:!bg-[#258447]/10 disabled:opacity-50"
                 >
-                  Save Draft
+                  Simpan Draft
                 </Button>
                 <Button
                   type="primary"
                   icon={<Send size={14} />}
                   loading={processing}
-                  disabled={!isJsonReady}
+                  disabled={!canComplete}
                   onClick={handleSubmitForApproval}
-                  className="!bg-[#258447] !border-[#258447] !text-white !font-semibold hover:!bg-[#1E6B39] disabled:!opacity-50"
+                  className="!bg-[#361E10] !border-[#361E10] !text-white !font-semibold hover:!bg-[#4A2B18]"
                 >
-                  Submit for Approval
+                  {isReupload ? "Submit Ulang ke Admin" : "Ajukan ke Admin"}
                 </Button>
               </>
             )}
@@ -1004,674 +832,306 @@ export function TemplateImportWizardModal({
       }
     >
       <div className="py-2">
-        {/* Stepper Header */}
-        <div className="mb-6">
-          <Steps
-            current={currentStep}
-            size="small"
-            items={[
-              { title: "Pre-Import Metadata Form" },
-              { title: "Import JSON & Pratinjau Desain" },
-            ]}
-          />
-        </div>
-
-        {/* =====================================================================
-            LANGKAH 1: PRE-IMPORT METADATA FORM
-        ===================================================================== */}
-        {currentStep === 0 && (
-          <div className="space-y-5">
-            <div className="bg-[#FAF8F5] p-3.5 rounded-lg border border-[#EAE5DF] text-xs text-[#666]">
-              <span className="font-semibold text-[#422B1C] block mb-0.5">
-                Konfigurasi Metadata Mandatori:
-              </span>
-              Lengkapi formulir metadata sebelum mengunggah file JSON desain dari lingkungan localhost Anda.
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 gap-x-4">
-              {/* Field 1: Judul Template */}
-              <div className="space-y-1.5 md:col-span-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-[#422B1C]">
-                    Judul Template <span className="text-red-500">*</span>
-                  </label>
-                  <span
-                    className={`text-[11px] tabular-nums shrink-0 ${
-                      title.length > 80 ? "text-red-500 font-bold" : "text-[#99918A]"
-                    }`}
-                  >
-                    {title.length}/80
-                  </span>
-                </div>
-                <Input
-                  placeholder="Contoh: Golden Elegance Modern Wedding"
-                  maxLength={80}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  status={metadataValidated && !title.trim() ? "error" : ""}
-                  className="rounded-md"
-                />
-                {metadataValidated && !title.trim() && (
-                  <p className="text-[11px] text-red-500 mb-0">Judul template wajib diisi.</p>
-                )}
+        {/* Feedback Penolakan Admin saat Upload Ulang */}
+        {isReupload && reuploadTemplate?.rejection_note && (
+          <div className="mb-5 rounded-md border border-[#F5C2C0] bg-[#FDECEC] p-3 text-xs flex items-start gap-2.5">
+            <AlertCircle size={15} className="text-[#B42318] shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold text-[#B42318]">
+                Feedback Penolakan dari Admin
               </div>
-
-              {/* Field 2: Jenis Undangan (Dikunci pada Undangan Pernikahan) */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#422B1C] block">
-                  Jenis Undangan <span className="text-red-500">*</span>
-                </label>
-                <Tooltip title="Terkunci: Workspace Designer saat ini didedikasikan khusus untuk Undangan Pernikahan.">
-                  <Select
-                    disabled
-                    value={invitationType}
-                    options={[{ value: "Undangan Pernikahan", label: "Undangan Pernikahan" }]}
-                    className="w-full"
-                  />
-                </Tooltip>
-                <span className="text-[11px] text-[#99918A] block">
-                  Format kategori terkunci pada standar platform.
-                </span>
-              </div>
-
-              {/* Field 3: Tier Template (Tier 1, Tier 2, Tier 3) */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#422B1C] block">
-                  Tier Template <span className="text-red-500">*</span>
-                </label>
-                <Select
-                  value={packageTier}
-                  onChange={(val) => setPackageTier(val)}
-                  options={[
-                    { value: "Tier 1", label: "Tier 1 — Standard / Basic" },
-                    { value: "Tier 2", label: "Tier 2 — Premium" },
-                    { value: "Tier 3", label: "Tier 3 — Luxury Exclusive" },
-                  ]}
-                  className="w-full"
-                />
-                <span className="text-[11px] text-[#99918A] block">
-                  Tingkat paket menentukan kelengkapan fitur dan segmentasi harga.
-                </span>
-              </div>
-
-              {/* Field 4: Tema (Creatable Combobox) */}
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-xs font-semibold text-[#422B1C] block">
-                  Tema (Theme) <span className="text-red-500">*</span>
-                </label>
-                <Select
-                  showSearch
-                  placeholder="Pilih tema eksisting atau ketik nama tema baru..."
-                  value={themeName || undefined}
-                  searchValue={themeSearchText}
-                  onSearch={setThemeSearchText}
-                  onChange={handleSelectTheme}
-                  options={displayedThemeOptions}
-                  status={metadataValidated && !themeName.trim() ? "error" : ""}
-                  className="w-full"
-                  filterOption={(input, option) =>
-                    (option?.value ?? "").toLowerCase().includes(input.toLowerCase()) ||
-                    (option?.label ?? "").toLowerCase().includes(input.toLowerCase())
-                  }
-                  notFoundContent={
-                    themeSearchText.trim() ? (
-                      <div className="p-2 text-center">
-                        <Button
-                          type="link"
-                          size="small"
-                          icon={<Plus size={14} />}
-                          onClick={() => handleSelectTheme(themeSearchText.trim())}
-                          className="text-[#FFAD38] font-semibold"
-                        >
-                          {`Gunakan "${themeSearchText.trim()}" sebagai Tema Baru`}
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[#99918A]">
-                        Ketik untuk mencari atau membuat tema baru
-                      </span>
-                    )
-                  }
-                />
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[#99918A]">
-                  <span>Pilih tema bawaan atau buat tema kustom langsung di kolom ini.</span>
-                  {themeName && (
-                    <span className="text-[#3D2516] font-semibold flex items-center gap-1">
-                      Tema terpilih: <Tag color="gold" className="m-0">{themeName}</Tag>
-                    </span>
-                  )}
-                </div>
-                {metadataValidated && !themeName.trim() && (
-                  <p className="text-[11px] text-red-500 mb-0">Tema wajib dipilih atau dibuat.</p>
-                )}
-              </div>
-
-              {/* Field 5: Deskripsi */}
-              <div className="space-y-1.5 md:col-span-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-[#422B1C]">
-                    Deskripsi Template <span className="text-red-500">*</span>
-                  </label>
-                  <span
-                    className={`text-[11px] tabular-nums shrink-0 ${
-                      description.length > 300 ? "text-red-500 font-bold" : "text-[#99918A]"
-                    }`}
-                  >
-                    {description.length}/300
-                  </span>
-                </div>
-                <TextArea
-                  rows={3}
-                  placeholder="Jelaskan konsep visual, inspirasi tipografi, dan peruntukan template pernikahan ini..."
-                  maxLength={300}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  status={metadataValidated && !description.trim() ? "error" : ""}
-                />
-                {metadataValidated && !description.trim() && (
-                  <p className="text-[11px] text-red-500 mb-0">Deskripsi template wajib diisi.</p>
-                )}
-              </div>
-
-              {/* Field 6: Thumbnail (Opsional / Auto) */}
-              <div className="space-y-2 md:col-span-2">
-                <label className="text-xs font-semibold text-[#422B1C] block">
-                  Thumbnail Template (Opsional / Otomatis)
-                </label>
-                <div className="flex flex-col sm:flex-row items-start gap-4">
-                  <div
-                    onClick={() => thumbnailInputRef.current?.click()}
-                    className="w-32 h-24 border-2 border-dashed border-[#FFAD38] rounded-lg bg-[#FAF8F5] flex flex-col items-center justify-center cursor-pointer hover:bg-[#FFF8EE] transition-colors relative overflow-hidden shrink-0"
-                  >
-                    <input
-                      ref={thumbnailInputRef}
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                      onChange={handleThumbnailSelect}
-                      className="hidden"
-                    />
-                    {thumbnailPreview ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={thumbnailPreview}
-                        alt="Preview Thumbnail"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="text-center p-2">
-                        <ImageIcon size={20} className="mx-auto text-[#FFAD38] mb-1" />
-                        <span className="text-[10px] text-[#99918A] block">Pilih Gambar</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 text-xs text-[#666] space-y-1">
-                    <p className="mb-0 text-[#422B1C] font-medium">
-                      Ketentuan Berkas Gambar:
-                    </p>
-                    <p className="mb-0 text-[11px] text-[#99918A]">
-                      • Format yang didukung: <strong>.jpg, .jpeg, .png, .webp</strong>.
-                    </p>
-                    <p className="mb-0 text-[11px] text-[#99918A]">
-                      • Ukuran berkas maksimum: <strong>2 MB</strong> (divalidasi di sisi klien).
-                    </p>
-                    <p className="mb-0 text-[11px] text-[#99918A]">
-                      • Jika tidak diunggah, sistem akan menggunakan thumbnail default InviteU Wedding secara otomatis.
-                    </p>
-                    {thumbnailPreview && (
-                      <Button
-                        size="small"
-                        danger
-                        icon={<Trash2 size={12} />}
-                        onClick={() => setThumbnailPreview(null)}
-                        className="mt-1"
-                      >
-                        Hapus Thumbnail
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <p className="text-[#24140B] mt-0.5 mb-0">
+                {reuploadTemplate.rejection_note}
+              </p>
             </div>
           </div>
         )}
 
-        {/* =====================================================================
-            LANGKAH 2: IMPORT JSON (HASIL DESAIN LOCALHOST) & PREVIEW
-        ===================================================================== */}
+        {/* Stepper dengan jarak lega terhadap form metadata & dropzone JSON */}
+        <div className="mb-6 pb-4 border-b border-[#E6DFD6]">
+          <Steps
+            current={currentStep}
+            size="small"
+            items={[
+              { title: "Metadata & Tier" },
+              {
+                title: isReupload
+                  ? "Upload Ulang JSON & Submit"
+                  : "Import JSON & Pratinjau",
+              },
+            ]}
+          />
+        </div>
+
+        {currentStep === 0 && (
+          <div className="pt-1">
+            <TemplateMetadataFormFields
+              value={meta}
+              onChange={patchMeta}
+              existingTemplates={existingTemplates}
+              validated={metadataValidated}
+            />
+          </div>
+        )}
+
         {currentStep === 1 && (
-          <div className="space-y-5">
-            {/* 1. Dropzone Upload File .JSON (Upload.Dragger dengan fallback aman originFileObj) */}
+          <div className="space-y-5 pt-1">
             <Dragger
               name="templateFile"
               multiple={false}
               showUploadList={false}
               accept=".json,.zip,application/json"
               beforeUpload={(file) => {
-                const rawFile = (file as any)?.originFileObj ?? file;
-                handleJsonUpload(rawFile);
+                handleJsonUpload(file);
                 return false;
-              }}
-              onChange={(info) => {
-                const rawFile = (info?.file as any)?.originFileObj ?? info?.file;
-                if (rawFile) {
-                  handleJsonUpload(rawFile);
-                }
               }}
               className="w-full block !border-0 !p-0 !bg-transparent"
               classNames={{
-                trigger: `!w-full !border-2 !border-dashed !rounded-[12px] !p-6 transition-all cursor-pointer ${
+                trigger: `!w-full !border !border-dashed !rounded-md !p-5 transition-colors cursor-pointer ${
                   jsonFile
-                    ? "!border-[#258447] !bg-[#EBF7EE]/40"
-                    : "!border-[#FFAD38] !bg-[#FFF8EE]/40 hover:!bg-[#FFF8EE]"
+                    ? "!border-[#1F6F3D] !bg-[#E9F5EE]/50"
+                    : "!border-[#D98218] !bg-[#FAF6F0] hover:!bg-[#FAF1E2]"
                 }`,
               }}
             >
               <UploadIcon
-                size={36}
-                className={`mx-auto mb-2 ${
-                  jsonFile ? "text-[#258447]" : "text-[#FFAD38]"
+                size={26}
+                className={`mx-auto mb-1.5 ${
+                  jsonFile ? "text-[#1F6F3D]" : "text-[#D98218]"
                 }`}
-                strokeWidth={1.8}
               />
-              <Title level={5} className="!mb-1 font-['Playfair_Display'] text-[#422B1C]">
-                {jsonFile ? jsonFile.name : "Pilih atau Tarik Berkas .json Desain Localhost ke Sini"}
-              </Title>
-              <Paragraph className="text-xs text-[#99918A] max-w-md mx-auto mb-2">
-                Mendukung format InviteU JSON standar, Elementor export (.json), maupun berkas JSON kustom dari localhost.
-              </Paragraph>
-              <div className="flex items-center justify-center gap-2 flex-wrap">
-                <Tag color="gold" className="text-[11px] font-medium m-0">
-                  Format .json & .zip
-                </Tag>
-                <Tag color="blue" className="text-[11px] font-medium m-0">
-                  Deep Scan Warna & Widget Otomatis
-                </Tag>
+              <div className="text-sm font-bold text-[#24140B]">
+                {jsonFile
+                  ? jsonFile.name
+                  : isReupload
+                  ? "Unggah File JSON / ZIP Hasil Perbaikan (atau lanjutkan dengan file saat ini)"
+                  : "Tarik atau Pilih File Template (.json / .zip)"}
+              </div>
+              <div className="text-xs text-[#7A6C61] mt-0.5">
+                {tierCapability.label} · {meta.category} · {meta.themeName}
               </div>
             </Dragger>
 
-            {/* Lampirkan Aset Gambar/SVG Lokal jika terdeteksi URL localhost */}
-            {localhostUrls.length > 0 && (
-              <Card
-                className="rounded-lg border-[#FFAD38]/40 bg-[#FFFDF9]"
-                styles={{ body: { padding: 14 } }}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
-                    <div>
-                      <span className="font-semibold text-xs text-[#422B1C] flex items-center gap-1.5">
-                        <ImageIcon size={15} className="text-[#FFAD38]" />
-                        Lampirkan Aset Gambar/SVG Lokal (Opsional)
-                      </span>
-                      <span className="text-[11px] text-[#7A6B63] block mt-0.5">
-                        Terdeteksi {localhostUrls.length} URL aset <code>localhost</code> pada JSON. Unggah berkas gambar/SVG aslinya untuk menggantikan URL tersebut di pratinjau.
-                      </span>
-                    </div>
-                    <Upload
-                      multiple
-                      accept="image/*,.svg"
-                      showUploadList={false}
-                      beforeUpload={(file) => {
-                        const raw = (file as any)?.originFileObj ?? file;
-                        if (raw) handleLocalAssetFile(raw);
-                        return false;
-                      }}
-                    >
-                      <Button size="small" icon={<Plus size={13} />} className="text-xs !border-[#FFAD38] text-[#422B1C]">
-                        Pilih Berkas Aset
-                      </Button>
-                    </Upload>
-                  </div>
-
-                  {attachedAssets.size > 0 && (
-                    <div className="flex flex-wrap gap-1.5 items-center">
-                      <span className="text-[11px] text-[#258447] font-medium mr-1">
-                        {attachedAssets.size} Aset Terhubung:
-                      </span>
-                      {Array.from(attachedAssets.keys()).map((name) => (
-                        <Tag key={name} color="green" className="text-[10px] !m-0">
-                          {name}
-                        </Tag>
-                      ))}
-                    </div>
-                  )}
-
-                  {missingLocalhostAssets.length > 0 && (
-                    <Alert
-                      type="warning"
-                      showIcon
-                      className="rounded-md !py-1.5 !px-3 text-xs"
-                      message={
-                        <div className="text-[11px] text-[#422B1C]">
-                          <span className="font-medium">
-                            {missingLocalhostAssets.length} aset belum terlampir:
-                          </span>{" "}
-                          {missingLocalhostAssets.slice(0, 5).join(", ")}
-                          {missingLocalhostAssets.length > 5 && ` (+${missingLocalhostAssets.length - 5} lainnya)`}.
-                          <span className="text-[#99918A] ml-1">
-                            (Pratinjau tetap berjalan; aset yang belum terlampir disembunyikan otomatis agar tidak broken).
-                          </span>
-                        </div>
-                      }
-                    />
-                  )}
+            {meta.tierKey === "tier_3" && !meta.bgVideoPreviewUrl && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E4DDD4] bg-[#FAF6F0] px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 text-[#24140B]">
+                  <Film size={14} className="text-[#D98218] shrink-0" />
+                  <span>
+                    Tier 3 mendukung background video. Unggah video terpisah karena JSON tidak membawa file video.
+                  </span>
                 </div>
+                <Button
+                  size="small"
+                  icon={<UploadIcon size={12} />}
+                  onClick={() => step2BgVideoInputRef.current?.click()}
+                >
+                  Upload Video
+                </Button>
+                <input
+                  ref={step2BgVideoInputRef}
+                  type="file"
+                  accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+                  onChange={handleStep2BgVideoSelect}
+                  className="hidden"
+                />
+              </div>
+            )}
+
+            {processing && (
+              <div className="rounded-md border border-[#E4DDD4] bg-white p-4 space-y-3 animate-pulse">
+                <div className="h-4 w-44 rounded bg-[#E4DDD4]" />
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="h-10 rounded bg-[#F2EDE6]" />
+                  <div className="h-10 rounded bg-[#F2EDE6]" />
+                  <div className="h-10 rounded bg-[#F2EDE6]" />
+                </div>
+                <div className="h-40 rounded bg-[#F2EDE6]" />
+              </div>
+            )}
+
+            {localhostUrls.length > 0 && !processing && (
+              <Card
+                className="rounded-md border-[#E2C8A4] bg-[#FAF6F0]"
+                styles={{ body: { padding: 12 } }}
+              >
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <span className="text-xs font-semibold text-[#24140B]">
+                    Terdeteksi {localhostUrls.length} URL aset lokal. Lampirkan gambar/SVG jika ingin ditampilkan.
+                  </span>
+                  <Upload
+                    multiple
+                    accept="image/*,.svg"
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      handleLocalAssetFile(file as unknown as File);
+                      return false;
+                    }}
+                  >
+                    <Button size="small" icon={<Plus size={12} />}>
+                      Lampirkan Aset
+                    </Button>
+                  </Upload>
+                </div>
+                {missingLocalhostAssets.length > 0 && (
+                  <div className="mt-1.5 text-[11px] text-[#7A6C61]">
+                    Belum terlampir: {missingLocalhostAssets.slice(0, 4).join(", ")}
+                    {missingLocalhostAssets.length > 4 &&
+                      ` (+${missingLocalhostAssets.length - 4})`}
+                  </div>
+                )}
               </Card>
             )}
 
-            {/* Error Message Alert jika JSON tidak valid */}
             {jsonError && (
               <Alert
                 type="error"
                 showIcon
-                title="Kesalahan Format JSON"
+                title="Format JSON tidak valid"
                 description={jsonError}
-                className="rounded-lg"
               />
             )}
 
-            {/* Critical Errors Alert jika ada yang memblokir submission */}
             {submissionReport && !submissionReport.isEligibleForSubmission && (
               <Alert
                 type="error"
                 showIcon
-                title={`Pengajuan Ditolak (${submissionReport.criticalErrors.length} Kesalahan Kritis)`}
+                title={`Ditemukan ${submissionReport.criticalErrors.length} kesalahan`}
                 description={
-                  <ul className="list-disc pl-4 mt-1 space-y-1 text-xs">
+                  <ul className="list-disc pl-4 mt-1 space-y-0.5 text-xs mb-0">
                     {submissionReport.criticalErrors.map((err, i) => (
-                      <li key={i}>
-                        <strong>[{err.code}]</strong> {err.message}
-                      </li>
+                      <li key={i}>{err.message}</li>
                     ))}
                   </ul>
                 }
-                className="rounded-lg"
               />
             )}
 
-            {/* 2. Panel Hasil Validasi */}
-            {importResult && (
-              <div className="space-y-4">
-                {/* 2A. Status Dukungan Slot Video Greeting & Ringkasan */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#EAE5DF] flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] text-[#99918A] block">
-                        Slot Video Greeting
-                      </span>
-                      <span className="font-semibold text-xs text-[#422B1C]">
-                        Status Fitur
-                      </span>
-                    </div>
-                    {detectedWidgets.hasVideoGreeting ? (
-                      <Tag color="success" className="font-bold text-xs">
-                        Didukung
-                      </Tag>
-                    ) : (
-                      <Tag color="default" className="text-xs">
-                        Tidak Terpasang
-                      </Tag>
-                    )}
-                  </div>
-
-                  <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#EAE5DF] flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] text-[#99918A] block">Total Section</span>
-                      <span className="font-semibold text-xs text-[#422B1C]">
-                        {previewSections.length} Section Terbaca
-                      </span>
-                    </div>
-                    <Tag color="gold" className="font-bold text-xs">
-                      {packageTier}
+            {(importResult || isReupload) && !processing && (
+              <div className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="rounded-md bg-[#FAF6F0] border border-[#E4DDD4] px-3 py-2 flex items-center justify-between">
+                    <span className="text-xs text-[#7A6C61]">Tier</span>
+                    <Tag color="gold" className="!m-0 font-bold text-xs">
+                      {tierCapability.label}
                     </Tag>
                   </div>
-
-                  <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#EAE5DF] flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] text-[#99918A] block">Tema Terpilih</span>
-                      <span className="font-semibold text-xs text-[#422B1C] truncate max-w-[120px] block">
-                        {themeName}
-                      </span>
-                    </div>
-                    <Tag color="purple" className="text-xs">
-                      Undangan Pernikahan
-                    </Tag>
+                  <div className="rounded-md bg-[#FAF6F0] border border-[#E4DDD4] px-3 py-2 flex items-center justify-between">
+                    <span className="text-xs text-[#7A6C61]">Section</span>
+                    <span className="text-xs font-bold text-[#24140B]">
+                      {previewSections.length} terbaca
+                    </span>
+                  </div>
+                  <div className="rounded-md bg-[#FAF6F0] border border-[#E4DDD4] px-3 py-2 flex items-center justify-between">
+                    <span className="text-xs text-[#7A6C61]">Background</span>
+                    <span className="text-xs font-bold text-[#24140B]">
+                      {activeBackgroundMediaPreview?.type === "video"
+                        ? "Video"
+                        : activeBackgroundMediaPreview?.type === "image"
+                        ? "Foto"
+                        : "Bawaan"}
+                    </span>
                   </div>
                 </div>
 
-                {/* 2B. Daftar 9 Widget yang Terdeteksi */}
-                <Card
-                  title={
+                {importResult && (
+                  <div className="rounded-md border border-[#E4DDD4] bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#422B1C]">
-                        Pemeriksaan 9 Widget Resmi InviteU
+                      <span className="text-xs font-bold text-[#24140B]">
+                        Deteksi Widget (
+                        {detectedWidgets.widgets.filter((w) => w.detected).length}/9)
                       </span>
-                      <span className="text-[11px] text-[#99918A]">
-                        {detectedWidgets.widgets.filter((w) => w.detected).length} dari 9 Terdeteksi
-                      </span>
-                    </div>
-                  }
-                  className="rounded-lg border-[#EAE5DF]"
-                  styles={{ body: { padding: 12 } }}
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {detectedWidgets.widgets.map((widget) => (
-                      <div
-                        key={widget.key}
-                        className={`p-2.5 rounded-md border text-xs flex items-center justify-between transition-colors ${
-                          widget.detected
-                            ? "bg-[#EBF7EE]/60 border-[#258447]/30 text-[#1E6B39]"
-                            : "bg-[#FAF8F5] border-[#EAE5DF] text-[#99918A]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 truncate">
-                          {widget.detected ? (
-                            <CheckCircle2 size={15} className="text-[#258447] shrink-0" />
-                          ) : (
-                            <div className="w-3.5 h-3.5 rounded-full border border-[#CCC] shrink-0" />
-                          )}
-                          <span className="truncate font-medium">{widget.name}</span>
-                        </div>
-                        {widget.detected ? (
-                          <Tag color="green" className="!mr-0 text-[10px] font-semibold">
-                            Terdeteksi
-                          </Tag>
-                        ) : (
-                          <Tag className="!mr-0 text-[10px]">Tidak Ada</Tag>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-
-                {/* 2C. Auto Color Extraction & Harmoni Warna */}
-                {extractedPalette && (
-                  <Card
-                    title={
-                      <div className="flex items-center gap-2">
-                        <Palette size={16} className="text-[#FFAD38]" />
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#422B1C]">
-                          Ekstraksi Warna Otomatis & Harmoni
-                        </span>
-                      </div>
-                    }
-                    className="rounded-lg border-[#EAE5DF]"
-                    styles={{ body: { padding: 14 } }}
-                  >
-                    <div className="space-y-3">
-                      {colorHarmony && (
-                        <div className="p-2.5 rounded-lg bg-[#FFF8EE] border border-[#FFAD38]/30 flex items-start gap-2.5">
-                          <Info size={16} className="text-[#FFAD38] shrink-0 mt-0.5" />
-                          <div>
-                            <span className="font-bold text-xs text-[#422B1C] block">
-                              Kategori Harmoni: {colorHarmony.name}
-                            </span>
-                            <span className="text-[11px] text-[#666]">
-                              {colorHarmony.description}
-                            </span>
-                          </div>
+                      {extractedPalette && (
+                        <div className="flex items-center gap-1">
+                          <Palette size={13} className="text-[#D98218]" />
+                          {[
+                            extractedPalette.semanticPalette.primary,
+                            extractedPalette.semanticPalette.secondary,
+                            extractedPalette.semanticPalette.accent,
+                            extractedPalette.semanticPalette.background,
+                          ].map((c, idx) => (
+                            <span
+                              key={idx}
+                              className="w-3.5 h-3.5 rounded-xs border border-black/15"
+                              style={{ backgroundColor: c }}
+                              title={c}
+                            />
+                          ))}
                         </div>
                       )}
-
-                      {/* Color Swatches */}
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        {[
-                          { label: "Primary", color: extractedPalette.semanticPalette.primary },
-                          { label: "Secondary", color: extractedPalette.semanticPalette.secondary },
-                          { label: "Accent", color: extractedPalette.semanticPalette.accent },
-                          { label: "Background", color: extractedPalette.semanticPalette.background },
-                          { label: "Surface", color: extractedPalette.semanticPalette.surface },
-                        ].map((swatch, i) => (
-                          <div
-                            key={i}
-                            className="p-2 rounded border border-[#EAE5DF] bg-[#FAF8F5] text-center"
-                          >
-                            <div
-                              className="h-6 w-full rounded border border-black/10 mb-1"
-                              style={{ backgroundColor: swatch.color }}
-                            />
-                            <span className="text-[10px] text-[#99918A] block font-medium">
-                              {swatch.label}
-                            </span>
-                            <code className="text-[10px] text-[#422B1C] font-mono">
-                              {swatch.color}
-                            </code>
-                          </div>
-                        ))}
-                      </div>
                     </div>
-                  </Card>
-                )}
-
-                {/* 3. Live Preview Ringan dengan Toggle Desktop / Mobile (390px) & Highlight Editable */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#422B1C]">
-                      Pratinjau Ringan Template
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Segmented
-                        value={previewDevice}
-                        onChange={(val) => setPreviewDevice(val as "desktop" | "mobile")}
-                        options={[
-                          { value: "mobile", icon: <Smartphone size={14} />, label: "Mobile (390px)" },
-                          { value: "desktop", icon: <Monitor size={14} />, label: "Desktop (Penuh)" },
-                        ]}
-                        className="p-0.5 bg-[#FAF8F5] border border-[#EAE5DF] rounded-md text-xs"
-                      />
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {detectedWidgets.widgets.map((widget) => (
+                        <div
+                          key={widget.key}
+                          className={`px-2 py-1 rounded border text-xs flex items-center justify-between ${
+                            widget.detected
+                              ? "bg-[#E9F5EE] border-[#BBE0C9] text-[#1F6F3D]"
+                              : "bg-[#FAF6F0] border-[#E4DDD4] text-[#7A6C61]"
+                          }`}
+                        >
+                          <span className="truncate font-medium">{widget.name}</span>
+                          {widget.detected && (
+                            <CheckCircle2 size={12} className="shrink-0 text-[#1F6F3D]" />
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
+                )}
 
-                  <div className="flex justify-center p-3 sm:p-4 bg-[#F2EFE9] rounded-[12px] border border-[#EAE5DF] overflow-y-auto max-h-[740px]">
-                    {previewDevice === "mobile" ? (
-                      <div
-                        className="w-[390px] box-content max-w-full h-[680px] rounded-[36px] border-[8px] border-[#2B231D] shadow-2xl overflow-hidden bg-white flex flex-col my-auto transition-all duration-300"
-                        style={{ boxSizing: "content-box" }}
-                      >
-                        {/* Phone Speaker Bezel Header */}
-                        <div className="h-5 bg-[#2B231D] flex items-center justify-center shrink-0">
-                          <div className="h-1 w-12 bg-stone-700 rounded-full" />
-                        </div>
+                {previewTemplate && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#24140B]">
+                        Pratinjau Template
+                      </span>
+                      <Segmented
+                        size="small"
+                        value={previewDevice}
+                        onChange={(val) =>
+                          setPreviewDevice(val as "desktop" | "mobile")
+                        }
+                        options={[
+                          {
+                            value: "mobile",
+                            icon: <Smartphone size={13} />,
+                            label: "Mobile",
+                          },
+                          {
+                            value: "desktop",
+                            icon: <Monitor size={13} />,
+                            label: "Desktop",
+                          },
+                        ]}
+                      />
+                    </div>
 
-                        {/* Phone Screen Viewport */}
-                        <div className="flex-1 w-[390px] min-h-0 overflow-hidden bg-white">
-                          <UnifiedTemplatePreview
-                            template={previewTemplate}
-                            device="mobile"
-                            className="w-full h-full p-0"
-                            emptyState={
-                              <div className="p-8 text-center bg-white rounded-lg border border-[#EAE5DF]">
-                                <span
-                                  className="text-xs uppercase tracking-widest font-semibold block mb-1"
-                                  style={{
-                                    color: extractedPalette?.semanticPalette?.secondary || "#FFAD38",
-                                  }}
-                                >
-                                  The Wedding Celebration
-                                </span>
-                                <h2
-                                  className="text-2xl font-bold font-['Playfair_Display'] mb-2"
-                                  style={{
-                                    color: extractedPalette?.semanticPalette?.primary || "#3D2516",
-                                  }}
-                                >
-                                  {title || "Sarah & Alex"}
-                                </h2>
-                                <p className="text-xs text-[#666] max-w-xs mx-auto mb-4">
-                                  {description || "Mengundang Anda untuk merayakan hari bahagia pernikahan kami."}
-                                </p>
-                                <div
-                                  className="inline-block px-5 py-2 rounded-full text-xs font-bold text-white shadow-xs"
-                                  style={{
-                                    backgroundColor:
-                                      extractedPalette?.semanticPalette?.buttonBg ||
-                                      extractedPalette?.semanticPalette?.primary ||
-                                      "#3D2516",
-                                    color:
-                                      extractedPalette?.semanticPalette?.buttonText || "#FFFFFF",
-                                  }}
-                                >
-                                  Buka Undangan
-                                </div>
-                              </div>
-                            }
-                          />
+                    <div className="flex justify-center p-3 bg-[#EFEAE2] rounded-md border border-[#E4DDD4] overflow-y-auto max-h-[540px]">
+                      {previewDevice === "mobile" ? (
+                        <div
+                          className="w-[390px] box-content max-w-full h-[500px] rounded-[16px] border-[6px] border-[#24140B] shadow-md overflow-hidden bg-white flex flex-col"
+                          style={{ boxSizing: "content-box" }}
+                        >
+                          <div className="flex-1 w-[390px] min-h-0 overflow-hidden bg-white">
+                            <UnifiedTemplatePreview
+                              template={previewTemplate}
+                              device="mobile"
+                              className="w-full h-full p-0"
+                            />
+                          </div>
                         </div>
-
-                        {/* Phone Home Indicator Bar */}
-                        <div className="h-4 bg-white flex items-center justify-center pb-1 shrink-0">
-                          <div className="h-1 w-24 bg-stone-300 rounded-full" />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="w-full min-h-[600px] border border-[#EAE5DF] rounded-lg bg-white shadow-xs overflow-hidden transition-all duration-300">
-                        <div className="h-[680px] overflow-y-auto w-full">
+                      ) : (
+                        <div className="w-full h-[500px] border border-[#E4DDD4] rounded-md bg-white overflow-hidden">
                           <UnifiedTemplatePreview
                             template={previewTemplate}
                             device="desktop"
-                            className="w-full h-full p-4"
-                            emptyState={
-                              <div className="p-8 text-center bg-white rounded-lg border border-[#EAE5DF]">
-                                <span
-                                  className="text-xs uppercase tracking-widest font-semibold block mb-1"
-                                  style={{
-                                    color: extractedPalette?.semanticPalette?.secondary || "#FFAD38",
-                                  }}
-                                >
-                                  The Wedding Celebration
-                                </span>
-                                <h2
-                                  className="text-2xl font-bold font-['Playfair_Display'] mb-2"
-                                  style={{
-                                    color: extractedPalette?.semanticPalette?.primary || "#3D2516",
-                                  }}
-                                >
-                                  {title || "Sarah & Alex"}
-                                </h2>
-                                <p className="text-xs text-[#666] max-w-xs mx-auto mb-4">
-                                  {description || "Mengundang Anda untuk merayakan hari bahagia pernikahan kami."}
-                                </p>
-                                <div
-                                  className="inline-block px-5 py-2 rounded-full text-xs font-bold text-white shadow-xs"
-                                  style={{
-                                    backgroundColor:
-                                      extractedPalette?.semanticPalette?.buttonBg ||
-                                      extractedPalette?.semanticPalette?.primary ||
-                                      "#3D2516",
-                                    color:
-                                      extractedPalette?.semanticPalette?.buttonText || "#FFFFFF",
-                                  }}
-                                >
-                                  Buka Undangan
-                                </div>
-                              </div>
-                            }
+                            className="w-full h-full p-2"
                           />
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
           </div>

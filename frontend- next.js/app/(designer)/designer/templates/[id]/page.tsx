@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -16,23 +17,16 @@ import {
   Download,
   AlertCircle,
   FileText,
-  Palette,
-  Layers,
-  Image as ImageIcon,
   Edit,
   Maximize2,
   Send,
-  Sparkles,
   ShieldCheck,
   FileArchive,
   AlertTriangle,
-  Info,
   XCircle,
   MoreHorizontal,
-  RotateCcw,
-  HardDrive,
-  History,
   Sliders,
+  Upload,
 } from "lucide-react";
 import {
   App as AntdApp,
@@ -44,53 +38,60 @@ import {
   Empty,
   Input,
   Modal,
-  Radio,
   Segmented,
-  Select,
-  Skeleton,
   Space,
   Tabs,
   Tag,
-  Timeline,
-  Typography,
 } from "antd";
 import type { MenuProps } from "antd";
-import { InvitationRenderer } from "@/components/invitations/InvitationRenderer";
-import { DesignerPageHeader } from "../../components/DesignerPageHeader";
 import { DesignerInvitationFrame } from "../../components/DesignerInvitationFrame";
-import { DesignerStatusTag } from "../../components/DesignerStatusTag";
 import {
+  DesignerStatusTag,
+  normalizeDesignerStatus,
+} from "../../components/DesignerStatusTag";
+import {
+  LocalDesignerTemplate,
+  TemplateBackgroundMedia,
   useDesignerTemplates,
-  bumpSemver,
 } from "../../DesignerTemplatesContext";
-import { getGlobalThemePreset } from "@/lib/theme-system";
-import { exportTemplateToJSON } from "@/lib/designer-storage";
-import {
-  buildInviteUTemplatePackage,
-  downloadPackageZip,
-} from "@/lib/template-packager";
-import {
-  validateTemplateForSubmission,
-} from "@/lib/validation-engine";
-import { DesignerTemplatePreviewModal } from "@/components/designer/preview/DesignerTemplatePreviewModal";
+import { validateTemplateForSubmission } from "@/lib/validation-engine";
 import { UnifiedTemplatePreview } from "@/components/designer/preview/UnifiedTemplatePreview";
+import { saveMediaBlobToIndexedDB } from "@/lib/designer-storage";
 import {
-  hasElementorRawHtml,
-  buildElementorPreviewSrcDoc,
-} from "@/components/designer/preview/preview-utils";
-import { TemplateExportModal } from "@/components/designer/export/TemplateExportModal";
+  getTierLabel,
+  normalizeTierKey,
+  TIER_CAPABILITIES,
+} from "../../utils/tierUtils";
+import {
+  TemplateMetadataFormFields,
+  TemplateMetadataFormState,
+} from "../components/TemplateMetadataFormFields";
 
-const { Text, Title } = Typography;
+const DesignerTemplatePreviewModal = dynamic(
+  () =>
+    import("@/components/designer/preview/DesignerTemplatePreviewModal").then(
+      (m) => m.DesignerTemplatePreviewModal
+    ),
+  { ssr: false }
+);
 
-type DevicePreviewMode = "phone" | "mobile" | "tablet" | "desktop";
+const TemplateExportModal = dynamic(
+  () =>
+    import("@/components/designer/export/TemplateExportModal").then(
+      (m) => m.TemplateExportModal
+    ),
+  { ssr: false }
+);
 
-interface ReviewHistoryItem {
-  date: string;
-  title: string;
-  actor: string;
-  status: "approved" | "rejected" | "in_review" | "draft";
-  note?: string;
-}
+const TemplateImportWizardModal = dynamic(
+  () =>
+    import("../components/TemplateImportWizardModal").then(
+      (m) => m.TemplateImportWizardModal
+    ),
+  { ssr: false }
+);
+
+type DevicePreviewMode = "phone" | "tablet" | "desktop";
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -102,22 +103,25 @@ function formatDate(value: string) {
       });
 }
 
-function normalizeStatus(status: string): string {
-  const normalized = String(status || "").trim().toLowerCase();
-  if (normalized === "pending_review" || normalized === "pending") {
-    return "in_review";
-  }
-  if (normalized === "published" || normalized === "active") {
-    return "approved";
-  }
-  if (
-    normalized === "revision_needed" ||
-    normalized === "revision" ||
-    normalized === "revisi"
-  ) {
-    return "revision";
-  }
-  return normalized;
+function buildMetaFormFromTemplate(
+  template: LocalDesignerTemplate
+): TemplateMetadataFormState {
+  const bg = template.backgroundMedia;
+  return {
+    title: template.name || "",
+    category: template.category_name || "Wedding",
+    themeName: template.style || template.themeCategory || "Elegant",
+    tierKey: normalizeTierKey(template.packageTier),
+    description: template.description || "",
+    thumbnailPreview: template.thumbnail || null,
+    bgMediaMode: bg?.type || "none",
+    bgImageFile: null,
+    bgImagePreviewUrl: bg?.type === "image" ? bg.url || null : null,
+    bgImageFileName: bg?.type === "image" ? bg.fileName || "" : "",
+    bgVideoFile: null,
+    bgVideoPreviewUrl: bg?.type === "video" ? bg.url || null : null,
+    bgVideoFileName: bg?.type === "video" ? bg.fileName || "" : "",
+  };
 }
 
 export default function TemplateInspectionPage() {
@@ -127,6 +131,7 @@ export default function TemplateInspectionPage() {
   const id = String(params?.id ?? "");
 
   const {
+    templates,
     isInitialized,
     getTemplate,
     saveTemplate,
@@ -134,221 +139,163 @@ export default function TemplateInspectionPage() {
     deleteTemplate,
     submitForReview,
     simulateReviewAction,
-    createRevisedVersion,
-    saveVersionSnapshot,
-    rollbackToVersion,
+    reuploadRejectedTemplate,
   } = useDesignerTemplates();
 
   const template = getTemplate(id);
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const [zoom, setZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [thumbnailError, setThumbnailError] = useState(false);
   const [previewMode, setPreviewMode] = useState<DevicePreviewMode>("phone");
 
-  // Preview Simulation State
-  const [simulationData, setSimulationData] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (template?.defaultSimulationData) {
-      setSimulationData(template.defaultSimulationData);
-    }
-  }, [template?.defaultSimulationData]);
-
-  // MVP 3 & MVP 5 Modals & Workflow States
+  // Modals
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [isReviseModalOpen, setIsReviseModalOpen] = useState(false);
-  const [reviseNote, setReviseNote] = useState("");
-  const [reviseBump, setReviseBump] = useState<"patch" | "minor">("patch");
-  const [isSimulateRevisionModalOpen, setIsSimulateRevisionModalOpen] = useState(false);
-  const [simulateRevisionNote, setSimulateRevisionNote] = useState("");
-  const [isSimulateRejectModalOpen, setIsSimulateRejectModalOpen] = useState(false);
-  const [simulateRejectNote, setSimulateRejectNote] = useState("");
+  const [isReuploadModalOpen, setIsReuploadModalOpen] = useState(false);
+  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+  const [rejectFeedback, setRejectFeedback] = useState("");
 
-  // Edit Metadata Draft State
+  // Edit Metadata Modal State (identical structure to Import Step 1)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editName, setEditName] = useState("");
-  const [editDesc, setEditDesc] = useState("");
-  const [editCategory, setEditCategory] = useState("");
-  const [editTier, setEditTier] = useState<"basic" | "medium" | "pro">("basic");
-  const [editPrimaryColor, setEditPrimaryColor] = useState("");
-  const [editSecondaryColor, setEditSecondaryColor] = useState("");
+  const [editMeta, setEditMeta] = useState<TemplateMetadataFormState | null>(null);
+  const [editValidated, setEditValidated] = useState(false);
+  const [savingMeta, setSavingMeta] = useState(false);
 
   const handleOpenEditModal = () => {
     if (!template) return;
-    setEditName(template.name);
-    setEditDesc(template.description || "");
-    setEditCategory(template.category_name || "Wedding");
-    setEditTier((template.packageTier as any) || "basic");
-    setEditPrimaryColor(template.primaryColor || "#3D2516");
-    setEditSecondaryColor(template.secondaryColor || "#FFAD38");
+    setEditMeta(buildMetaFormFromTemplate(template));
+    setEditValidated(false);
     setIsEditModalOpen(true);
   };
 
-  const handleSaveMetadata = () => {
-    if (!template) return;
-    saveTemplate({
-      id: String(template.id),
-      name: editName.trim() || template.name,
-      slug: template.slug,
-      description: editDesc.trim(),
-      category_name: editCategory.trim() || template.category_name,
-      packageTier: editTier,
-      primaryColor: editPrimaryColor || template.primaryColor,
-      secondaryColor: editSecondaryColor || template.secondaryColor,
-    });
-    message.success("Metadata template draft berhasil diperbarui!");
-    setIsEditModalOpen(false);
-  };
+  const handleSaveMetadata = async () => {
+    if (!template || !editMeta) return;
+    setEditValidated(true);
 
-  const status = template ? normalizeStatus(template.status) : "draft";
-  const isDraft = status === "draft";
-  const isPending = status === "in_review";
-  const isPublished = status === "approved";
-  const isRejected = status === "rejected";
-  const isRevision = status === "revision";
-
-  const isLocked = isPending;
-  const hasRejectionOrRevision = isRejected || isRevision || Boolean(template?.rejection_note);
-
-  const handleSimulateApprove = () => {
-    if (!template) return;
-    simulateReviewAction(template.id, "approve");
-    message.success(`Template "${template.name}" disetujui kurator (Simulasi Lokal).`);
-  };
-
-  const handleSimulateRequestRevision = () => {
-    if (!template) return;
-    simulateReviewAction(template.id, "request_revision", simulateRevisionNote);
-    message.warning(`Catatan revisi dikirimkan ke desainer (Simulasi Lokal).`);
-    setIsSimulateRevisionModalOpen(false);
-    setSimulateRevisionNote("");
-  };
-
-  const handleSimulateReject = () => {
-    if (!template) return;
-    simulateReviewAction(template.id, "reject", simulateRejectNote);
-    message.error(`Template ditolak dengan alasan tersimpan (Simulasi Lokal).`);
-    setIsSimulateRejectModalOpen(false);
-    setSimulateRejectNote("");
-  };
-
-  const handleCreateRevisedDraft = () => {
-    if (!template) return;
-    const nextVer = bumpSemver(template.version || "1.0.0", reviseBump);
-    createRevisedVersion(template.id, reviseBump, reviseNote);
-    message.success(`Draft revisi baru v${nextVer} berhasil dibuat!`);
-    setIsReviseModalOpen(false);
-    setReviseNote("");
-  };
-
-  const handleSaveSnapshot = () => {
-    if (!template) return;
-    saveVersionSnapshot(template.id, `Manual snapshot disimpan oleh desainer`);
-    message.success(`Snapshot versi v${template.version || "1.0.0"} berhasil disimpan ke riwayat.`);
-  };
-
-  // Resolved Theme Data
-  const themePreset = useMemo(() => {
-    if (!template) return null;
-    return getGlobalThemePreset(template.themeId);
-  }, [template]);
-
-  // Review History timeline
-  const reviewHistory = useMemo<ReviewHistoryItem[]>(() => {
-    if (!template) return [];
-    const history: ReviewHistoryItem[] = [];
-
-    history.push({
-      date: formatDate(template.created_at),
-      title: "Draft Template Diinisialisasi",
-      actor: "Designer (Anda)",
-      status: "draft",
-      note: `Inisialisasi template versi ${template.version || "1.0"}.`,
-    });
-
-    if (isPending || isPublished || isRejected || isRevision) {
-      history.push({
-        date: formatDate(template.updated_at),
-        title: "Template Diajukan untuk Review (Simulasi)",
-        actor: "Designer (Anda)",
-        status: "in_review",
-        note: "Pengajuan kurasi desain template ke Admin.",
-      });
+    if (!editMeta.title.trim()) {
+      message.error("Nama template wajib diisi.");
+      return;
+    }
+    if (!editMeta.themeName.trim()) {
+      message.error("Tema wajib dipilih atau dibuat.");
+      return;
+    }
+    if (!editMeta.description.trim()) {
+      message.error("Deskripsi template wajib diisi.");
+      return;
     }
 
-    if (isPublished) {
-      history.push({
-        date: formatDate(template.updated_at),
-        title: "Disetujui untuk Publikasi",
-        actor: "Admin Kurator InviteU",
-        status: "approved",
-        note: "Desain telah diverifikasi dan siap digunakan oleh Partner.",
+    setSavingMeta(true);
+    try {
+      const tierCap = TIER_CAPABILITIES[editMeta.tierKey];
+      let backgroundMedia: TemplateBackgroundMedia | undefined;
+
+      if (editMeta.tierKey === "tier_1" || editMeta.bgMediaMode === "none") {
+        backgroundMedia = undefined;
+      } else if (editMeta.bgMediaMode === "video" && tierCap.allowVideoBackground) {
+        if (editMeta.bgVideoFile) {
+          const saved = await saveMediaBlobToIndexedDB(editMeta.bgVideoFile, "video");
+          backgroundMedia = {
+            type: "video",
+            assetId: saved.assetId,
+            url: saved.previewUrl,
+            fileName: editMeta.bgVideoFile.name,
+            fileSize: editMeta.bgVideoFile.size,
+            mimeType: editMeta.bgVideoFile.type || "video/mp4",
+          };
+        } else if (editMeta.bgVideoPreviewUrl) {
+          backgroundMedia = {
+            ...(template.backgroundMedia || {}),
+            type: "video",
+            url: editMeta.bgVideoPreviewUrl,
+            fileName: editMeta.bgVideoFileName,
+          };
+        }
+      } else if (editMeta.bgMediaMode === "image" && tierCap.allowImageBackground) {
+        if (editMeta.bgImageFile) {
+          const saved = await saveMediaBlobToIndexedDB(editMeta.bgImageFile, "images");
+          backgroundMedia = {
+            type: "image",
+            assetId: saved.assetId,
+            url: saved.previewUrl,
+            fileName: editMeta.bgImageFile.name,
+            fileSize: editMeta.bgImageFile.size,
+            mimeType: editMeta.bgImageFile.type || "image/jpeg",
+          };
+        } else if (editMeta.bgImagePreviewUrl) {
+          backgroundMedia = {
+            ...(template.backgroundMedia || {}),
+            type: "image",
+            url: editMeta.bgImagePreviewUrl,
+            fileName: editMeta.bgImageFileName,
+          };
+        }
+      }
+
+      saveTemplate({
+        id: String(template.id),
+        name: editMeta.title.trim(),
+        slug: template.slug,
+        description: editMeta.description.trim(),
+        category_name: editMeta.category,
+        style: editMeta.themeName.trim(),
+        themeCategory: editMeta.themeName.trim(),
+        packageTier: tierCap.label,
+        thumbnail: editMeta.thumbnailPreview || template.thumbnail,
+        backgroundMedia,
+        primaryColor: template.primaryColor,
+        secondaryColor: template.secondaryColor,
       });
-    } else if (hasRejectionOrRevision) {
-      history.push({
-        date: formatDate(template.updated_at),
-        title: "Keputusan Kurasi: Perlu Revisi",
-        actor: "Admin Kurator InviteU",
-        status: "rejected",
-        note:
-          template.rejection_note ||
-          "Periksa kembali keselarasan tipografi dan kontras teks pada foto latar belakang.",
-      });
+      message.success("Metadata template berhasil diperbarui.");
+      setIsEditModalOpen(false);
+    } finally {
+      setSavingMeta(false);
     }
+  };
 
-    return history.reverse();
-  }, [template, isPending, isPublished, isRejected, isRevision, hasRejectionOrRevision]);
+  const normStatus = template ? normalizeDesignerStatus(template.status) : "draft";
+  const isDraft = normStatus === "draft";
+  const isPending = normStatus === "in_review";
+  const isPublished = normStatus === "approved";
+  const isRejected = normStatus === "rejected" || Boolean(template?.rejection_note);
 
-  // Widget analysis
-  const detectedWidgets = useMemo(() => {
-    if (!template) return [];
-    const items = [
-      { name: "Cover & Hero", type: "cover", isAddon: false, description: "Section sampul utama dengan foto mempelai" },
-      { name: "Event Details", type: "event_details", isAddon: false, description: "Waktu, tanggal, venue, dan peta lokasi acara" },
-      { name: "Countdown Timer", type: "countdown", isAddon: false, description: "Hitung mundur menuju hari pelaksanaan akad & resepsi" },
-      { name: "RSVP & Konfirmasi", type: "rsvp", isAddon: false, description: "Form konfirmasi kehadiran tamu undangan" },
-      { name: "Amplop Digital", type: "digital_gift", isAddon: false, description: "Nomor rekening bank & dompet digital hadiah pernikahan" },
-      { name: "Galeri Foto", type: "gallery", isAddon: false, description: "Koleksi foto pre-wedding dan momen kebersamaan" },
-    ];
-    return items;
-  }, [template]);
+  const detectedWidgets = useMemo(
+    () => [
+      { name: "Cover & Hero", type: "cover" },
+      { name: "Detail Acara", type: "event_details" },
+      { name: "Hitung Mundur", type: "countdown" },
+      { name: "RSVP", type: "rsvp" },
+      { name: "Hadiah Digital", type: "digital_gift" },
+      { name: "Galeri Foto", type: "gallery" },
+    ],
+    []
+  );
 
-  // Validation Engine Report
   const validationReport = useMemo(() => {
     if (!template) return null;
     return validateTemplateForSubmission(template);
   }, [template]);
 
-  const isElementor = Boolean(template && hasElementorRawHtml(template));
-  const elementorSrcDoc = useMemo(() => {
-    if (!template || !isElementor) return "";
-    return buildElementorPreviewSrcDoc(template);
-  }, [template, isElementor]);
-
   if (!template) {
     if (!isInitialized) {
       return (
-        <div className="space-y-4">
-          <Card className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs p-6">
-            <Skeleton active paragraph={{ rows: 4 }} />
-          </Card>
+        <div className="space-y-4 animate-pulse">
+          <div className="h-5 w-44 rounded bg-[#E4DDD4]" />
+          <div className="grid gap-4 xl:grid-cols-[minmax(360px,1.15fr)_minmax(0,1.85fr)]">
+            <div className="h-96 rounded-md bg-white border border-[#E4DDD4]" />
+            <div className="h-[520px] rounded-md bg-white border border-[#E4DDD4]" />
+          </div>
         </div>
       );
     }
     return (
-      <Card className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs py-12 text-center">
-        <Empty description="Template tidak ditemukan pada penyimpanan lokal Anda.">
+      <Card className="rounded-md border-[#E4DDD4] bg-white shadow-none py-12 text-center">
+        <Empty description="Template tidak ditemukan.">
           <Link href="/designer/templates">
             <Button
               type="primary"
-              icon={<ArrowLeft size={16} strokeWidth={1.8} />}
-              className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38] shadow-xs !rounded-lg"
+              icon={<ArrowLeft size={14} />}
+              className="!bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638]"
             >
               Kembali ke Template Management
             </Button>
@@ -358,111 +305,67 @@ export default function TemplateInspectionPage() {
     );
   }
 
+  const tierLabel = getTierLabel(template.packageTier);
+
   const handleDuplicate = () => {
-    try {
-      const duplicatedId = duplicateTemplate(template.id);
-      if (duplicatedId) {
-        message.success(`Template "${template.name}" berhasil diduplikasi ke status Draft.`);
-        router.push(`/designer/templates/${duplicatedId}`);
-      }
-    } catch {
-      message.error("Gagal menduplikasi template.");
+    const duplicatedId = duplicateTemplate(template.id);
+    if (duplicatedId) {
+      message.success(`Template "${template.name}" berhasil diduplikasi.`);
+      router.push(`/designer/templates/${duplicatedId}`);
     }
   };
 
-  const handleExport = () => {
+  const handleExportJson = async () => {
     try {
+      const { exportTemplateToJSON } = await import("@/lib/designer-storage");
       exportTemplateToJSON(template);
-      message.success(`Template "${template.name}" berhasil diekspor ke format JSON.`);
+      message.success(`JSON "${template.name}" berhasil diunduh.`);
     } catch {
-      message.error("Gagal mengekspor template.");
+      message.error("Gagal mengekspor JSON.");
     }
   };
 
   const handleExportZip = async () => {
     try {
+      const { buildInviteUTemplatePackage, downloadPackageZip } = await import(
+        "@/lib/template-packager"
+      );
       const result = await buildInviteUTemplatePackage(template);
       downloadPackageZip(result);
-      message.success(`Paket ZIP standar "${template.name}" berhasil diekspor.`);
-    } catch (err: any) {
-      message.error(`Gagal mengekspor paket ZIP: ${err?.message || "Error"}`);
+      message.success(`Paket ZIP "${template.name}" berhasil diunduh.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error";
+      message.error(`Gagal mengekspor ZIP: ${msg}`);
     }
   };
 
   const handleSubmitForReview = () => {
     if (!validationReport || !validationReport.isEligibleForSubmission) {
       Modal.error({
-        title: "Pengajuan Review Ditolak (Critical Errors Ditemukan)",
-        width: 520,
+        title: "Pengajuan Belum Memenuhi Syarat",
         content: (
-          <div className="space-y-3 mt-3">
-            <p className="text-xs text-[#CB3025]">
-              Template tidak dapat diajukan ke antrean kurator karena ditemukan{" "}
-              <strong>{validationReport?.criticalErrors.length || 0} Critical Error</strong> yang memblokir kepatuhan standar InviteU:
-            </p>
-            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-              {validationReport?.criticalErrors.map((err, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-lg border border-[#F8C8C4] bg-[#FFF8F7] p-2.5 text-xs text-[#CB3025]"
-                >
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <AlertCircle size={14} className="shrink-0 text-[#CB3025]" />
-                    <span>{err.title}</span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-[#422B1C]">{err.message}</div>
-                  {err.actionHint && (
-                    <div className="mt-1 text-[10px] text-[#99918A]">
-                      <strong>Solusi:</strong> {err.actionHint}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-[#99918A] mb-0">
-              Silakan perbaiki kesalahan di atas sebelum mengajukan template untuk review.
-            </p>
-          </div>
+          <ul className="list-disc pl-4 mt-2 space-y-1 text-xs">
+            {validationReport?.criticalErrors.map((err, idx) => (
+              <li key={idx}>{err.message}</li>
+            ))}
+          </ul>
         ),
-        okText: "Kembali & Perbaiki",
-        okButtonProps: {
-          className: "!bg-[#3D2516] !border-[#3D2516]",
-        },
       });
       return;
     }
 
-    const hasWarnings = validationReport.warnings.length > 0;
-
     Modal.confirm({
-      title: "Submit for Review (Simulasi Lokal)?",
-      width: 500,
-      content: (
-        <div className="space-y-2.5 mt-2">
-          <p className="text-xs text-[#422B1C] leading-relaxed">
-            Template &quot;<strong>{template.name}</strong>&quot; telah <strong>lolos validasi wajib</strong> InviteU (0 critical errors) dan siap diajukan ke kurator. Status akan beralih ke <strong>Pending Review</strong>.
-          </p>
-          {hasWarnings && (
-            <div className="rounded-lg border border-[#FFE7BA] bg-[#FFFBE6] p-2.5 text-xs text-[#D46B08]">
-              <div className="font-semibold flex items-center gap-1.5">
-                <AlertTriangle size={14} />
-                <span>Peringatan Kepatuhan Non-Kritis ({validationReport.warnings.length}):</span>
-              </div>
-              <p className="mt-1 text-[11px] text-[#595959] leading-relaxed mb-0">
-                Terdapat catatan optimasi (seperti ukuran aset atau kontras). Pengajuan tetap dapat dilanjutkan.
-              </p>
-            </div>
-          )}
-        </div>
-      ),
-      okText: "Ajukan Review",
+      title: isRejected ? "Ajukan Ulang ke Admin?" : "Ajukan Review ke Admin?",
+      content: `Status "${template.name}" akan berubah menjadi Menunggu Review.`,
+      okText: isRejected ? "Ajukan Ulang" : "Ajukan",
       cancelText: "Batal",
       okButtonProps: {
-        className: "!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]",
+        className:
+          "!bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638]",
       },
       onOk: () => {
         submitForReview(template.id);
-        message.success("Template berhasil diajukan untuk review (Simulasi lokal).");
+        message.success("Template berhasil diajukan ke Admin.");
       },
     });
   };
@@ -470,8 +373,8 @@ export default function TemplateInspectionPage() {
   const handleDelete = () => {
     Modal.confirm({
       title: "Hapus Template?",
-      content: `Apakah Anda yakin ingin menghapus "${template.name}"? Tindakan ini akan menghapusnya secara permanen dari penyimpanan lokal.`,
-      okText: "Hapus Permanen",
+      content: `Hapus "${template.name}" secara permanen dari workspace?`,
+      okText: "Hapus",
       cancelText: "Batal",
       okButtonProps: { danger: true },
       onOk: () => {
@@ -486,18 +389,15 @@ export default function TemplateInspectionPage() {
     <UnifiedTemplatePreview
       template={template}
       device={previewMode}
-      simulationData={simulationData}
-      photoOverrides={template?.photoOverrides}
-      mapOverrides={template?.mapOverrides}
+      simulationData={template.defaultSimulationData}
+      photoOverrides={template.photoOverrides}
+      mapOverrides={template.mapOverrides}
       videoGreetingMode="disabled"
-      audioUrl={template?.audioUrl || template?.backgroundMusic?.url}
-      className="min-h-full space-y-4 bg-white"
+      audioUrl={template.audioUrl || template.backgroundMusic?.url}
+      className="min-h-full bg-white"
       emptyState={
         <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="Template ini belum memiliki konten section"
-          />
+          <Empty description="Template belum memiliki section" />
         </div>
       }
     />
@@ -505,647 +405,370 @@ export default function TemplateInspectionPage() {
 
   const moreMenuItems: MenuProps["items"] = [
     {
-      key: "export-json",
-      icon: <Download size={14} strokeWidth={1.8} />,
-      label: "Ekspor JSON",
+      key: "export",
+      icon: <Download size={14} />,
+      label: "Ekspor JSON / ZIP",
       onClick: () => setIsExportModalOpen(true),
     },
     {
       key: "export-zip",
-      icon: <FileArchive size={14} strokeWidth={1.8} />,
-      label: "Export ZIP",
+      icon: <FileArchive size={14} />,
+      label: "Unduh Paket ZIP",
       onClick: handleExportZip,
     },
     {
       key: "duplicate",
-      icon: <Copy size={14} strokeWidth={1.8} />,
-      label: "Duplikasi Template",
+      icon: <Copy size={14} />,
+      label: "Duplikasi",
       onClick: handleDuplicate,
     },
   ];
 
-  if (!isLocked) {
+  if (!isPending && !isPublished) {
     moreMenuItems.push({ type: "divider" });
     moreMenuItems.push({
       key: "delete",
       danger: true,
-      icon: <Trash2 size={14} strokeWidth={1.8} />,
-      label: "Hapus Template",
+      icon: <Trash2 size={14} />,
+      label: "Hapus",
       onClick: handleDelete,
     });
   }
 
   return (
-    <div className="space-y-4">
-      {/* Back button & Breadcrumb navigation */}
-      <div>
-        <Link
-          href="/designer/templates"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#99918A] hover:text-[#422B1C] transition-colors group"
-        >
-          <ArrowLeft size={14} strokeWidth={2} className="group-hover:-translate-x-0.5 transition-transform" />
-          <span>Kembali ke Template Management</span>
-        </Link>
+    <div className="space-y-4 min-w-0">
+      {/* Compact Header: Icon-only Back Button + Title + Non-overflowing Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E4DDD4]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/designer/templates"
+            prefetch={true}
+            aria-label="Kembali"
+            title="Kembali"
+            className="h-8 w-8 rounded-md border border-[#DFD7CD] bg-white hover:border-[#D98218] hover:bg-[#FAF6F0] text-[#24140B] inline-flex items-center justify-center shrink-0 transition-colors"
+            style={{ color: "#24140B", backgroundColor: "#FFFFFF" }}
+          >
+            <ArrowLeft size={15} />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-[#24140B] tracking-tight leading-tight m-0 truncate">
+              {template.name}
+            </h1>
+            <p className="text-xs text-[#7A6C61] m-0 mt-0.5 truncate">
+              {tierLabel} · {template.category_name} ·{" "}
+              {template.style || template.themeCategory}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            size="small"
+            type="primary"
+            icon={<Sliders size={13} />}
+            onClick={() => router.push(`/designer/templates/${template.id}/content`)}
+            className="!h-8 !px-3 !bg-[#361E10] !text-white hover:!bg-[#4A2B18] !border-[#361E10] !text-xs"
+          >
+            Atur Konten
+          </Button>
+
+          {!isPending && (
+            <Button
+              size="small"
+              icon={<Edit size={13} />}
+              onClick={handleOpenEditModal}
+              className="!h-8 !px-3 !text-xs"
+            >
+              Edit Metadata
+            </Button>
+          )}
+
+          {isRejected && (
+            <Button
+              size="small"
+              type="primary"
+              danger
+              icon={<Upload size={13} />}
+              onClick={() => setIsReuploadModalOpen(true)}
+              className="!h-8 !px-3 !bg-[#B42318] !border-[#B42318] !text-xs"
+            >
+              Upload Ulang
+            </Button>
+          )}
+
+          {(isDraft || isRejected) && (
+            <Button
+              size="small"
+              type="primary"
+              icon={<Send size={13} />}
+              onClick={handleSubmitForReview}
+              className="!h-8 !px-3 !bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638] !text-xs"
+            >
+              {isRejected ? "Submit Ulang" : "Ajukan"}
+            </Button>
+          )}
+
+          <Dropdown menu={{ items: moreMenuItems }} trigger={["click"]} placement="bottomRight">
+            <Button size="small" icon={<MoreHorizontal size={14} />} className="!h-8 !w-8" />
+          </Dropdown>
+        </div>
       </div>
 
-      {/* 1. Header with Breadcrumb & Contextual Actions */}
-      <DesignerPageHeader
-        title={template.name}
-        description="Detail spesifikasi template, kepatuhan validasi, dan pratinjau multi-device."
-        actions={
-          <Space wrap size={8} className="items-center">
-            {mounted && (
-              <Button
-                type="primary"
-                icon={<Sliders size={15} strokeWidth={1.8} />}
-                onClick={() => router.push(`/designer/templates/${template.id}/content`)}
-                className="!bg-[#3D2516] !text-[#FFAD38] !font-medium hover:!bg-[#4d3221] !border-[#3D2516] !rounded-lg"
-              >
-                Atur Konten &amp; Pratinjau
-              </Button>
-            )}
-            {mounted && (isDraft || isRevision) && (
-              <Button
-                icon={<Edit size={15} strokeWidth={1.8} />}
-                onClick={handleOpenEditModal}
-                className="!rounded-lg border-[#FFAD38] text-[#3D2516] font-medium hover:!bg-[#FAF8F5]"
-              >
-                Edit Metadata Draft
-              </Button>
-            )}
-
-            {mounted && (isPublished || hasRejectionOrRevision) && (
-              <Button
-                type="primary"
-                icon={<RotateCcw size={15} strokeWidth={1.8} />}
-                onClick={() => setIsReviseModalOpen(true)}
-                className="!bg-[#3D2516] !text-white !font-semibold hover:!bg-[#5C3B24] !border-[#3D2516] !rounded-lg"
-              >
-                Buat Versi Revisi
-              </Button>
-            )}
-
-            {mounted && (isDraft || isRejected || isRevision) && (
-              <Button
-                type="primary"
-                icon={<Send size={15} strokeWidth={1.8} />}
-                onClick={handleSubmitForReview}
-                className="!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38] !rounded-lg"
-              >
-                Submit Review (Simulasi)
-              </Button>
-            )}
-
-            <Dropdown
-              menu={{ items: moreMenuItems }}
-              placement="bottomRight"
-              trigger={["click"]}
-            >
-              <Button
-                icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
-                className="!rounded-lg border-[#EAE5DF] text-[#422B1C] hover:!border-[#FFAD38]"
-              >
-                Aksi Lainnya
-              </Button>
-            </Dropdown>
-          </Space>
-        }
-      />
-
-      {/* 2. Status Banners */}
-      {mounted && hasRejectionOrRevision && (
-        <Card
-          className="rounded-[10px] border-[#F8C8C4] bg-[#FFF8F7] shadow-xs"
-          styles={{ body: { padding: "16px 20px" } }}
-        >
-          <div className="flex items-start gap-3">
-            <AlertCircle size={22} strokeWidth={1.8} className="mt-0.5 text-[#CB3025] shrink-0" />
-            <div className="flex-1 space-y-2">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Text strong className="text-sm text-[#CB3025]">
-                    Status: {isRevision ? "Memerlukan Tindakan / Revisi dari Desainer" : "Pengajuan Template Ditolak Kurator"}
-                  </Text>
-                  <Tag color="error" className="!rounded-[4px]">Catatan Evaluasi</Tag>
-                </div>
-                <Button
-                  type="primary"
-                  icon={<RotateCcw size={14} />}
-                  onClick={() => setIsReviseModalOpen(true)}
-                  className="!bg-[#CB3025] !border-[#CB3025] !text-white !font-semibold hover:!bg-[#A52219] !rounded-lg"
-                >
-                  Buat Versi Revisi Baru
-                </Button>
+      {/* Status Ditolak + Feedback Penolakan Admin */}
+      {isRejected && (
+        <div className="rounded-md border border-[#F5C2C0] bg-[#FDECEC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle size={17} className="text-[#B42318] shrink-0 mt-0.5" />
+            <div className="text-xs">
+              <div className="font-bold text-[#B42318]">
+                Status: Ditolak — Feedback Penolakan Admin
               </div>
-              <div className="rounded-lg border border-[#F8C8C4] bg-white p-3 text-xs text-[#CB3025]">
-                <Text strong className="block text-[#CB3025]">
-                  Catatan Evaluasi Kurator:
-                </Text>
-                <p className="mt-1 italic leading-relaxed mb-0">
-                  &quot;{template.rejection_note || "Periksa kembali kontras tipografi terhadap gambar latar dan kelengkapan informasi acara."}&quot;
-                </p>
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {isPending && (
-        <Card
-          className="rounded-[10px] border-[#FFE7BA] bg-[#FFFDF9] shadow-xs"
-          styles={{ body: { padding: "16px 20px" } }}
-        >
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <Clock size={20} strokeWidth={1.8} className="text-[#D46B08] mt-0.5 shrink-0" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Text strong className="text-sm text-[#422B1C]">
-                      Status: Template Dalam Antrean Review (Simulasi Lokal)
-                    </Text>
-                    <Tag color="orange" className="!rounded-[4px] font-bold text-[10px]">
-                      Terkunci (Read-Only)
-                    </Tag>
-                  </div>
-                  <p className="mt-1 text-xs text-[#6E655F] leading-relaxed mb-0">
-                    Template ini sedang ditinjau dalam alur kurasi lokal. Untuk tujuan pengujian fungsionalitas dan siklus hidup template, Anda dapat mensimulasikan keputusan kurator di bawah ini:
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <Divider className="!my-2 border-[#FFE7BA]" />
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-lg border border-[#FFE7BA]">
-              <div className="space-y-0.5">
-                <span className="text-xs font-semibold text-[#422B1C] flex items-center gap-1.5">
-                  <ShieldCheck size={14} className="text-[#258447]" />
-                  Simulasikan Keputusan Kurator (Pengujian Lokal):
-                </span>
-                <span className="text-[11px] text-[#99918A]">
-                  Uji transisi status dan catatan kurasi tanpa terhubung ke backend.
-                </span>
-              </div>
-
-              <Space wrap size={8}>
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<CheckCircle2 size={13} />}
-                  onClick={handleSimulateApprove}
-                  className="!bg-[#258447] !border-[#258447] !font-medium"
-                >
-                  Setujui (Approve)
-                </Button>
-                <Button
-                  size="small"
-                  icon={<AlertCircle size={13} />}
-                  onClick={() => setIsSimulateRevisionModalOpen(true)}
-                  className="!border-[#D46B08] !text-[#D46B08] !font-medium"
-                >
-                  Minta Revisi
-                </Button>
-                <Button
-                  size="small"
-                  danger
-                  icon={<XCircle size={13} />}
-                  onClick={() => setIsSimulateRejectModalOpen(true)}
-                  className="!font-medium"
-                >
-                  Tolak (Reject)
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => simulateReviewAction(template.id, "reset_draft")}
-                >
-                  Reset ke Draft
-                </Button>
-              </Space>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {isPublished && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[10px] bg-[#EAF5EE] border border-[#258447]/30 text-xs text-[#258447]">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 size={20} className="shrink-0" />
-            <div>
-              <span className="font-semibold text-sm block">Template Approved & Published</span>
-              <span className="text-[11px] opacity-90">
-                Template ini aktif di katalog resmi InviteU. Anda dapat membuat versi revisi baru kapan saja tanpa mengubah atau merusak data versi publikasi.
-              </span>
+              <p className="text-[#24140B] mt-1 mb-0">
+                {template.rejection_note ||
+                  "Periksa kembali kontras teks dan kelengkapan komponen sebelum diajukan ulang."}
+              </p>
             </div>
           </div>
           <Button
             type="primary"
-            icon={<RotateCcw size={14} />}
-            onClick={() => setIsReviseModalOpen(true)}
-            className="!bg-[#258447] !border-[#258447] !text-white !font-semibold hover:!bg-[#1E6B39] !rounded-lg shrink-0"
+            danger
+            icon={<Upload size={13} />}
+            onClick={() => setIsReuploadModalOpen(true)}
+            className="!bg-[#B42318] !border-[#B42318] shrink-0"
           >
-            Buat Versi Revisi Baru
+            Upload Ulang &amp; Submit
           </Button>
         </div>
       )}
 
-      {/* 3. Main Split View: Left (Specifications Tabs) vs Right (Live Multi-device Preview) */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(380px,1.2fr)_minmax(0,1.8fr)] items-start">
-        {/* Left Column: Comprehensive Specifications */}
-        <div className="space-y-4">
-          <Card
-            className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs"
-            styles={{ body: { padding: 18 } }}
-          >
-            <Tabs
-              defaultActiveKey="info"
-              className="text-xs"
-              items={[
-                // Tab 1: Template Information & Thumbnail
-                {
-                  key: "info",
-                  label: (
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <FileText size={14} /> Info Template
-                    </span>
-                  ),
-                  children: (
-                    <div className="space-y-4 pt-1">
-                      {/* Thumbnail */}
-                      <div className="relative aspect-video w-full overflow-hidden rounded-[8px] border border-[#EAE5DF] bg-[#F7F6F4]">
-                        {template.thumbnail && !thumbnailError ? (
-                          <Image
-                            src={template.thumbnail}
-                            alt={template.name}
-                            fill
-                            className="object-cover"
-                            unoptimized
-                            onError={() => setThumbnailError(true)}
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs text-[#99918A]">
-                            Thumbnail belum tersedia
-                          </div>
-                        )}
-                        <div className="absolute top-2.5 right-2.5">
-                          <DesignerStatusTag status={template.status} />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <Title level={5} className="!mb-0 !font-['Playfair_Display'] !text-[17px] !text-[#422B1C]">
-                            {template.name}
-                          </Title>
-                          <Tag color="blue" className="font-mono !rounded-[4px] !mr-0">
-                            v{template.version || "1.0"}
-                          </Tag>
-                        </div>
-                        <p className="mt-1 text-xs text-[#99918A] leading-relaxed mb-0">
-                          {template.description || "Tidak ada deskripsi tambahan."}
-                        </p>
-                      </div>
-
-                      {/* Catatan Penolakan / Revisi Admin (jika ada) */}
-                      {hasRejectionOrRevision && (
-                        <div className="p-3 rounded-lg border border-[#F8C8C4] bg-[#FFF8F7] text-xs space-y-1">
-                          <span className="font-semibold text-[#CB3025] flex items-center gap-1.5">
-                            <AlertCircle size={14} /> Catatan Kurator / Admin:
-                          </span>
-                          <p className="text-[11px] text-[#422B1C] mb-0 leading-relaxed">
-                            {template.rejection_note || "Periksa kembali keselarasan tipografi dan kontras teks pada foto latar belakang."}
-                          </p>
-                        </div>
-                      )}
-
-                      <Divider className="my-2" />
-
-                      <Descriptions
-                        column={1}
-                        size="small"
-                        styles={{ label: { width: "120px", color: "#99918A" } }}
-                        items={[
-                          {
-                            key: "id",
-                            label: "Template ID",
-                            children: <code className="text-[11px]">#{template.id}</code>,
-                          },
-                          {
-                            key: "slug",
-                            label: "Slug",
-                            children: <code className="text-[11px]">{template.slug}</code>,
-                          },
-                          {
-                            key: "category",
-                            label: "Kategori",
-                            children: <span className="font-medium">{template.category_name}</span>,
-                          },
-                          {
-                            key: "swatches",
-                            label: "Palet Warna",
-                            children: (
-                              <div className="flex items-center gap-1.5">
-                                {[
-                                  template.primaryColor || "#3D2516",
-                                  template.secondaryColor || "#FFAD38",
-                                  (template.themeConfig as any)?.colorPalette?.accent || "#C5A880",
-                                  (template.themeConfig as any)?.colorPalette?.background || "#FAF8F5",
-                                ].map((color, i) => (
-                                  <span
-                                    key={i}
-                                    className="inline-block h-3.5 w-3.5 rounded-full border border-black/15 shadow-2xs shrink-0"
-                                    style={{ backgroundColor: color }}
-                                    title={color}
-                                  />
-                                ))}
-                                <span className="text-[10px] text-[#99918A] ml-1">
-                                  ({template.primaryColor} / {template.secondaryColor})
-                                </span>
-                              </div>
-                            ),
-                          },
-                          {
-                            key: "tier",
-                            label: "Package Tier",
-                            children: (
-                              <Tag color="gold" className="uppercase font-bold text-[10px] !rounded-[4px]">
-                                {template.packageTier || "Basic"}
-                              </Tag>
-                            ),
-                          },
-                          {
-                            key: "created",
-                            label: "Dibuat",
-                            children: formatDate(template.created_at),
-                          },
-                          {
-                            key: "updated",
-                            label: "Terakhir Diedit",
-                            children: formatDate(template.updated_at),
-                          },
-                        ]}
-                      />
-
-                      {/* Snapshot Versi Ringkas */}
-                      <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF8F5] border border-[#EAE5DF] text-xs">
-                        <div>
-                          <span className="font-semibold text-[#422B1C] block">
-                            Versi: v{template.version || "1.0.0"} ({template.status.toUpperCase()})
-                          </span>
-                          <span className="text-[10px] text-[#99918A]">
-                            {template.versionHistory?.length || 1} snapshot versi tersimpan
-                          </span>
-                        </div>
-                        <Button
-                          size="small"
-                          icon={<Sparkles size={12} />}
-                          onClick={handleSaveSnapshot}
-                          className="!rounded-md !text-xs shrink-0"
-                        >
-                          Simpan Snapshot
-                        </Button>
-                      </div>
-                    </div>
-                  ),
-                },
-
-                // Tab 2: Widget & Validasi
-                {
-                  key: "widgets-validation",
-                  label: (
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <ShieldCheck size={14} /> Widget & Validasi
-                      {validationReport && validationReport.criticalErrors.length > 0 && (
-                        <Tag color="error" className="!mr-0 !px-1 text-[10px] !rounded-full">
-                          {validationReport.criticalErrors.length}
-                        </Tag>
-                      )}
-                    </span>
-                  ),
-                  children: (
-                    <div className="space-y-4 pt-1">
-                      {/* Ringkasan Status Validasi */}
-                      {validationReport?.isEligibleForSubmission ? (
-                        <div className="flex items-center justify-between p-3 rounded-lg bg-white border border-[#EAE5DF] text-xs">
-                          <div className="flex items-center gap-2.5">
-                            <CheckCircle2 size={18} className="shrink-0 text-[#258447]" />
-                            <div>
-                              <span className="font-semibold block text-[#422B1C]">Lolos Validasi Standar InviteU</span>
-                              <span className="text-[11px] text-[#7A6B63]">
-                                0 Critical Errors · Template siap diajukan untuk kurasi.
-                              </span>
-                            </div>
-                          </div>
-                          <Tag color="success" className="!mr-0 text-[10px] !rounded-[4px] uppercase font-semibold">
-                            Siap Diajukan
-                          </Tag>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between p-3 rounded-lg bg-white border border-[#EAE5DF] text-xs">
-                          <div className="flex items-center gap-2.5">
-                            <XCircle size={18} className="shrink-0 text-[#CB3025]" />
-                            <div>
-                              <span className="font-semibold block text-[#422B1C]">
-                                Ditemukan {validationReport?.criticalErrors.length || 0} Critical Error
-                              </span>
-                              <span className="text-[11px] text-[#7A6B63]">
-                                Harap perbaiki sebelum mengajukan template untuk review kurator.
-                              </span>
-                            </div>
-                          </div>
-                          <Tag color="error" className="!mr-0 text-[10px] !rounded-[4px] uppercase font-semibold">
-                            Perlu Perbaikan
-                          </Tag>
-                        </div>
-                      )}
-
-                      {/* Critical Errors List (jika ada) */}
-                      {validationReport && validationReport.criticalErrors.length > 0 && (
-                        <div className="space-y-2">
-                          <span className="text-xs font-semibold text-[#CB3025] flex items-center gap-1.5">
-                            <XCircle size={14} /> Critical Errors ({validationReport.criticalErrors.length})
-                          </span>
-                          <div className="space-y-2">
-                            {validationReport.criticalErrors.map((err, idx) => (
-                              <div
-                                key={idx}
-                                className="p-2.5 rounded-lg border border-[#EAE5DF] bg-white text-xs space-y-1"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-semibold text-[#CB3025] flex items-center gap-1">
-                                    <AlertCircle size={13} /> {err.title}
-                                  </span>
-                                  <Tag color="red" className="!mr-0 text-[10px] !rounded-[4px]">
-                                    {err.code}
-                                  </Tag>
-                                </div>
-                                <p className="text-[11px] text-[#422B1C] mb-0 leading-relaxed">
-                                  {err.message}
-                                </p>
-                                {err.actionHint && (
-                                  <div className="text-[10px] text-[#99918A]">
-                                    <span className="font-semibold text-[#CB3025]">Solusi:</span> {err.actionHint}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Peringatan Kepatuhan Non-Kritis (jika ada) */}
-                      {validationReport && validationReport.warnings.length > 0 && (
-                        <div className="p-2.5 rounded-lg border border-[#EAE5DF] bg-white text-xs space-y-1">
-                          <span className="font-semibold text-[#D46B08] flex items-center gap-1.5">
-                            <AlertTriangle size={13} /> {validationReport.warnings.length} Catatan Rekomendasi
-                          </span>
-                          <p className="text-[11px] text-[#7A6B63] mb-0 leading-relaxed">
-                            {validationReport.warnings[0].message}
-                          </p>
-                        </div>
-                      )}
-
-                      <Divider className="my-2" />
-
-                      {/* Daftar Widget Fungsional Terdeteksi */}
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-xs text-[#422B1C]">
-                            Widget Fungsional Terdeteksi ({detectedWidgets.length})
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          {detectedWidgets.map((wdg, i) => (
-                            <div key={i} className="p-2.5 rounded-lg border border-[#EAE5DF] bg-white text-xs">
-                              <div className="flex items-center justify-between">
-                                <span className="font-semibold text-[#422B1C]">{wdg.name}</span>
-                                <code className="text-[10px] text-[#7A6B63] bg-[#FAF8F5] px-1.5 py-0.5 rounded border border-[#EAE5DF] font-mono">
-                                  {wdg.type}
-                                </code>
-                              </div>
-                              <p className="mt-1 text-[11px] text-[#99918A] mb-0">{wdg.description}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </Card>
-
-          {/* Data Portability & Backup Card */}
-          <Card
-            className="rounded-[10px] border-[#EAE5DF] bg-[#FAF8F5] shadow-xs"
-            styles={{ body: { padding: "16px 20px" } }}
-          >
-            <div className="flex items-start gap-3">
-              <HardDrive size={22} className="text-[#D46B08] shrink-0 mt-0.5" />
-              <div className="space-y-2 flex-1">
-                <div>
-                  <span className="font-semibold text-xs text-[#422B1C] block">
-                    Jaminan Portabilitas Data & Cadangan Lokal
-                  </span>
-                  <p className="text-[11px] text-[#6E655F] leading-relaxed mb-0">
-                    Penyimpanan InviteU Designer Workspace berjalan sepenuhnya di peramban lokal (IndexedDB). Untuk memastikan aset dan riwayat Anda tidak hilang ketika cache dibersihkan, unduh paket arsip ZIP mandiri.
-                  </p>
-                </div>
-                <Space>
-                  <Button
-                    size="small"
-                    type="primary"
-                    icon={<FileArchive size={13} />}
-                    onClick={handleExportZip}
-                    className="!bg-[#FFAD38] !text-[#3D2516] !font-medium hover:!bg-[#F5A623] !border-[#FFAD38]"
-                  >
-                    Unduh Arsip ZIP Backup
-                  </Button>
-                  <Button
-                    size="small"
-                    icon={<Download size={13} />}
-                    onClick={() => setIsExportModalOpen(true)}
-                  >
-                    Format Lainnya...
-                  </Button>
-                </Space>
+      {/* Status Menunggu Review */}
+      {isPending && (
+        <div className="rounded-md border border-[#E2C8A4] bg-[#FAF1E2] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs">
+            <Clock size={16} className="text-[#9A5B06] shrink-0" />
+            <div>
+              <div className="font-bold text-[#24140B]">Menunggu Review Admin</div>
+              <div className="text-[#5A3D28]">
+                Template terkunci selama proses kurasi Admin.
               </div>
             </div>
-          </Card>
+          </div>
+          <Space wrap size={6}>
+            <Button
+              size="small"
+              type="primary"
+              icon={<CheckCircle2 size={12} />}
+              onClick={() => {
+                simulateReviewAction(template.id, "approve");
+                message.success("Template disetujui dan dipublikasikan.");
+              }}
+              className="!bg-[#1F6F3D] !border-[#1F6F3D]"
+            >
+              Setujui
+            </Button>
+            <Button
+              size="small"
+              danger
+              onClick={() => setIsRejectModalOpen(true)}
+            >
+              Tolak + Feedback
+            </Button>
+          </Space>
         </div>
+      )}
 
-        {/* Right Column: Multi-device Live Preview */}
+      {/* Main 2-Column Split */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(360px,1.15fr)_minmax(0,1.85fr)] items-start">
+        <Card className="rounded-md border-[#E4DDD4] bg-white shadow-none" styles={{ body: { padding: 16 } }}>
+          <Tabs
+            defaultActiveKey="info"
+            className="text-xs"
+            items={[
+              {
+                key: "info",
+                label: (
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <FileText size={13} /> Info
+                  </span>
+                ),
+                children: (
+                  <div className="space-y-3.5 pt-1">
+                    <div className="relative aspect-video w-full overflow-hidden rounded border border-[#E4DDD4] bg-[#F7F5F2]">
+                      {template.thumbnail && !thumbnailError ? (
+                        <Image
+                          src={template.thumbnail}
+                          alt={template.name}
+                          fill
+                          className="object-cover"
+                          unoptimized
+                          onError={() => setThumbnailError(true)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-[#7A6C61]">
+                          Thumbnail belum tersedia
+                        </div>
+                      )}
+                      <div className="absolute top-2 right-2">
+                        <DesignerStatusTag status={template.status} />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-[#24140B] m-0">
+                          {template.name}
+                        </h2>
+                        <span className="rounded bg-[#FAF1E2] border border-[#E5CFAF] px-2 py-0.5 text-[11px] font-bold text-[#6E4411]">
+                          {tierLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#7A6C61] leading-relaxed mb-0">
+                        {template.description || "Tidak ada deskripsi."}
+                      </p>
+                    </div>
+
+                    <Divider className="!my-2" />
+
+                    <Descriptions
+                      column={1}
+                      size="small"
+                      styles={{ label: { width: "106px", color: "#7A6C61" } }}
+                      items={[
+                        { key: "cat", label: "Kategori", children: template.category_name },
+                        {
+                          key: "theme",
+                          label: "Tema",
+                          children: template.style || template.themeCategory,
+                        },
+                        { key: "tier", label: "Tier", children: tierLabel },
+                        {
+                          key: "bg",
+                          label: "Background",
+                          children:
+                            template.backgroundMedia?.type === "video"
+                              ? `Video (${template.backgroundMedia.fileName || "Custom"})`
+                              : template.backgroundMedia?.type === "image"
+                              ? `Foto (${template.backgroundMedia.fileName || "Custom"})`
+                              : "Bawaan Template",
+                        },
+                        { key: "ver", label: "Versi", children: `v${template.version || "1.0.0"}` },
+                        {
+                          key: "updated",
+                          label: "Diperbarui",
+                          children: formatDate(template.updated_at),
+                        },
+                      ]}
+                    />
+                  </div>
+                ),
+              },
+              {
+                key: "validation",
+                label: (
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <ShieldCheck size={13} /> Validasi &amp; Widget
+                  </span>
+                ),
+                children: (
+                  <div className="space-y-3 pt-1">
+                    {validationReport?.isEligibleForSubmission ? (
+                      <div className="flex items-center justify-between p-2.5 rounded bg-[#E9F5EE] border border-[#BBE0C9] text-xs text-[#1F6F3D]">
+                        <span className="font-semibold flex items-center gap-1.5">
+                          <CheckCircle2 size={15} /> Siap diajukan
+                        </span>
+                        <Tag color="success" className="!m-0 text-[10px]">
+                          Valid
+                        </Tag>
+                      </div>
+                    ) : (
+                      <div className="p-2.5 rounded bg-[#FDECEC] border border-[#F5C2C0] text-xs space-y-1">
+                        <div className="font-semibold text-[#B42318] flex items-center gap-1.5">
+                          <XCircle size={14} /> {validationReport?.criticalErrors.length || 0} kesalahan ditemukan
+                        </div>
+                        {validationReport?.criticalErrors.map((err, i) => (
+                          <div key={i} className="text-[11px] text-[#24140B]">
+                            • {err.message}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {validationReport && validationReport.warnings.length > 0 && (
+                      <div className="p-2.5 rounded bg-[#FAF6F0] border border-[#E2C8A4] text-[11px] text-[#5A3D28] flex items-start gap-2">
+                        <AlertTriangle size={13} className="text-[#D98218] shrink-0 mt-0.5" />
+                        <span>{validationReport.warnings[0].message}</span>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-[#24140B]">
+                        Widget Utama ({detectedWidgets.length})
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {detectedWidgets.map((w) => (
+                          <div
+                            key={w.type}
+                            className="px-2.5 py-1.5 rounded border border-[#E4DDD4] bg-[#FAF6F0] text-xs font-medium text-[#24140B]"
+                          >
+                            {w.name}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Card>
+
+        {/* Right: Multi-device Preview */}
         <Card
           title={
-            <div className="flex flex-col gap-3 py-1 font-sans w-full">
-              {/* Baris 1: Judul & Tombol Pratinjau Interaktif */}
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className="flex items-center gap-2">
-                  <Smartphone size={18} strokeWidth={1.8} className="text-[#FFAD38]" />
-                  <span className="font-['Playfair_Display'] text-[16px] font-semibold text-[#422B1C]">
-                    Pratinjau Undangan
-                  </span>
-                </div>
-
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<Maximize2 size={13} strokeWidth={1.8} />}
-                  onClick={() => setIsFullscreen(true)}
-                  className="!bg-[#FFAD38] !text-[#3D2516] !font-medium hover:!bg-[#F5A623] !border-[#FFAD38]"
-                >
-                  Pratinjau Interaktif
-                </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-0.5">
+              <div className="flex items-center gap-2">
+                <Smartphone size={16} className="text-[#D98218]" />
+                <span className="text-[14px] font-bold text-[#24140B]">
+                  Pratinjau Template
+                </span>
               </div>
 
-              {/* Baris 2: Switcher Viewport & Kontrol Zoom */}
-              <div className="flex flex-wrap items-center justify-between gap-2 w-full pt-2 border-t border-[#EAE5DF]">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Segmented
+                  size="small"
                   value={previewMode}
                   onChange={(val) => setPreviewMode(val as DevicePreviewMode)}
                   options={[
-                    {
-                      value: "phone",
-                      icon: <Smartphone size={14} strokeWidth={1.8} />,
-                      label: "Phone Frame",
-                    },
-                    {
-                      value: "mobile",
-                      label: "Mobile (390px)",
-                    },
-                    {
-                      value: "tablet",
-                      icon: <Tablet size={14} strokeWidth={1.8} />,
-                      label: "Tablet (768px)",
-                    },
-                    {
-                      value: "desktop",
-                      icon: <Monitor size={14} strokeWidth={1.8} />,
-                      label: "Desktop",
-                    },
+                    { value: "phone", icon: <Smartphone size={13} />, label: "Phone" },
+                    { value: "tablet", icon: <Tablet size={13} />, label: "Tablet" },
+                    { value: "desktop", icon: <Monitor size={13} />, label: "Desktop" },
                   ]}
-                  className="bg-[#FAF8F5] border border-[#EAE5DF]"
                 />
-
-                {previewMode === "phone" ? (
-                  <Space.Compact>
-                    <Button onClick={() => setZoom((z) => Math.max(40, z - 10))}>-</Button>
-                    <Button onClick={() => setZoom(100)} className="font-mono text-xs">{zoom}%</Button>
-                    <Button onClick={() => setZoom((z) => Math.min(130, z + 10))}>+</Button>
+                {previewMode === "phone" && (
+                  <Space.Compact size="small">
+                    <Button onClick={() => setZoom((z) => Math.max(50, z - 10))}>-</Button>
+                    <Button onClick={() => setZoom(100)} className="font-mono text-xs">
+                      {zoom}%
+                    </Button>
+                    <Button onClick={() => setZoom((z) => Math.min(120, z + 10))}>+</Button>
                   </Space.Compact>
-                ) : (
-                  <div />
                 )}
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<Maximize2 size={12} />}
+                  onClick={() => setIsFullscreen(true)}
+                  className="!bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638]"
+                >
+                  Layar Penuh
+                </Button>
               </div>
             </div>
           }
-          className="rounded-[10px] border-[#EAE5DF] bg-white shadow-xs"
-          styles={{
-            header: { padding: "14px 16px" },
-            body: { padding: 16 },
-          }}
+          className="rounded-md border-[#E4DDD4] bg-white shadow-none"
+          styles={{ body: { padding: 14 } }}
         >
-          <div className="flex min-h-[620px] items-start justify-center overflow-auto rounded-[10px] bg-[#F7F6F4] p-4">
+          <div className="flex min-h-[580px] items-start justify-center overflow-auto rounded bg-[#EFEAE2] p-4">
             {previewMode === "phone" && (
               <DesignerInvitationFrame
                 url={`inviteu.id/preview/${template.slug}`}
@@ -1155,293 +778,116 @@ export default function TemplateInspectionPage() {
                 {previewContent}
               </DesignerInvitationFrame>
             )}
-
-            {previewMode === "mobile" && (
-              <div
-                className="w-[390px] box-content max-w-full overflow-hidden rounded-[10px] border border-[#EAE5DF] bg-white shadow-md"
-                style={{ width: "390px", boxSizing: "content-box" }}
-              >
-                <div className="border-b border-[#EAE5DF] bg-[#FFF8EE] px-3 py-1.5 text-center text-[11px] font-medium text-[#422B1C]">
-                  Mobile Screen (390px) · inviteu.id/preview/{template.slug}
-                </div>
-                <div className="h-[700px] w-[390px] overflow-hidden">
-                  {previewContent}
-                </div>
-              </div>
-            )}
-
             {previewMode === "tablet" && (
-              <div className="w-[768px] max-w-full overflow-hidden rounded-[10px] border border-[#EAE5DF] bg-white shadow-md">
-                <div className="border-b border-[#EAE5DF] bg-[#FFF8EE] px-4 py-2 text-center text-xs font-medium text-[#422B1C]">
-                  Tablet Viewport (768px) · inviteu.id/preview/{template.slug}
-                </div>
-                <div className="h-[720px] overflow-y-auto">
-                  {previewContent}
-                </div>
+              <div className="w-[768px] max-w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
+                <div className="h-[660px] overflow-y-auto">{previewContent}</div>
               </div>
             )}
-
             {previewMode === "desktop" && (
-              <div className="w-full max-w-[1080px] overflow-hidden rounded-[10px] border border-[#EAE5DF] bg-white shadow-md">
-                <div className="border-b border-[#EAE5DF] bg-[#FFF8EE] px-4 py-2 text-center text-xs font-medium text-[#422B1C]">
-                  Desktop Viewport (100%) · inviteu.id/preview/{template.slug}
-                </div>
-                <div className="h-[760px] overflow-y-auto">
-                  {previewContent}
-                </div>
+              <div className="w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
+                <div className="h-[680px] overflow-y-auto">{previewContent}</div>
               </div>
             )}
           </div>
         </Card>
       </div>
 
-      {/* 4. Fullscreen Multi-Device Interactive Preview Modal */}
-      <DesignerTemplatePreviewModal
-        open={isFullscreen}
-        onCancel={() => setIsFullscreen(false)}
-        template={template}
-        simulationData={simulationData}
-        videoGreetingMode="disabled"
-        onExportJson={handleExport}
-        onExportZip={handleExportZip}
-      />
+      {/* Fullscreen Preview Modal */}
+      {isFullscreen && (
+        <DesignerTemplatePreviewModal
+          open={isFullscreen}
+          onCancel={() => setIsFullscreen(false)}
+          template={template}
+          simulationData={template.defaultSimulationData}
+          videoGreetingMode="disabled"
+          onExportJson={handleExportJson}
+          onExportZip={handleExportZip}
+        />
+      )}
 
-      {/* 5. Template Export Modal (MVP 5 Standard Format & Guidance) */}
-      <TemplateExportModal
-        open={isExportModalOpen}
-        onCancel={() => setIsExportModalOpen(false)}
-        template={template}
-      />
+      {/* Export Modal */}
+      {isExportModalOpen && (
+        <TemplateExportModal
+          open={isExportModalOpen}
+          onCancel={() => setIsExportModalOpen(false)}
+          template={template}
+        />
+      )}
 
-      {/* 6. Modal Buat Versi Revisi Baru */}
+      {/* Re-upload Modal for Rejected Template */}
+      {isReuploadModalOpen && (
+        <TemplateImportWizardModal
+          open={isReuploadModalOpen}
+          onCancel={() => setIsReuploadModalOpen(false)}
+          existingTemplates={templates}
+          reuploadTemplate={template}
+          onImportComplete={(updated, mode) => {
+            reuploadRejectedTemplate(template.id, updated, mode === "submit");
+            setIsReuploadModalOpen(false);
+            message.success(
+              mode === "submit"
+                ? `Template "${updated.name}" diunggah ulang dan diajukan ke Admin.`
+                : `Perbaikan "${updated.name}" disimpan sebagai Draft.`
+            );
+          }}
+        />
+      )}
+
+      {/* Reject Modal (Status: Ditolak + Feedback Penolakan) */}
       <Modal
-        open={isReviseModalOpen}
-        title={
-          <div className="flex items-center gap-2">
-            <RotateCcw size={18} className="text-[#CB3025]" />
-            <span className="font-['Playfair_Display'] text-[16px] font-semibold text-[#422B1C]">
-              Buat Versi Revisi Baru — {template.name}
-            </span>
-          </div>
-        }
-        onCancel={() => setIsReviseModalOpen(false)}
-        onOk={handleCreateRevisedDraft}
-        okText="Buat Draft Revisi"
-        cancelText="Batal"
-        okButtonProps={{
-          className: "!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]",
+        open={isRejectModalOpen}
+        title="Tolak Template & Berikan Feedback"
+        onCancel={() => setIsRejectModalOpen(false)}
+        onOk={() => {
+          simulateReviewAction(template.id, "reject", rejectFeedback);
+          message.warning("Status diubah menjadi Ditolak dengan feedback tersimpan.");
+          setIsRejectModalOpen(false);
+          setRejectFeedback("");
         }}
-      >
-        <div className="space-y-3 py-2 text-xs">
-          <div className="rounded-lg border border-[#EAE5DF] bg-[#FAF8F5] p-3 space-y-1">
-            <span className="font-semibold text-[#422B1C] block">
-              Siklus Hidup Revisi Template:
-            </span>
-            <p className="text-[#6E655F] leading-relaxed mb-0">
-              Sistem akan mengarsipkan snapshot versi aktif saat ini (v{template.version || "1.0.0"}) ke riwayat versi, kemudian menaikkan nomor versi dan mengembalikan status template ke <strong>Draft</strong> agar Anda dapat mengedit kembali.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="font-semibold text-[#422B1C] block">
-              Jenis Kenaikan Versi (SemVer):
-            </label>
-            <Radio.Group
-              value={reviseBump}
-              onChange={(e) => setReviseBump(e.target.value)}
-              className="w-full flex flex-col gap-2"
-            >
-              <Radio value="patch">
-                <span className="font-medium text-[#422B1C]">
-                  Patch (v{bumpSemver(template.version || "1.0.0", "patch")})
-                </span>
-                <span className="text-[11px] text-[#99918A] block ml-6">
-                  Perbaikan minor, penyesuaian kontras, atau koreksi aset.
-                </span>
-              </Radio>
-              <Radio value="minor">
-                <span className="font-medium text-[#422B1C]">
-                  Minor (v{bumpSemver(template.version || "1.0.0", "minor")})
-                </span>
-                <span className="text-[11px] text-[#99918A] block ml-6">
-                  Penambahan section baru, perubahan tema, atau perombakan layout.
-                </span>
-              </Radio>
-            </Radio.Group>
-          </div>
-
-          <div className="space-y-1">
-            <label className="font-semibold text-[#422B1C] block">
-              Catatan Perubahan / Rencana Revisi:
-            </label>
-            <Input.TextArea
-              rows={3}
-              value={reviseNote}
-              onChange={(e) => setReviseNote(e.target.value)}
-              placeholder="Contoh: Memperbaiki kontras font cover dan melengkapi informasi venue."
-            />
-          </div>
-        </div>
-      </Modal>
-
-      {/* 8. Modal Simulasi Minta Revisi (Kurator) */}
-      <Modal
-        open={isSimulateRevisionModalOpen}
-        title="Simulasi Kurator: Minta Revisi Desain"
-        onCancel={() => setIsSimulateRevisionModalOpen(false)}
-        onOk={handleSimulateRequestRevision}
-        okText="Kirim Catatan Revisi"
-        cancelText="Batal"
-        okButtonProps={{ className: "!bg-[#D46B08] !border-[#D46B08]" }}
-      >
-        <div className="space-y-2 py-2 text-xs">
-          <p className="text-[#6E655F]">
-            Status template akan beralih ke <strong>Revision Required</strong> dan catatan revisi berikut akan ditampilkan kepada desainer:
-          </p>
-          <Input.TextArea
-            rows={3}
-            value={simulateRevisionNote}
-            onChange={(e) => setSimulateRevisionNote(e.target.value)}
-            placeholder="Masukkan catatan instruksi revisi untuk desainer..."
-          />
-        </div>
-      </Modal>
-
-      {/* 9. Modal Simulasi Tolak Template (Kurator) */}
-      <Modal
-        open={isSimulateRejectModalOpen}
-        title="Simulasi Kurator: Tolak Template"
-        onCancel={() => setIsSimulateRejectModalOpen(false)}
-        onOk={handleSimulateReject}
         okText="Tolak Template"
         cancelText="Batal"
         okButtonProps={{ danger: true }}
       >
-        <div className="space-y-2 py-2 text-xs">
-          <p className="text-[#6E655F]">
-            Status template akan beralih ke <strong>Rejected</strong>. Berikan alasan penolakan untuk arsip riwayat:
+        <div className="space-y-2 py-1 text-xs">
+          <p className="text-[#7A6C61] m-0">
+            Status template akan berubah menjadi <strong>Ditolak</strong> dan feedback berikut menjadi acuan perbaikan Designer.
           </p>
           <Input.TextArea
             rows={3}
-            value={simulateRejectNote}
-            onChange={(e) => setSimulateRejectNote(e.target.value)}
-            placeholder="Masukkan alasan penolakan template..."
+            value={rejectFeedback}
+            onChange={(e) => setRejectFeedback(e.target.value)}
+            placeholder="Masukkan feedback penolakan dari Admin..."
           />
         </div>
       </Modal>
 
-      {/* 10. Modal Edit Metadata Draft */}
+      {/* Edit Metadata Modal (Identical Structure to Import Step 1, Tier 1/2/3 Rules) */}
       <Modal
         open={isEditModalOpen}
-        title={
-          <div className="flex items-center gap-2">
-            <Edit size={18} className="text-[#FFAD38]" />
-            <span className="font-['Playfair_Display'] text-[16px] font-semibold text-[#422B1C]">
-              Edit Metadata Draft — {template.name}
-            </span>
-          </div>
-        }
+        width={680}
+        title="Edit Metadata Template"
         onCancel={() => setIsEditModalOpen(false)}
         onOk={handleSaveMetadata}
+        confirmLoading={savingMeta}
         okText="Simpan Perubahan"
         cancelText="Batal"
         okButtonProps={{
-          className: "!bg-[#FFAD38] !text-[#3D2516] !font-semibold hover:!bg-[#F5A623] !border-[#FFAD38]",
+          className:
+            "!bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638]",
         }}
       >
-        <div className="space-y-3 py-2 text-xs">
-          <div>
-            <label className="font-semibold text-[#422B1C] block mb-1">
-              Nama Template <span className="text-red-500">*</span>
-            </label>
-            <Input
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              placeholder="Masukkan nama template..."
+        {editMeta && (
+          <div className="py-2">
+            <TemplateMetadataFormFields
+              value={editMeta}
+              onChange={(patch) =>
+                setEditMeta((prev) => (prev ? { ...prev, ...patch } : prev))
+              }
+              existingTemplates={templates}
+              validated={editValidated}
             />
           </div>
-
-          <div>
-            <label className="font-semibold text-[#422B1C] block mb-1">
-              Deskripsi Template
-            </label>
-            <Input.TextArea
-              rows={3}
-              value={editDesc}
-              onChange={(e) => setEditDesc(e.target.value)}
-              placeholder="Deskripsi tema atau konsep template..."
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-[#422B1C] block mb-1">
-                Kategori / Jenis Undangan
-              </label>
-              <Input
-                value={editCategory}
-                onChange={(e) => setEditCategory(e.target.value)}
-                placeholder="Contoh: Wedding, Birthday..."
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-[#422B1C] block mb-1">
-                Package Tier
-              </label>
-              <Select
-                value={editTier}
-                onChange={(val) => setEditTier(val)}
-                className="w-full"
-                options={[
-                  { value: "basic", label: "Basic Tier" },
-                  { value: "medium", label: "Medium Tier" },
-                  { value: "pro", label: "Pro Tier" },
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-[#422B1C] block mb-1">
-                Warna Primer (Primary Hex)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={editPrimaryColor.startsWith("#") ? editPrimaryColor : "#3D2516"}
-                  onChange={(e) => setEditPrimaryColor(e.target.value)}
-                  className="h-8 w-10 p-0 border border-[#EAE5DF] rounded cursor-pointer"
-                />
-                <Input
-                  value={editPrimaryColor}
-                  onChange={(e) => setEditPrimaryColor(e.target.value)}
-                  placeholder="#3D2516"
-                  className="font-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="font-semibold text-[#422B1C] block mb-1">
-                Warna Sekunder (Secondary Hex)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={editSecondaryColor.startsWith("#") ? editSecondaryColor : "#FFAD38"}
-                  onChange={(e) => setEditSecondaryColor(e.target.value)}
-                  className="h-8 w-10 p-0 border border-[#EAE5DF] rounded cursor-pointer"
-                />
-                <Input
-                  value={editSecondaryColor}
-                  onChange={(e) => setEditSecondaryColor(e.target.value)}
-                  placeholder="#FFAD38"
-                  className="font-mono"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        )}
       </Modal>
     </div>
   );
