@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="201" height="16.1569" viewBox="0 0 201 16.1569" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Gold/Divider">
+<path id="line-l" d="M0.5 9.15685H76.5" stroke-linecap="round" stroke="#C9A24B"/>
+<path id="line-r" d="M124.5 9.15685H200.5" stroke-linecap="round" stroke="#C9A24B"/>
+<rect id="diamond" x="96.5" y="5.65685" width="8" height="8" transform="rotate(-45 96.5 5.65685)" fill="#C9A24B"/>
+<circle id="Ellipse" cx="82.5" cy="9.15685" r="1.5" fill="#C9A24B"/>
+<circle id="Ellipse_2" cx="114.5" cy="9.15685" r="1.5" fill="#C9A24B"/>
+</g>
+</svg>

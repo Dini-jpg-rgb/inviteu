@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="30" height="22" viewBox="0 0 30 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Ikon Amplop">
+<rect id="Rectangle" x="0.8" y="0.8" width="28.4" height="20.4" rx="2.2" stroke-width="1.6" stroke="white"/>
+<mask id="stroke0_0_8" fill="white">
+<path d="M15 15L5.47372 6H24.5263L15 15Z"/>
+</mask>
+<path id="Tutup Amplop" d="M15 15L5.47372 6H24.5263L15 15Z" stroke-width="2.8" stroke="white" mask="url(#stroke0_0_8)"/>
+</g>
+</svg>

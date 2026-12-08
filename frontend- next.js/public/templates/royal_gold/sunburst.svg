@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="390" height="352" viewBox="0 0 390 352" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="sunburst" clip-path="url(#clip0_0_42)">
+<path id="rays" d="M195 222H715M195 222L703.6 330.1M195 222L670 433.5M195 222L615.7 527.6M195 222L542.9 608.4M195 222L455 672.3M195 222L355.7 716.5M195 222L249.4 739.2M195 222L140.6 739.2M195 222L34.3 716.5M195 222L-65 672.3M195 222L-152.9 608.4M195 222L-225.7 527.6M195 222L-280 433.5M195 222L-313.6 330.1M195 222H-325M195 222L-313.6 113.9M195 222L-280 10.5M195 222L-225.7 -83.6M195 222L-152.9 -164.4M195 222L-65 -228.3M195 222L34.3 -272.5M195 222L140.6 -295.2M195 222L249.4 -295.2M195 222L355.7 -272.5M195 222L455 -228.3M195 222L542.9 -164.4M195 222L615.7 -83.6M195 222L670 10.5M195 222L703.6 113.9" stroke-width="0.7" stroke-linecap="round" stroke="#C9A24B"/>
+</g>
+<defs>
+<clipPath id="clip0_0_42">
+<rect width="390" height="352" fill="white"/>
+</clipPath>
+</defs>
+</svg>
