@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect, Suspense } from "react";
+import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { PARTNER_TEMPLATES, PartnerTemplateItem } from "./data";
 import { usePartner } from "@/context/PartnerContext";
+import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
 
 const TIER_LEVELS: Record<string, number> = {
   basic: 1,
@@ -14,74 +15,79 @@ const TIER_LEVELS: Record<string, number> = {
   premium: 4,
 };
 
+const ITEMS_PER_PAGE = 8;
+
 function TemplatesContent() {
-  const { activePackage, setActivePackage } = usePartner();
+  const { activePackage } = usePartner();
   const userTier = (activePackage || "basic").toLowerCase();
   const searchParams = useSearchParams();
-  const tierParam = searchParams.get("tier") || searchParams.get("package") || searchParams.get("version");
+  const tierParam =
+    searchParams.get("tier") ||
+    searchParams.get("package") ||
+    searchParams.get("version");
 
   const [searchQuery, setSearchQuery] = useState("");
-  // Default selected tier matches URL query param if available, otherwise user's active subscribed tier
-  const [selectedTier, setSelectedTier] = useState<"semua" | "basic" | "medium" | "pro">(() => {
+  const [selectedTier, setSelectedTier] = useState<
+    "semua" | "basic" | "medium" | "pro"
+  >(() => {
     if (tierParam) {
       const lower = tierParam.toLowerCase();
-      if (lower === "basic" || lower === "medium" || lower === "pro" || lower === "semua") {
+      if (
+        lower === "basic" ||
+        lower === "medium" ||
+        lower === "pro" ||
+        lower === "semua"
+      ) {
         return lower as "semua" | "basic" | "medium" | "pro";
       }
     }
-    if (userTier === "medium") return "medium";
-    if (userTier === "pro") return "pro";
-    return "basic";
+    return "semua";
   });
+  const [selectedTheme, setSelectedTheme] = useState<string>("semua");
+  const [language, setLanguage] = useState<"ID" | "EN">("ID");
 
-  // Sync if query param changes dynamically
+  const [currentPage, setCurrentPage] = useState(1);
+  const [previewTemplate, setPreviewTemplate] = useState<PartnerTemplateItem | null>(null);
+
+  const availableThemes = useMemo(() => {
+    const styles = Array.from(new Set(PARTNER_TEMPLATES.map((t) => t.style)));
+    return styles;
+  }, []);
+
   useEffect(() => {
     if (tierParam) {
       const lower = tierParam.toLowerCase();
-      if (lower === "basic" || lower === "medium" || lower === "pro" || lower === "semua") {
+      if (
+        lower === "basic" ||
+        lower === "medium" ||
+        lower === "pro" ||
+        lower === "semua"
+      ) {
         setSelectedTier(lower as "semua" | "basic" | "medium" | "pro");
       }
     }
   }, [tierParam]);
 
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [selectedStyle, setSelectedStyle] = useState<string>("Semua");
-  const [selectedColor, setSelectedColor] = useState<string>("Semua");
-
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close dropdown when clicked outside
+  // Reset pagination when filter or search changes
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    setCurrentPage(1);
+  }, [searchQuery, selectedTier, selectedTheme]);
 
   const filteredTemplates = useMemo(() => {
     return PARTNER_TEMPLATES.filter((tpl) => {
-      // Tier / Version filter (replaces old category filter)
       if (selectedTier !== "semua" && tpl.tier !== selectedTier) {
         return false;
       }
 
-      // Style filter
-      if (selectedStyle !== "Semua" && !tpl.style.toLowerCase().includes(selectedStyle.toLowerCase())) {
+      if (selectedTheme !== "semua" && tpl.style !== selectedTheme) {
         return false;
       }
 
-      // Color filter
-      if (selectedColor !== "Semua" && !tpl.color.toLowerCase().includes(selectedColor.toLowerCase())) {
-        return false;
-      }
-
-      // Search query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
-        const matchesName = tpl.name.toLowerCase().includes(query) || tpl.fullName.toLowerCase().includes(query);
+        const matchesName =
+          tpl.name.toLowerCase().includes(query) ||
+          tpl.fullName.toLowerCase().includes(query);
         const matchesStyle = tpl.style.toLowerCase().includes(query);
         const matchesColor = tpl.color.toLowerCase().includes(query);
         if (!matchesName && !matchesStyle && !matchesColor) {
@@ -91,75 +97,124 @@ function TemplatesContent() {
 
       return true;
     });
-  }, [searchQuery, selectedTier, selectedStyle, selectedColor]);
+  }, [searchQuery, selectedTier, selectedTheme]);
 
-  // Check if template can be edited by current user subscription
+  const totalTemplates = filteredTemplates.length;
+  const totalPages = Math.max(1, Math.ceil(totalTemplates / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedTemplates = useMemo(() => {
+    const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredTemplates.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+  }, [filteredTemplates, safePage]);
+
+  const startRange =
+    totalTemplates === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
+  const endRange = Math.min(safePage * ITEMS_PER_PAGE, totalTemplates);
+
   const canEditTemplate = (tpl: PartnerTemplateItem) => {
     const tplLevel = TIER_LEVELS[tpl.tier || "basic"] || 1;
     const userLevel = TIER_LEVELS[userTier] || 1;
     return userLevel >= tplLevel;
   };
 
+  const activePackageDisplay =
+    userTier === "pro" || userTier === "premium"
+      ? "Pro"
+      : userTier === "medium"
+      ? "Medium"
+      : "Basic";
+
+  const packageBannerMessage =
+    userTier === "basic"
+      ? "Template yang tersedia adalah tier Basic. Template Medium dan Pro tidak termasuk package Anda."
+      : userTier === "medium"
+      ? "Template yang tersedia adalah tier Basic dan Medium. Template Pro tidak termasuk package Anda."
+      : "Semua template tier Basic, Medium, dan Pro tersedia untuk package Anda.";
+
+  const getCategoryLabel = (category: string) => {
+    if (category.toLowerCase() === "wedding") return "Pernikahan";
+    return category;
+  };
+
+  const getShortTierLabel = (tier?: string) => {
+    if (tier === "basic") return "Basic";
+    if (tier === "medium") return "Medium";
+    if (tier === "pro" || tier === "premium") return "Pro";
+    return "Basic";
+  };
+
   return (
-    <div className="space-y-6 pb-12">
+    <div
+      className="space-y-5 pb-12"
+      style={{ fontFamily: "'Poppins', sans-serif" }}
+    >
       {/* ============================================================== */}
-      {/* 1. HEADER                                                      */}
+      {/* 1. HEADER & LANGUAGE SWITCHER (Matches Photo 1)                */}
       {/* ============================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1 pb-1">
+      <div className="pt-0.5 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2a170e] tracking-tight">
-            Pilih Template
+          <h1 className="text-2xl sm:text-[28px] font-bold text-[#361e0f] tracking-tight leading-tight">
+            Template
           </h1>
-          <p className="text-xs sm:text-sm text-[#5d4037] font-medium mt-1">
-            Hanya template yang Published/Active, Bisa diakses dari menu ini atau dari Create Invitation.
+          <p className="text-xs sm:text-[13px] text-zinc-500 font-normal mt-0.5">
+            {language === "EN"
+              ? "Choose a template for your new invitation"
+              : "Pilih template untuk invitation baru Anda"}
           </p>
         </div>
 
-        {/* User Current Subscription Indicator & Demo Switcher */}
-        <div className="flex items-center gap-2 bg-white/80 backdrop-blur-xs border border-[#ecdcc8] px-3.5 py-2 rounded-2xl shadow-2xs">
-          <span className="text-xs text-zinc-600 font-medium">Akun Anda:</span>
-          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 uppercase tracking-wide">
-            {userTier}
-          </span>
-          <div className="h-4 w-[1px] bg-zinc-200 mx-1" />
-          <span className="text-[11px] text-zinc-400">Simulasi:</span>
-          <div className="inline-flex rounded-lg p-0.5 bg-zinc-100">
-            {(["basic", "medium", "pro"] as const).map((tierKey) => (
-              <button
-                key={tierKey}
-                type="button"
-                onClick={() => {
-                  setActivePackage(tierKey);
-                  setSelectedTier(tierKey);
-                }}
-                className={`px-2 py-0.5 text-[10px] font-semibold rounded-md capitalize transition-all cursor-pointer ${
-                  userTier === tierKey
-                    ? "bg-white text-zinc-900 shadow-2xs"
-                    : "text-zinc-500 hover:text-zinc-800"
-                }`}
-              >
-                {tierKey}
-              </button>
-            ))}
-          </div>
+        {/* ID / EN Toggle Pill */}
+        <div className="inline-flex items-center rounded-[10px] border border-[#d6cbbc] bg-white overflow-hidden shrink-0 shadow-2xs">
+          {(["ID", "EN"] as const).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              onClick={() => setLanguage(lang)}
+              className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                language === lang
+                  ? "bg-[#361e0f] text-white"
+                  : "bg-white text-[#361e0f] hover:bg-[#f6f1ea]"
+              }`}
+            >
+              {lang}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 2. SEARCH & FILTER TOOLBAR                                     */}
+      {/* 2. SEARCH, TIER PILLS & THEME DROPDOWN TOOLBAR (Matches Photo 1) */}
       {/* ============================================================== */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        {/* Search Input */}
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2.5">
+        {/* Search Input with Magnifying Glass Icon */}
+        <div className="relative w-full sm:w-[250px]">
+          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400">
+            <svg
+              className="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
           <input
             type="text"
-            placeholder="Cari template"
+            placeholder={
+              language === "EN" ? "Search template name" : "Cari nama template"
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-zinc-200/90 bg-white px-4 py-2 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-2xs"
+            className="w-full rounded-full border border-[#d6cbbc] bg-white pl-9 pr-8 py-2 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-[#361e0f] transition-colors"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery("")}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 text-xs cursor-pointer"
             >
@@ -168,333 +223,273 @@ function TemplatesContent() {
           )}
         </div>
 
-        {/* Filter Buttons: [Semua] & [Version Dropdown] */}
-        <div className="flex items-center gap-2">
-          {/* Semua Button */}
-          <button
-            type="button"
-            onClick={() => setSelectedTier("semua")}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-2xs ${
-              selectedTier === "semua"
-                ? "bg-white text-zinc-900 border border-zinc-200/90"
-                : "bg-white/70 text-zinc-600 border border-zinc-200/50 hover:bg-white"
-            }`}
-          >
-            Semua
-          </button>
+        {/* Tier Filter Pills: Semua Tier, Tier 1 (Basic), Tier 2 (Medium), Tier 3 (Pro) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              {
+                key: "semua",
+                label: language === "EN" ? "All Tiers" : "Semua Tier",
+                title: "Tampilkan semua template",
+              },
+              { key: "basic", label: "Tier 1", title: "Tier 1 - Basic" },
+              { key: "medium", label: "Tier 2", title: "Tier 2 - Medium" },
+              { key: "pro", label: "Tier 3", title: "Tier 3 - Pro" },
+            ] as const
+          ).map((pill) => {
+            const isSelected = selectedTier === pill.key;
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                title={pill.title}
+                onClick={() => setSelectedTier(pill.key)}
+                className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                  isSelected
+                    ? "bg-[#361e0f] text-white border-[#361e0f] shadow-2xs"
+                    : "bg-white text-zinc-700 border-[#d6cbbc] hover:border-[#361e0f]/50"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
 
-          {/* Version Dropdown (Replaces the "Wedding" button) */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setIsDropdownOpen((prev) => !prev)}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-2xs flex items-center space-x-2 ${
-                selectedTier !== "semua"
-                  ? "bg-white text-zinc-900 border border-zinc-200/90 ring-1 ring-amber-500/40"
-                  : "bg-white/70 text-zinc-600 border border-zinc-200/50 hover:bg-white"
-              }`}
-            >
-              <span className="capitalize">
-                {selectedTier === "basic"
-                  ? "Basic"
-                  : selectedTier === "medium"
-                  ? "Medium"
-                  : selectedTier === "pro"
-                  ? "Pro"
-                  : "Versi"}
-              </span>
-              <span className="text-[9px] text-zinc-500 transition-transform duration-200" style={{ transform: isDropdownOpen ? "rotate(180deg)" : "none" }}>
-                ▼
-              </span>
-            </button>
-
-            {/* Floating Dropdown Menu */}
-            {isDropdownOpen && (
-              <div className="absolute left-0 mt-1.5 w-60 rounded-2xl bg-white border border-zinc-200 shadow-xl py-1.5 z-40 animate-fadeIn">
-                <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-100">
-                  Pilih Versi Paket
-                </div>
-
-                {/* Option Basic */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedTier("basic");
-                    setIsDropdownOpen(false);
-                  }}
-                  className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between text-xs hover:bg-zinc-50 transition-colors cursor-pointer ${
-                    selectedTier === "basic" ? "bg-amber-50/60 font-bold text-amber-900" : "text-zinc-700"
-                  }`}
-                >
-                  <div>
-                    <div className="font-semibold flex items-center gap-1.5">
-                      <span>Basic</span>
-                      {userTier === "basic" && (
-                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
-                          Paket Anda
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 font-normal">
-                      Emerald Gold, Elegant, Minimalist
-                    </div>
-                  </div>
-                  {selectedTier === "basic" && <span className="text-amber-700 text-xs font-bold">✓</span>}
-                </button>
-
-                {/* Option Medium */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedTier("medium");
-                    setIsDropdownOpen(false);
-                  }}
-                  className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between text-xs hover:bg-zinc-50 transition-colors cursor-pointer ${
-                    selectedTier === "medium" ? "bg-amber-50/60 font-bold text-amber-900" : "text-zinc-700"
-                  }`}
-                >
-                  <div>
-                    <div className="font-semibold flex items-center gap-1.5">
-                      <span>Medium</span>
-                      {userTier === "medium" ? (
-                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
-                          Paket Anda
-                        </span>
-                      ) : userTier === "basic" ? (
-                        <span className="text-[9px] bg-zinc-100 text-zinc-600 font-medium px-1.5 py-0.2 rounded flex items-center gap-0.5">
-                          <span>🔒</span>
-                          <span>Hanya Preview</span>
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 font-normal">
-                      Javanese Elegant, Traditional, Romantic
-                    </div>
-                  </div>
-                  {selectedTier === "medium" && <span className="text-amber-700 text-xs font-bold">✓</span>}
-                </button>
-
-                {/* Option Pro */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedTier("pro");
-                    setIsDropdownOpen(false);
-                  }}
-                  className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between text-xs hover:bg-zinc-50 transition-colors cursor-pointer ${
-                    selectedTier === "pro" ? "bg-amber-50/60 font-bold text-amber-900" : "text-zinc-700"
-                  }`}
-                >
-                  <div>
-                    <div className="font-semibold flex items-center gap-1.5">
-                      <span>Pro</span>
-                      {userTier === "pro" ? (
-                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
-                          Paket Anda
-                        </span>
-                      ) : (
-                        <span className="text-[9px] bg-zinc-100 text-zinc-600 font-medium px-1.5 py-0.2 rounded flex items-center gap-0.5">
-                          <span>🔒</span>
-                          <span>Hanya Preview</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 font-normal">
-                      Rustic, Classic, Floral, Modern
-                    </div>
-                  </div>
-                  {selectedTier === "pro" && <span className="text-amber-700 text-xs font-bold">✓</span>}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Dropdowns: Style & Warna */}
-        <div className="flex items-center gap-2">
-          {/* Style Dropdown */}
-          <div className="relative min-w-[120px]">
+          {/* Theme Filter Dropdown Pill (Semua Tema ▾) */}
+          <div className="relative">
             <select
-              value={selectedStyle}
-              onChange={(e) => setSelectedStyle(e.target.value)}
-              className="w-full appearance-none rounded-xl border border-zinc-200/90 bg-white px-3.5 py-2 pr-8 text-xs font-medium text-zinc-700 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer shadow-2xs"
+              value={selectedTheme}
+              onChange={(e) => setSelectedTheme(e.target.value)}
+              aria-label="Filter Tema"
+              className="appearance-none rounded-full border border-[#d6cbbc] bg-white hover:border-[#361e0f]/50 pl-4 pr-9 py-2 text-xs font-semibold text-[#2a170e] focus:outline-none focus:border-[#361e0f] transition-colors cursor-pointer"
             >
-              <option value="Semua">Style</option>
-              <option value="Art Deco">Art Deco</option>
-              <option value="Traditional Javanese">Traditional Javanese</option>
-              <option value="Traditional Bali">Traditional Bali</option>
-              <option value="Elegant">Elegant</option>
-              <option value="Minimalist">Minimalist</option>
-              <option value="Floral">Floral</option>
-              <option value="Modern">Modern</option>
-              <option value="Romantic">Romantic</option>
-              <option value="Rustic">Rustic</option>
-              <option value="Classic">Classic</option>
+              <option value="semua">
+                {language === "EN" ? "All Themes" : "Semua Tema"}
+              </option>
+              {availableThemes.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
             </select>
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-zinc-400">
-              ▼
-            </span>
-          </div>
-
-          {/* Warna Dropdown */}
-          <div className="relative min-w-[120px]">
-            <select
-              value={selectedColor}
-              onChange={(e) => setSelectedColor(e.target.value)}
-              className="w-full appearance-none rounded-xl border border-zinc-200/90 bg-white px-3.5 py-2 pr-8 text-xs font-medium text-zinc-700 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer shadow-2xs"
-            >
-              <option value="Semua">Warna</option>
-              <option value="Emas">Emas</option>
-              <option value="Emerald">Emerald</option>
-              <option value="Navy">Navy Blue</option>
-              <option value="Terracotta">Terracotta</option>
-              <option value="Hijau">Hijau</option>
-              <option value="Pink">Pink</option>
-              <option value="Cokelat">Cokelat</option>
-              <option value="Putih">Putih</option>
-            </select>
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-zinc-400">
-              ▼
+            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#2a170e]">
+              <svg
+                className="w-3.5 h-3.5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                  clipRule="evenodd"
+                />
+              </svg>
             </span>
           </div>
         </div>
       </div>
 
-      {/* Notice Banner when viewing templates outside user's subscribed plan */}
-      {selectedTier !== "semua" && !canEditTemplate({ tier: selectedTier } as PartnerTemplateItem) && (
-        <div className="p-3 bg-amber-50/80 border border-amber-200/90 rounded-2xl flex items-center justify-between text-xs text-amber-900 shadow-2xs">
-          <div className="flex items-center space-x-2">
-            <span className="text-sm">🔒</span>
-            <span>
-              Anda sedang melihat template <strong>Akun {selectedTier.toUpperCase()}</strong>. Karena Anda saat ini berlangganan <strong>Akun {userTier.toUpperCase()}</strong>, Anda dapat melihat pratinjau template ini namun akses edit terkunci.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActivePackage(selectedTier as any)}
-            className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline shrink-0 cursor-pointer ml-3"
-          >
-            Upgrade ke {selectedTier.toUpperCase()}
-          </button>
-        </div>
-      )}
-
       {/* ============================================================== */}
-      {/* 3. 4-COLUMN TEMPLATES GRID                                     */}
+      {/* 3. 4-COLUMN TEMPLATES GRID (Matches Photo 1 & Photo 3)         */}
       {/* ============================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-        {filteredTemplates.map((tpl) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        {paginatedTemplates.map((tpl) => {
           const canEdit = canEditTemplate(tpl);
+          const tierLabel = getShortTierLabel(tpl.tier);
 
           return (
             <div
               key={tpl.id}
-              className="bg-white rounded-[22px] p-3 border border-[#ecdcc8]/60 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+              className="bg-white rounded-[16px] p-3 border border-[#c8bdb0] shadow-2xs hover:shadow-md transition-all flex flex-col justify-between group"
             >
-              <Link href={`/templates/${tpl.slug}`} className="block cursor-pointer">
-                {/* Thumbnail Container with Rounded Corners */}
-                <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-zinc-100 mb-3 border border-zinc-100">
-                  <Image
-                    src={tpl.thumbnail}
-                    alt={tpl.name}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2.5">
-                    <span className="text-white text-[10px] font-semibold tracking-wider uppercase">
-                      {tpl.style}
+              <div>
+                {/* Phone-in-Backdrop Thumbnail Showcase (Matches Photo 1 & Photo 3) */}
+                <div
+                  onClick={() => setPreviewTemplate(tpl)}
+                  className="block cursor-pointer"
+                >
+                  <div className="relative w-full aspect-[4/4.25] rounded-[12px] overflow-hidden bg-[#7b7b7b] mb-3 flex items-center justify-center">
+                    {/* Layer 1: Blurred & Dimmed Background Using the Template's Own Design */}
+                    <Image
+                      src={tpl.thumbnail}
+                      alt=""
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      className="object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85] transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
+                    />
+                    <div className="absolute inset-0 bg-black/25 pointer-events-none" />
+
+                    {/* Layer 2: Centered Smartphone Mockup Displaying Full Crisp Template Cover */}
+                    <div className="relative z-10 h-[84%] aspect-[9/18.6] flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.03]">
+                      {/* Left Hardware Volume Buttons */}
+                      <div className="absolute -left-[2px] top-[16%] w-[2px] h-[7%] bg-black rounded-l-xs" />
+                      <div className="absolute -left-[2px] top-[26%] w-[2px] h-[11%] bg-black rounded-l-xs" />
+                      <div className="absolute -left-[2px] top-[40%] w-[2px] h-[11%] bg-black rounded-l-xs" />
+                      {/* Right Hardware Power Button */}
+                      <div className="absolute -right-[2px] top-[28%] w-[2px] h-[14%] bg-black rounded-r-xs" />
+
+                      {/* Phone Bezel */}
+                      <div className="w-full h-full bg-black rounded-[18px] p-[4px] shadow-[0_10px_24px_rgba(0,0,0,0.45)] flex flex-col">
+                        {/* Inner Phone Screen */}
+                        <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-white">
+                          <Image
+                            src={tpl.thumbnail}
+                            alt={tpl.name}
+                            fill
+                            sizes="(max-width: 640px) 45vw, 15vw"
+                            className="object-cover object-top"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Title, Tier Pill & Category Row (Matches Photo 1) */}
+                <div className="px-0.5 pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTemplate(tpl)}
+                      className="font-bold text-[13px] text-zinc-900 group-hover:text-[#361e0f] transition-colors truncate text-left cursor-pointer"
+                    >
+                      {tpl.name}
+                    </button>
+
+                    {/* Tier Badge Pill (Basic / Medium / Pro) */}
+                    <span
+                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${
+                        tpl.tier === "basic"
+                          ? "bg-[#ebe6de] text-[#3d3126]"
+                          : tpl.tier === "medium"
+                          ? "bg-[#fcf0d5] text-[#8a6518]"
+                          : "bg-[#f3e8ff] text-[#6b21a8]"
+                      }`}
+                    >
+                      {tierLabel}
                     </span>
                   </div>
 
-                  {!canEdit && (
-                    <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-xs text-white text-[10px] font-medium px-2 py-0.5 rounded-full flex items-center space-x-1 shadow-sm">
-                      <span>🔒</span>
-                      <span>Hanya Preview</span>
-                    </div>
-                  )}
+                  {/* Category label below title */}
+                  <p className="text-[11px] text-zinc-500 font-normal mt-0.5">
+                    {getCategoryLabel(tpl.category)}
+                  </p>
                 </div>
+              </div>
 
-                {/* Template Name & Category */}
-                <div className="px-1 pb-3">
-                  <h3 className="font-bold text-sm text-zinc-900 group-hover:text-amber-800 transition-colors">
-                    {tpl.name}
-                  </h3>
-                  <div className="flex items-center justify-between mt-1">
-                    <div className="flex items-center space-x-1.5 text-[11px] text-zinc-500">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full inline-block"
-                        style={{ backgroundColor: tpl.dotColor }}
-                      />
-                      <span>{tpl.category}</span>
-                    </div>
-
-                    {/* Tier Badge */}
-                    {tpl.tierBadge && (
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                          tpl.tier === "basic"
-                            ? "text-emerald-800 bg-emerald-50 border-emerald-200/80"
-                            : tpl.tier === "medium"
-                            ? "text-amber-800 bg-amber-50 border-amber-200/80"
-                            : "text-purple-800 bg-purple-50 border-purple-200/80"
-                        }`}
-                      >
-                        {tpl.tierBadge}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </Link>
-
-              {/* Action Buttons */}
-              {!canEdit ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    href={`/templates/${tpl.slug}`}
-                    className="py-2.5 px-2 rounded-xl border border-zinc-200 hover:border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 text-center transition-colors shadow-2xs block"
-                  >
-                    Preview
-                  </Link>
+              {/* Action Buttons: [Preview] & [Gunakan / Beli package] (Matches Photo 1) */}
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewTemplate(tpl)}
+                  className="py-2 px-2 rounded-[10px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-900 text-center transition-colors block cursor-pointer"
+                >
+                  Preview
+                </button>
+                {canEdit ? (
                   <Link
                     href={`/templates/builder?theme=${tpl.themeSlug}`}
-                    className="py-2.5 px-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-900 text-center transition-colors shadow-2xs flex items-center justify-center space-x-1"
-                    title="Buka langsung di Page Builder (Mode Pengembang)"
+                    className="py-2 px-2 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
                   >
-                    <span>🛠️</span>
-                    <span>Edit (Dev)</span>
+                    {language === "EN" ? "Use" : "Gunakan"}
                   </Link>
-                </div>
-              ) : (
-                <Link
-                  href={`/templates/${tpl.slug}`}
-                  className="w-full py-2.5 px-3 rounded-xl border border-zinc-200 hover:border-zinc-400 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 text-center transition-colors shadow-2xs block"
-                >
-                  Lihat preview
-                </Link>
-              )}
+                ) : (
+                  <Link
+                    href="/packages"
+                    className="py-2 px-2 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
+                  >
+                    {language === "EN" ? "Buy package" : "Beli package"}
+                  </Link>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
+      {/* Empty State */}
       {filteredTemplates.length === 0 && (
-        <div className="text-center py-12 bg-white/60 rounded-2xl border border-dashed border-zinc-300">
-          <p className="text-sm font-semibold text-zinc-700">Tidak ada template yang cocok</p>
+        <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-[#d5c8b8]">
+          <p className="text-sm font-semibold text-zinc-700">
+            Tidak ada template yang cocok
+          </p>
           <p className="text-xs text-zinc-500 mt-1">
-            Coba ubah kata kunci pencarian atau reset filter di atas.
+            Coba ubah kata kunci pencarian atau pilih tier/tema lainnya.
           </p>
           <button
+            type="button"
             onClick={() => {
               setSearchQuery("");
               setSelectedTier("semua");
-              setSelectedStyle("Semua");
-              setSelectedColor("Semua");
+              setSelectedTheme("semua");
             }}
-            className="mt-3 text-xs text-amber-700 font-semibold hover:underline cursor-pointer"
+            className="mt-3 text-xs text-[#361e0f] font-semibold hover:underline cursor-pointer"
           >
-            Reset Semua Filter
+            Reset Filter
           </button>
         </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 5. FOOTER PAGINATION (Matches Photo 2)                         */}
+      {/* ============================================================== */}
+      {totalTemplates > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+          <p className="text-xs text-zinc-500 font-normal">
+            Menampilkan {startRange}–{endRange} dari {totalTemplates} template
+          </p>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="w-7 h-7 rounded-lg bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              aria-label="Halaman Sebelumnya"
+            >
+              ‹
+            </button>
+
+            {Array.from({ length: totalPages }).map((_, idx) => {
+              const pageNum = idx + 1;
+              const isActivePage = pageNum === safePage;
+              return (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
+                    isActivePage
+                      ? "bg-[#361e0f] text-white"
+                      : "bg-[#e5ddd2] hover:bg-[#d8cec0] text-zinc-800"
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="w-7 h-7 rounded-lg bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              aria-label="Halaman Berikutnya"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 6. PREVIEW TEMPLATE MODAL OVERLAY (Matches Photo 2)            */}
+      {/* ============================================================== */}
+      {previewTemplate && (
+        <TemplatePreviewModal
+          template={previewTemplate}
+          onClose={() => setPreviewTemplate(null)}
+        />
       )}
     </div>
   );
@@ -504,7 +499,10 @@ export default function PartnerTemplatesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-[300px] text-xs font-semibold text-[#5d4037]">
+        <div
+          className="flex items-center justify-center min-h-[300px] text-xs font-semibold text-[#5d4037]"
+          style={{ fontFamily: "'Poppins', sans-serif" }}
+        >
           Memuat katalog template...
         </div>
       }

@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="66.3" height="20.4" viewBox="0 0 66.3 20.4" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="tape">
+<path id="tape_2" d="M0 0H66.3L63.75 3.4L66.3 6.8L63.75 10.2L66.3 13.6L63.75 17L66.3 20.4H0L2.55 17L0 13.6L2.55 10.2L0 6.8L2.55 3.4L0 0Z" fill="#B5472E" fill-opacity="0.82"/>
+<rect id="stripe" x="8.5" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+<rect id="stripe_2" x="18.7" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+<rect id="stripe_3" x="28.9" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+<rect id="stripe_4" x="39.1" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+<rect id="stripe_5" x="49.3" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+<rect id="stripe_6" x="59.5" width="2.55" height="20.4" fill="white" fill-opacity="0.28"/>
+</g>
+</svg>

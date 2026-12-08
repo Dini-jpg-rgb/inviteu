@@ -34,11 +34,10 @@ export default function DesignerTemplatesPage() {
           return (
             <Card
               key={tpl.id}
-              className={`overflow-hidden transition-all duration-200 hover:shadow-lg flex flex-col justify-between ${
-                isFirstCard
-                  ? "ring-2 ring-emerald-500/80 border-emerald-200 dark:border-emerald-800"
-                  : ""
-              }`}
+              className={`overflow-hidden transition-all duration-200 hover:shadow-lg flex flex-col justify-between ${isFirstCard
+                ? "ring-2 ring-emerald-500/80 border-emerald-200 dark:border-emerald-800"
+                : ""
+                }`}
             >
               <div>
                 {/* Thumbnail Preview Area */}
@@ -71,8 +70,8 @@ export default function DesignerTemplatesPage() {
                         tpl.status === "Published"
                           ? "success"
                           : tpl.status === "Pending Review"
-                          ? "warning"
-                          : "destructive"
+                            ? "warning"
+                            : "destructive"
                       }
                     >
                       {tpl.status}
