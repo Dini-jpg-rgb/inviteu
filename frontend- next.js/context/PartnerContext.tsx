@@ -66,35 +66,35 @@ export const PACKAGE_CONFIG: Record<
 > = {
   basic: {
     name: "Paket Basic",
-    fullName: "Paket Basic - 5 Kuota Undangan",
-    quotaText: "5 Kuota Undangan",
-    features: "Akses katalog template Basic, Max 5 undangan aktif",
-    price: "Rp 100.000",
-    numericPrice: 100000,
+    fullName: "Paket Basic - 10 Kuota Publish",
+    quotaText: "10 Kuota Publish",
+    features: "Template Tier 1, Undangan aktif 1 bulan sejak publish",
+    price: "Rp 150.000",
+    numericPrice: 150000,
   },
   medium: {
     name: "Paket Medium",
-    fullName: "Paket Medium - 20 Kuota Undangan",
-    quotaText: "20 Kuota Undangan",
-    features: "Akses katalog template Medium & Basic, Max 20 undangan aktif",
+    fullName: "Paket Medium - 15 Kuota Publish",
+    quotaText: "15 Kuota Publish",
+    features: "Template Tier 1 dan 2, Undangan aktif 1 bulan sejak publish",
     price: "Rp 250.000",
     numericPrice: 250000,
   },
   pro: {
     name: "Paket Pro",
-    fullName: "Paket Pro - 50 Kuota Undangan",
-    quotaText: "50 Kuota Undangan",
-    features: "Akses katalog template Pro, Medium & Basic, Max 50 undangan aktif",
-    price: "Rp 500.000",
-    numericPrice: 500000,
+    fullName: "Paket Pro - 20 Kuota Publish",
+    quotaText: "20 Kuota Publish",
+    features: "Semua template Tier 1, 2, dan 3, Undangan aktif 1 bulan sejak publish",
+    price: "Rp 350.000",
+    numericPrice: 350000,
   },
   premium: {
     name: "Paket Pro",
-    fullName: "Paket Pro - 50 Kuota Undangan",
-    quotaText: "50 Kuota Undangan",
-    features: "Akses katalog template Pro, Medium & Basic, Max 50 undangan aktif",
-    price: "Rp 500.000",
-    numericPrice: 500000,
+    fullName: "Paket Pro - 20 Kuota Publish",
+    quotaText: "20 Kuota Publish",
+    features: "Semua template Tier 1, 2, dan 3, Undangan aktif 1 bulan sejak publish",
+    price: "Rp 350.000",
+    numericPrice: 350000,
   },
 };
 
@@ -237,12 +237,12 @@ interface PartnerContextType {
 const PartnerContext = createContext<PartnerContextType | undefined>(undefined);
 
 const INVOICES_STORAGE_KEY = "inviteu_partner_invoices_v3";
-const ACTIVE_PACKAGE_KEY = "inviteu_active_package";
+const ACTIVE_PACKAGE_KEY = "inviteu_active_package_v2";
 const INVITATIONS_STORAGE_KEY = "inviteu_partner_invitations_v5";
 
 export function PartnerProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activePackage, setActivePackage] = useState<PackageId | null>("pro");
+  const [activePackage, setActivePackage] = useState<PackageId | null>(null);
   const [invoices, setInvoices] = useState<InvoiceReceiptItem[]>(DEFAULT_INVOICES);
   const [invitations, setInvitations] = useState<PartnerInvitation[]>(DEFAULT_INVITATIONS);
 
