@@ -1,190 +1,226 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { usePartner, PackageId } from "@/context/PartnerContext";
+import { usePartner } from "@/context/PartnerContext";
 
-interface PackageTier {
-  id: PackageId;
+interface PackagePlanCard {
+  id: "basic" | "medium" | "pro";
+  tierLabel: string;
   name: string;
   price: string;
-  description: string;
-  features: string[];
+  quota: number;
+  features: { text: string; muted?: boolean }[];
 }
 
-const PACKAGE_TIERS: PackageTier[] = [
+const PACKAGE_PLANS: PackagePlanCard[] = [
   {
     id: "basic",
-    name: "Paket Basic",
-    price: "Rp 100.000",
-    description: "Cocok untuk partner yang membutuhkan paket undangan digital dasar dengan biaya awal lebih rendah.",
+    tierLabel: "TIER 1",
+    name: "Basic",
+    price: "Rp 150.000",
+    quota: 10,
     features: [
-      "Akses katalog template Basic, hanya bisa akses template basic.",
-      "Semua widget inti: Cover, Event Details, Countdown, Gallery, Music, Digital Gift, dan RSVP.",
-      "Maksimal 5 undangan aktif secara bersamaan.",
-      "Masa aktif undangan 3 bulan.",
-      "Video Greeting dapat dibeli secara terpisah.",
-      "Pengeditan terbatas pada teks dan konten yang diizinkan template.",
+      { text: "Template Tier 1" },
+      { text: "Preview Tier 2 dan 3 (terkunci)", muted: true },
+      { text: "Undangan aktif 1 bulan sejak publish" },
+      { text: "Edit konten tidak memotong quota" },
     ],
   },
   {
     id: "medium",
-    name: "Paket Medium",
+    tierLabel: "TIER 2",
+    name: "Medium",
     price: "Rp 250.000",
-    description: "Cocok untuk partner yang menangani lebih banyak klien dan membutuhkan kapasitas konten lebih besar.",
+    quota: 15,
     features: [
-      "Akses katalog template Medium, ini dia dapet akses juga ke template basic",
-      "Semua widget inti dari Basic.",
-      "Maksimal 20 undangan aktif secara bersamaan.",
-      "Masa aktif undangan 6 bulan.",
-      "Video Greeting dapat dibeli secara terpisah.",
-      "Pengeditan teks dan konten mengikuti field yang diizinkan template.",
+      { text: "Template Tier 1 dan 2" },
+      { text: "Preview Tier 3 (terkunci)", muted: true },
+      { text: "Undangan aktif 1 bulan sejak publish" },
+      { text: "Edit konten tidak memotong quota" },
     ],
   },
   {
     id: "pro",
-    name: "Paket Pro",
-    price: "Rp 500.000",
-    description: "Cocok untuk partner dengan volume undangan lebih tinggi yang membutuhkan kuota paling besar.",
+    tierLabel: "TIER 3",
+    name: "Pro",
+    price: "Rp 350.000",
+    quota: 20,
     features: [
-      "Akses katalog template Pro, dapet akses ke template basic dan medium",
-      "Semua widget inti dari Basic dan Medium.",
-      "Maksimal 50 undangan aktif secara bersamaan.",
-      "Masa aktif undangan 12 bulan.",
-      "Video Greeting dapat dibeli secara terpisah.",
-      "Pengeditan teks dan konten mengikuti field yang diizinkan template.",
+      { text: "Semua template Tier 1, 2, dan 3" },
+      { text: "Undangan aktif 1 bulan sejak publish" },
+      { text: "Edit konten tidak memotong quota" },
     ],
   },
 ];
 
 export default function PartnerPackagesPage() {
   const { activePackage } = usePartner();
+  const [lang, setLang] = useState<"ID" | "EN">("ID");
+
+  const activeName =
+    activePackage === "basic"
+      ? "Basic"
+      : activePackage === "medium"
+      ? "Medium"
+      : activePackage === "pro" || activePackage === "premium"
+      ? "Pro"
+      : null;
 
   return (
-    <div className="space-y-3.5 max-w-7xl mx-auto">
-      {/* 1. Header (Matching Image 2) */}
-      <div className="pt-0.5">
-        <h1 className="text-xl sm:text-2xl font-serif font-bold text-zinc-900 tracking-tight">
-          Package List
-        </h1>
-        <p className="text-[11px] sm:text-xs text-zinc-500 font-normal mt-0.5">
-          Pilih package yang sesuai kebutuhanmu
-        </p>
+    <div className="space-y-5 max-w-6xl mx-auto pb-10 select-none text-[#24140b]">
+      {/* ============================================================== */}
+      {/* 1. TOP HEADER (Package Title, Subtitle & ID | EN Switcher)     */}
+      {/* ============================================================== */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5">
+        <div>
+          <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-[#24140b] tracking-tight leading-tight">
+            Package
+          </h1>
+          <p className="text-xs text-[#7c6f65] font-normal mt-1">
+            Pilih package sesuai jumlah undangan yang kamu kerjakan.
+          </p>
+        </div>
+
+        {/* Language Toggle: ID | EN */}
+        <div className="inline-flex items-center rounded-lg border border-[#e5dcd0] bg-white overflow-hidden self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => setLang("ID")}
+            className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+              lang === "ID"
+                ? "bg-[#3b2111] text-white"
+                : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+            }`}
+          >
+            ID
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang("EN")}
+            className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+              lang === "EN"
+                ? "bg-[#3b2111] text-white"
+                : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+            }`}
+          >
+            EN
+          </button>
+        </div>
       </div>
 
-      {/* 2. Top Info Banner */}
-      {!activePackage ? (
-        <div className="bg-[#eef4ff] text-[#2563eb] rounded-xl p-2.5 px-3.5 text-xs font-medium border border-[#dbeafe]">
-          Kamu belum punya package aktif. Pilih salah satu untuk mulai.
-        </div>
-      ) : (
-        <div className="bg-[#eef4ff] text-[#1d4ed8] rounded-xl p-2.5 px-3.5 text-xs font-medium border border-[#dbeafe] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-          <span>
-            Kamu saat ini sedang menggunakan paket{" "}
-            <strong className="capitalize">
-              {activePackage === "medium"
-                ? "Paket Medium"
-                : activePackage === "pro" || activePackage === "premium"
-                ? "Paket Pro"
-                : "Paket Basic"}
-            </strong>
-            . Kamu dapat memilih paket lain untuk upgrade atau beralih paket.
-          </span>
-          <Link href="/dashboard" className="shrink-0 font-bold hover:underline">
-            Buka Dashboard →
-          </Link>
-        </div>
-      )}
+      {/* ============================================================== */}
+      {/* 2. TOP NOTICE BANNER (Matches Gambar 1)                        */}
+      {/* ============================================================== */}
+      <div className="bg-[#fce8bf] border border-[#f5d89e] rounded-lg px-4 py-2.5 text-xs text-[#4a3219] font-medium">
+        {!activeName
+          ? "Kamu belum punya package aktif. Pilih salah satu untuk mulai. Video Greeting dibeli terpisah per undangan."
+          : `Package aktif kamu saat ini: ${activeName}. Kamu tetap dapat membeli package baru kapan saja untuk top-up quota. Video Greeting dibeli terpisah per undangan.`}
+      </div>
 
-      {/* 3. Three Compact Package Cards (Fitting within screen height without unnecessary scroll) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
-        {PACKAGE_TIERS.map((pkg) => {
-          const isCurrentActive =
-            activePackage === pkg.id ||
-            (pkg.id === "pro" && activePackage === "premium");
+      {/* ============================================================== */}
+      {/* 3. THREE PACKAGE CARDS (TIER 1 Basic, TIER 2 Medium, TIER 3 Pro) */}
+      {/* ============================================================== */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+        {PACKAGE_PLANS.map((plan) => {
+          const isCurrent = activePackage === plan.id;
 
           return (
             <div
-              key={pkg.id}
-              className={`bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border transition-all flex flex-col justify-between shadow-xs ${
-                isCurrentActive
-                  ? "border-[#f5a638] ring-2 ring-[#f5a638]/40"
-                  : "border-[#e5d8c8]"
+              key={plan.id}
+              className={`bg-white rounded-xl p-6 border flex flex-col justify-between transition-shadow ${
+                isCurrent
+                  ? "border-[#f5a638] ring-1 ring-[#f5a638]"
+                  : "border-[#ece4da]"
               }`}
             >
               <div>
-                {/* Header: Title & Optional Active Pill */}
+                {/* Tier & Name */}
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm sm:text-base font-bold text-zinc-900">
-                    {pkg.name}
-                  </h3>
-                  {isCurrentActive && (
-                    <span className="bg-[#eaf7f0] text-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                  <span className="text-[10px] font-semibold tracking-wider text-[#8c827a] uppercase">
+                    {plan.tierLabel}
+                  </span>
+                  {isCurrent && (
+                    <span className="bg-[#f5a638] text-[#24140b] text-[10px] font-bold px-2.5 py-0.5 rounded-full">
                       Aktif
                     </span>
                   )}
                 </div>
 
+                <h2 className="font-serif text-lg font-bold text-[#24140b] mt-0.5">
+                  {plan.name}
+                </h2>
+
                 {/* Price */}
-                <div className="mt-1">
-                  <span className="text-xl sm:text-2xl font-black text-zinc-900 tracking-tight">
-                    {pkg.price}
+                <div className="mt-2.5 flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] tracking-tight">
+                    {plan.price}
+                  </span>
+                  <span className="text-[11px] text-[#8c827a] font-normal">
+                    sekali bayar
                   </span>
                 </div>
 
-                {/* Description */}
-                <p className="text-[11px] sm:text-xs text-zinc-500 font-normal mt-1 leading-snug">
-                  {pkg.description}
-                </p>
+                <div className="border-t border-[#f0e8df] my-4" />
 
-                {/* Features List with Green Dots */}
-                <ul className="mt-3 sm:mt-3.5 space-y-1.5 sm:space-y-2 text-[11px] sm:text-xs text-zinc-700">
-                  {pkg.features.map((feat, idx) => (
-                    <li key={idx} className="flex items-start gap-2 leading-relaxed">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
-                      <span>{feat}</span>
+                {/* Quota */}
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-extrabold text-[#24140b] tracking-tight">
+                    {plan.quota}
+                  </span>
+                  <span className="text-[11px] text-[#7c6f65] font-normal">
+                    quota publish
+                  </span>
+                </div>
+
+                <div className="border-t border-[#f0e8df] my-4" />
+
+                {/* Features Checklist */}
+                <ul className="space-y-2.5 text-xs">
+                  {plan.features.map((feat, idx) => (
+                    <li
+                      key={idx}
+                      className={`flex items-start gap-2.5 ${
+                        feat.muted ? "text-[#9a9087]" : "text-[#24140b]"
+                      }`}
+                    >
+                      <span
+                        className={`text-xs font-bold leading-snug shrink-0 ${
+                          feat.muted ? "text-[#b0a69d]" : "text-[#24140b]"
+                        }`}
+                      >
+                        ✓
+                      </span>
+                      <span className="leading-snug">{feat.text}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* Bottom Actions: Lihat tema & Pilih package */}
-              <div className="mt-4 pt-2 space-y-2">
-                <Link href={`/templates?tier=${pkg.id}`} className="block w-full">
-                  <button
-                    type="button"
-                    className="w-full bg-white hover:bg-zinc-50 text-zinc-800 text-xs font-semibold py-2 rounded-xl border border-zinc-300 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    Lihat tema
-                  </button>
+              {/* Action Buttons: Lihat template (white bordered) & Pilih package (dark brown) */}
+              <div className="space-y-2.5 mt-7">
+                <Link
+                  href={`/templates?tier=${plan.id}`}
+                  className="block w-full text-center bg-white hover:bg-[#faf6f0] border border-[#3b2111] text-[#24140b] text-xs font-bold py-2.5 rounded-lg transition-colors"
+                >
+                  Lihat template
                 </Link>
-
-                {isCurrentActive ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full bg-[#f6efe6] text-[#785942] text-xs font-semibold py-2 rounded-xl border border-[#e2d0c2] cursor-default"
-                  >
-                    Paket Sedang Aktif
-                  </button>
-                ) : (
-                  <Link
-                    href={`/packages/checkout?pkg=${pkg.id}`}
-                    className="block w-full"
-                  >
-                    <button
-                      type="button"
-                      className="w-full bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
-                    >
-                      Pilih package
-                    </button>
-                  </Link>
-                )}
+                <Link
+                  href={`/packages/payment?pkg=${plan.id}`}
+                  className="block w-full text-center bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold py-2.5 rounded-lg transition-colors"
+                >
+                  Pilih package
+                </Link>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Bottom Footnote */}
+      <p className="text-[11px] text-[#8c827a] font-normal">
+        Nama, harga, dan quota mengikuti pengaturan Admin. Angka di atas hanya contoh.
+      </p>
     </div>
   );
 }
