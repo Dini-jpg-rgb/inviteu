@@ -26,6 +26,7 @@ const (
 	GoogleDriveStateCookie  = "google_drive_oauth_state"
 	GoogleDriveBindCookie   = "google_drive_oauth_bind"
 	GoogleDriveAddonSlug    = "google-drive-connect"
+	VideoGreetingAddonSlug  = "video-greeting"
 	googleDriveCookieMaxAge = 600
 	googleDriveBindTTL      = 10 * time.Minute
 )
@@ -39,6 +40,7 @@ type DriveAuthConfig struct {
 	JWTSecret          string
 	AppEnv             string
 	OAuth              drive.OAuth
+	Storage            drive.Storage
 	Now                func() time.Time
 }
 
@@ -55,6 +57,13 @@ func (cfg DriveAuthConfig) oauthClient() drive.OAuth {
 		return cfg.OAuth
 	}
 	return drive.NewGoogleOAuth(cfg.ClientID, cfg.ClientSecret, cfg.RedirectURL)
+}
+
+func (cfg DriveAuthConfig) storageClient() drive.Storage {
+	if cfg.Storage != nil {
+		return cfg.Storage
+	}
+	return drive.NewGoogleStorage(cfg.ClientID, cfg.ClientSecret)
 }
 
 func (cfg DriveAuthConfig) now() time.Time {
@@ -98,6 +107,34 @@ func MountDriveRoutes(
 			middleware.AuthRequired(pool, cfg.JWTSecret),
 			middleware.RequireRole("partner"),
 			DisconnectDrive(pool, cfg),
+		)
+		api.POST(
+			"/invitations/:invitation_id/media",
+			middleware.AuthRequired(pool, cfg.JWTSecret),
+			middleware.RequireRole("partner"),
+			UploadInvitationMedia(pool, cfg),
+		)
+		api.GET(
+			"/invitations/:id/media",
+			middleware.AuthRequired(pool, cfg.JWTSecret),
+			middleware.RequireRole("partner"),
+			GetInvitationMedia(pool),
+		)
+		api.DELETE(
+			"/invitations/:id/media/:media_id",
+			middleware.AuthRequired(pool, cfg.JWTSecret),
+			middleware.RequireRole("partner"),
+			DeleteInvitationMedia(pool, cfg),
+		)
+		api.GET(
+			"/invitations/:id/media/:media_id/content",
+			middleware.AuthRequired(pool, cfg.JWTSecret),
+			middleware.RequireRole("partner"),
+			StreamOwnerInvitationMedia(pool, cfg),
+		)
+		api.GET(
+			"/public/invitations/:slug/media/:media_id",
+			StreamPublicInvitationMedia(pool, cfg),
 		)
 	}
 }
@@ -209,7 +246,7 @@ func DriveConnect(
 				JOIN invitations i ON i.id = e.invitation_id
 				JOIN addons a ON a.id = e.addon_id
 				WHERE i.user_id = $1
-				  AND a.slug = $2
+				  AND a.slug IN ($2, $3)
 				  AND e.status = 'active'
 				  AND (
 					  e.expires_at IS NULL
@@ -218,6 +255,7 @@ func DriveConnect(
 			)`,
 			userID,
 			GoogleDriveAddonSlug,
+			VideoGreetingAddonSlug,
 		).Scan(&hasActiveEntitlement)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{

@@ -4,13 +4,13 @@ import { TemplateTheme } from "../wedding";
 export const emeraldGoldBasicTheme: TemplateTheme = {
   id: "template-emerald-gold-basic",
   slug: "emerald-gold-basic",
-  name: "Emerald Gold Basic - Angga & Shenina",
-  themeCategory: "Art Deco / Basic Tier",
+  name: "Emerald Gold - Angga & Shenina",
+  themeCategory: "Art Deco",
   status: "Published",
   version: "1.0",
   createdAt: "04 Nov 2026",
   thumbnail: "/templates/emerald-gold-basic/thumbnail.png",
-  description: "Desain undangan pernikahan Art Deco bertema Emerald & Gold yang megah dan elegan khusus akun Basic, menampilkan ornamen geometris emas, bingkai kubah klasik, dan tipografi serif mewah.",
+  description: "Desain undangan pernikahan Art Deco bertema Emerald & Gold yang megah dan elegan, menampilkan ornamen geometris emas, bingkai kubah klasik, dan tipografi serif mewah.",
   colorPalette: {
     primary: "#c59b4e",     // Art Deco Warm Gold
     secondary: "#d4a853",   // Champagne Gold

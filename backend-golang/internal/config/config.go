@@ -26,6 +26,7 @@ type Config struct {
 	GoogleDriveRedirectURL string
 	TokenEncryptionKey     []byte
 	FrontendURL            string
+	CORSAllowedOrigins     string
 
 	MidtransServerKey    string
 	MidtransClientKey    string
@@ -73,6 +74,7 @@ func Load() (*Config, error) {
 		GoogleDriveRedirectURL: strings.TrimSpace(os.Getenv("GOOGLE_DRIVE_REDIRECT_URL")),
 		TokenEncryptionKey:     tokenEncryptionKey,
 		FrontendURL:            strings.TrimSpace(os.Getenv("FRONTEND_URL")),
+		CORSAllowedOrigins:     strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		MidtransServerKey:      os.Getenv("MIDTRANS_SERVER_KEY"),
 		MidtransClientKey:      os.Getenv("MIDTRANS_CLIENT_KEY"),
 		MidtransIsProduction:   strings.EqualFold(os.Getenv("MIDTRANS_IS_PRODUCTION"), "true"),

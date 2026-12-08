@@ -1,143 +1,408 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
-import { Badge } from "@/components/ui/Badge";
+import { usePathname, useRouter } from "next/navigation";
+import { LayoutGrid, FileText, Menu, AlertCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import {
+  DesignerTemplatesProvider,
+  useDesignerTemplates,
+} from "./designer/DesignerTemplatesContext";
+import { normalizeDesignerStatus } from "./designer/components/DesignerStatusTag";
+import { ConfigProvider, App as AntdApp, Drawer } from "antd";
 
-export default function DesignerLayout({ children }: { children: React.ReactNode }) {
+const designerTheme = {
+  token: {
+    colorPrimary: "#F5A638",
+    colorInfo: "#F5A638",
+    colorSuccess: "#1F6F3D",
+    colorWarning: "#D98218",
+    colorError: "#B42318",
+    colorTextBase: "#24140B",
+    colorText: "#24140B",
+    colorTextHeading: "#24140B",
+    colorTextSecondary: "#7A6C61",
+    colorBgBase: "#FFFFFF",
+    colorBgLayout: "#F7F5F2",
+    colorBgContainer: "#FFFFFF",
+    colorBorder: "#DFD7CD",
+    colorBorderSecondary: "#E6DFD6",
+    borderRadius: 6,
+    borderRadiusSM: 4,
+    borderRadiusLG: 6,
+    fontFamily:
+      "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  },
+  components: {
+    Button: {
+      colorPrimary: "#F5A638",
+      colorPrimaryHover: "#E39422",
+      colorPrimaryActive: "#CE8214",
+      colorPrimaryText: "#24140B",
+      borderRadius: 6,
+      defaultBorderColor: "#DFD7CD",
+      defaultColor: "#24140B",
+      defaultBg: "#FFFFFF",
+      defaultHoverBg: "#FAF6F0",
+      defaultHoverBorderColor: "#D98218",
+      defaultHoverColor: "#24140B",
+    },
+    Card: {
+      colorBorderSecondary: "#E4DDD4",
+      colorBgContainer: "#FFFFFF",
+      borderRadiusLG: 6,
+    },
+    Input: {
+      activeBorderColor: "#D98218",
+      hoverBorderColor: "#D98218",
+      colorBorder: "#DFD7CD",
+      colorText: "#24140B",
+      colorTextPlaceholder: "#93857A",
+      borderRadius: 6,
+    },
+    Select: {
+      colorPrimary: "#D98218",
+      colorPrimaryHover: "#D98218",
+      colorBorder: "#DFD7CD",
+      optionSelectedBg: "#FAF1E2",
+      optionSelectedColor: "#24140B",
+      borderRadius: 6,
+    },
+    Modal: {
+      borderRadiusLG: 8,
+      contentBg: "#FFFFFF",
+      headerBg: "#FFFFFF",
+    },
+    Tag: {
+      borderRadiusSM: 4,
+    },
+    Segmented: {
+      borderRadius: 6,
+      borderRadiusSM: 4,
+    },
+  },
+};
+
+function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const router = useRouter();
+  const { logout, user } = useAuth();
+  const { templates } = useDesignerTemplates();
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Mode Fullscreen Page Builder tanpa Sidebar
-  if (pathname.includes("/builder")) {
-    return (
-      <div className="w-screen h-screen overflow-hidden bg-[#2D1C15] text-white">
-        {children}
-      </div>
-    );
-  }
+  // Eager prefetch for instant transitions between Designer pages
+  useEffect(() => {
+    router.prefetch("/designer/dashboard");
+    router.prefetch("/designer/templates");
+    router.prefetch("/designer/profile");
+  }, [router]);
 
-  // 3 Menu Utama Designer sesuai PRD v3.0 Bagian 17
-  const designerNavigation = [
+  const { rejectedCount, inReviewCount, actionCount, totalCount } = useMemo(() => {
+    let rejected = 0;
+    let inReview = 0;
+
+    templates.forEach((t) => {
+      const st = normalizeDesignerStatus(t.status);
+      if (st === "rejected" || Boolean(t.rejection_note)) {
+        rejected++;
+      } else if (st === "in_review") {
+        inReview++;
+      }
+    });
+
+    return {
+      rejectedCount: rejected,
+      inReviewCount: inReview,
+      actionCount: rejected + inReview,
+      totalCount: Math.max(templates.length, 1),
+    };
+  }, [templates]);
+
+  const actionPercent =
+    actionCount === 0
+      ? 0
+      : Math.min(100, Math.max(16, Math.round((actionCount / totalCount) * 100)));
+
+  const navItems = [
     {
-      name: "Dashboard",
+      label: "Dashboard",
       href: "/designer/dashboard",
-      icon: (
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-        </svg>
-      ),
+      icon: LayoutGrid,
+      isActive: pathname === "/designer/dashboard",
     },
     {
-      name: "Template Management",
+      label: "Template Management",
       href: "/designer/templates",
-      icon: (
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-        </svg>
-      ),
-    },
-    {
-      name: "Profil Desainer",
-      href: "/designer/profile",
-      icon: (
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-        </svg>
-      ),
+      icon: FileText,
+      isActive:
+        pathname === "/designer/templates" ||
+        pathname.startsWith("/designer/templates/"),
     },
   ];
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-indigo-50/20 dark:bg-zinc-950">
-      {/* Sidebar Designer sesuai PRD Bagian 17 */}
-      <aside className="w-[260px] shrink-0 h-screen sticky top-0 overflow-y-auto border-r border-zinc-200 bg-white p-6 flex flex-col justify-between dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-col gap-6">
-          {/* InviteU Circular Logo - Centered in Sidebar */}
-          <div className="pt-1 flex items-center justify-center">
-            <Link href="/designer/templates" className="inline-flex items-center justify-center">
-              <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center p-1.5 shadow-md border border-zinc-200/80 hover:scale-105 transition-transform">
-                <Image
-                  src="/logo-inviteu.svg.svg"
-                  alt="InviteU Logo"
-                  width={48}
-                  height={48}
-                  priority
-                  unoptimized
-                  className="w-full h-full object-contain"
-                />
-              </div>
-            </Link>
+  const isProfileActive = pathname === "/designer/profile";
+
+  const sidebarContent = (
+    <div className="h-full flex flex-col justify-between select-none">
+      <div className="flex flex-col gap-4">
+        {/* Brand Lockup */}
+        <Link
+          href="/designer/dashboard"
+          prefetch={true}
+          onClick={() => setMobileDrawerOpen(false)}
+          className="flex items-center gap-2.5 px-1 pt-0.5 no-underline"
+        >
+          <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center p-1 shrink-0">
+            <Image
+              src="/logo-inviteu.svg.svg"
+              alt="InviteU"
+              width={24}
+              height={24}
+              priority
+              unoptimized
+              className="w-full h-full object-contain"
+            />
           </div>
-
-          {/* Quick Action Button Create Template (PRD 18.3) */}
-          <Link
-            href="/designer/templates/builder"
-            className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow hover:bg-indigo-700 transition"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            <span>+ Buat Template Baru</span>
-          </Link>
-
-          {/* Navigation Menu */}
-          <nav className="flex flex-col gap-1">
-            <p className="px-3 text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
-              Ruang Kerja Kreatif
-            </p>
-            {designerNavigation.map((item) => {
-              const isActive = pathname === item.href || (item.href !== "/designer/dashboard" && pathname.startsWith(item.href));
-
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                    isActive
-                      ? "bg-indigo-50 text-indigo-700 font-semibold dark:bg-indigo-950/60 dark:text-indigo-300"
-                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.name}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Footer info role & Logout button */}
-        <div className="space-y-2">
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/40">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-zinc-800 dark:text-zinc-200">Hak Akses: Desainer</span>
-              <Badge variant="info">Role-03</Badge>
+          <div className="min-w-0">
+            <div className="text-[15px] font-bold text-[#F5A638] leading-tight tracking-tight">
+              InviteU
             </div>
-            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Fokus pembuatan template & revisi feedback admin.
-            </p>
+            <div className="text-[9.5px] text-[#D2C2B6] leading-tight mt-0.5 truncate">
+              Undangan Digital Online
+            </div>
           </div>
+        </Link>
 
-          <button
-            onClick={() => logout()}
-            className="w-full flex items-center justify-center space-x-2 py-2 px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200 transition-colors"
+        {/* Primary Navigation: Dashboard & Template Management only */}
+        <nav className="flex flex-col gap-1" aria-label="Menu Designer">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch={true}
+                onMouseEnter={() => router.prefetch(item.href)}
+                onClick={() => setMobileDrawerOpen(false)}
+                className={`group flex items-center gap-2 rounded-md px-2.5 py-2 text-[12.5px] transition-colors no-underline ${
+                  item.isActive
+                    ? "!bg-[#F5A638] !text-[#24140B] font-semibold"
+                    : "!text-[#EFE6DE] hover:!bg-white/10 hover:!text-white font-medium"
+                }`}
+                style={{
+                  backgroundColor: item.isActive ? "#F5A638" : undefined,
+                  color: item.isActive ? "#24140B" : "#EFE6DE",
+                }}
+              >
+                <Icon
+                  size={15}
+                  strokeWidth={item.isActive ? 2.2 : 1.8}
+                  className="shrink-0"
+                  style={{ color: item.isActive ? "#24140B" : "inherit" }}
+                />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Section: High-Contrast Cream "Perlu Tindakan" Card + Compact Profile Card */}
+      <div className="flex flex-col gap-2 pt-3 border-t border-white/10">
+        {/* Kotak Krem Terang "Perlu Tindakan" (dibungkus div + inline style agar tidak tertimpa reset CSS AntD pada tag <a>) */}
+        <div
+          className="rounded-md border p-2.5 transition-colors"
+          style={{
+            backgroundColor: "#FAF1E2",
+            borderColor: "#E5CFAF",
+            color: "#24140B",
+          }}
+        >
+          <Link
+            href="/designer/dashboard#perlu-tindakan"
+            prefetch={true}
+            onClick={() => setMobileDrawerOpen(false)}
+            className="block no-underline"
+            style={{ color: "#24140B", backgroundColor: "transparent" }}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
-            <span>Keluar (Logout)</span>
-          </button>
+            <div className="flex items-center justify-between gap-1.5">
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider"
+                style={{ color: "#5A3D28" }}
+              >
+                Perlu Tindakan
+              </span>
+              {rejectedCount > 0 && (
+                <span
+                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] font-bold leading-none shrink-0"
+                  style={{ backgroundColor: "#B42318", color: "#FFFFFF" }}
+                >
+                  <AlertCircle size={9} />
+                  {rejectedCount} Ditolak
+                </span>
+              )}
+            </div>
+
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <span
+                suppressHydrationWarning
+                className="text-lg font-extrabold leading-none tabular-nums"
+                style={{ color: "#24140B" }}
+              >
+                {actionCount}
+              </span>
+              <span
+                className="text-[11px] font-semibold"
+                style={{ color: "#3D2516" }}
+              >
+                perlu tindakan
+              </span>
+            </div>
+
+            <div
+              className="mt-1.5 h-1 w-full rounded-xs overflow-hidden"
+              style={{ backgroundColor: "#E4CEAE" }}
+            >
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${actionPercent}%`,
+                  backgroundColor: "#C97614",
+                }}
+              />
+            </div>
+
+            <div
+              suppressHydrationWarning
+              className="mt-1.5 text-[10px] font-medium truncate"
+              style={{ color: "#5A3D28" }}
+            >
+              {rejectedCount} ditolak · {inReviewCount} review
+            </div>
+          </Link>
         </div>
+
+        {/* Profil di bagian bawah */}
+        <div
+          className="rounded-md p-2.5 border transition-colors"
+          style={{
+            backgroundColor: "#FFFFFF",
+            borderColor: isProfileActive ? "#F5A638" : "#E4DDD4",
+            color: "#24140B",
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <Link
+              href="/designer/profile"
+              prefetch={true}
+              onClick={() => setMobileDrawerOpen(false)}
+              className="w-7 h-7 rounded font-bold text-[10.5px] flex items-center justify-center shrink-0 no-underline"
+              style={{ backgroundColor: "#3B2314", color: "#F5A638" }}
+            >
+              {user?.name
+                ? user.name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase()
+                : "DS"}
+            </Link>
+            <div className="min-w-0 flex-1">
+              <Link
+                href="/designer/profile"
+                prefetch={true}
+                onClick={() => setMobileDrawerOpen(false)}
+                className="block text-[11.5px] font-bold truncate leading-tight no-underline"
+                style={{ color: "#24140B" }}
+              >
+                {user?.name || "Designer InviteU"}
+              </Link>
+              <div className="text-[10px] text-[#7A6C61] truncate leading-tight mt-0.5">
+                Designer
+              </div>
+            </div>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 pt-1.5 border-t border-[#EFEAE2]">
+            <Link
+              href="/designer/profile"
+              prefetch={true}
+              onClick={() => setMobileDrawerOpen(false)}
+              className="text-[10.5px] font-semibold no-underline"
+              style={{ color: "#5A3D28" }}
+            >
+              Profil
+            </Link>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-0.5 text-[10.5px] font-bold text-[#24140B] transition-colors cursor-pointer"
+            >
+              Keluar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-[#F7F5F2] text-[#24140B]">
+      {/* Desktop Sidebar (Slim 214px–222px for laptop ergonomics) */}
+      <aside className="hidden md:flex w-[214px] xl:w-[222px] shrink-0 h-screen sticky top-0 overflow-y-auto bg-[#3B2314] p-3 flex-col justify-between border-r border-[#2B170B]">
+        {sidebarContent}
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 h-screen overflow-y-auto p-8">
-        {children}
-      </main>
+      {/* Mobile Drawer Sidebar */}
+      <Drawer
+        placement="left"
+        closable={false}
+        open={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        styles={{ body: { padding: 12, backgroundColor: "#3B2314" } }}
+        size={232}
+      >
+        {sidebarContent}
+      </Drawer>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
+        {/* Compact Mobile Top Bar */}
+        <header className="md:hidden h-12 shrink-0 border-b border-[#E4DDD4] bg-white px-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="p-1.5 rounded-md text-[#24140B] hover:bg-[#FAF6F0] border border-[#DFD7CD]"
+            aria-label="Buka menu navigasi"
+          >
+            <Menu size={16} />
+          </button>
+          <span className="text-sm font-bold text-[#24140B]">InviteU Designer</span>
+          <div className="w-8" />
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6 bg-[#F7F5F2]">
+          <div className="max-w-[1440px] mx-auto">{children}</div>
+        </main>
+      </div>
     </div>
+  );
+}
+
+export default function DesignerLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <ConfigProvider theme={designerTheme}>
+      <AntdApp>
+        <DesignerTemplatesProvider>
+          <DesignerLayoutContent>{children}</DesignerLayoutContent>
+        </DesignerTemplatesProvider>
+      </AntdApp>
+    </ConfigProvider>
   );
 }

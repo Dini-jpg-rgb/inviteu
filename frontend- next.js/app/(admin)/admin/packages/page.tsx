@@ -1,360 +1,565 @@
 "use client";
 
-import React, { useState } from "react";
-import { useUserManagement, ManagedPackage } from "@/context/UserManagementContext";
-import { Modal } from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import {
+  PackageItemData,
+  getPackagesFromStorage,
+  savePackagesToStorage,
+  RECENT_PACKAGE_CHANGES,
+} from "./data";
 
 export default function AdminPackagesPage() {
-  const { packages, updatePackage, resetPackagesToDefault } = useUserManagement();
+  const [packages, setPackages] = useState<PackageItemData[]>([]);
+  const [statusFilter, setStatusFilter] = useState<"Semua status" | "Aktif" | "Nonaktif">("Semua status");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newPkgName, setNewPkgName] = useState("");
+  const [newPkgQuota, setNewPkgQuota] = useState(10);
+  const [newPkgPrice, setNewPkgPrice] = useState("200.000");
 
-  // State: Modal Edit Package
-  const [editingPackage, setEditingPackage] = useState<ManagedPackage | null>(null);
-  const [formData, setFormData] = useState<{
-    name: string;
-    price: string;
-    priceNote: string;
-    features: string[];
-  }>({
-    name: "",
-    price: "",
-    priceNote: "",
-    features: [],
+  const loadPackages = () => {
+    setPackages(getPackagesFromStorage());
+  };
+
+  useEffect(() => {
+    loadPackages();
+    window.addEventListener("inviteu_admin_packages_updated", loadPackages);
+    return () => {
+      window.removeEventListener("inviteu_admin_packages_updated", loadPackages);
+    };
+  }, []);
+
+  // Filtered packages
+  const filteredPackages = packages.filter((p) => {
+    if (statusFilter !== "Semua status" && p.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.tierCode.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+      );
+    }
+    return true;
   });
 
-  const [newFeatureInput, setNewFeatureInput] = useState("");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  const openEditModal = (pkg: ManagedPackage) => {
-    setEditingPackage(pkg);
-    setFormData({
-      name: pkg.name,
-      price: pkg.price,
-      priceNote: pkg.priceNote,
-      features: [...pkg.features],
+  // Archive / toggle status
+  const handleArchive = (id: string) => {
+    const updated = packages.map((p) => {
+      if (p.id === id) {
+        return {
+          ...p,
+          status: (p.status === "Aktif" ? "Nonaktif" : "Aktif") as "Aktif" | "Nonaktif",
+        };
+      }
+      return p;
     });
-    setNewFeatureInput("");
+    savePackagesToStorage(updated);
   };
 
-  const handleFeatureChange = (index: number, value: string) => {
-    const updated = [...formData.features];
-    updated[index] = value;
-    setFormData({ ...formData, features: updated });
-  };
-
-  const handleDeleteFeature = (index: number) => {
-    const updated = formData.features.filter((_, i) => i !== index);
-    setFormData({ ...formData, features: updated });
-  };
-
-  const handleAddFeature = () => {
-    if (!newFeatureInput.trim()) return;
-    setFormData({
-      ...formData,
-      features: [...formData.features, newFeatureInput.trim()],
-    });
-    setNewFeatureInput("");
-  };
-
-  const handleSavePackage = (e: React.FormEvent) => {
+  // Add new package
+  const handleAddPackage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingPackage) return;
+    if (!newPkgName.trim()) return;
 
-    if (!formData.name.trim() || !formData.price.trim()) {
-      alert("Nama paket dan harga tidak boleh kosong.");
-      return;
-    }
+    const numericPrice = parseInt(newPkgPrice.replace(/\D/g, ""), 10) || 200000;
+    const newPkg: PackageItemData = {
+      id: "pro",
+      name: newPkgName.trim(),
+      tagline: "Paket kustom baru",
+      tierCode: "Pro",
+      accessLevel: "Level 2",
+      accessLevelSubtitle: "Template Level 1-2",
+      quota: Number(newPkgQuota) || 10,
+      priceText: `Rp ${numericPrice.toLocaleString("id-ID")}`,
+      rawPrice: numericPrice,
+      pricePerUnit: `Rp ${(Math.round(numericPrice / (newPkgQuota || 1))).toLocaleString("id-ID")} / undangan`,
+      activePartners: 0,
+      status: "Aktif",
+      description: "Package baru yang ditambahkan oleh Administrator",
+      createdAt: "27 Nov 2026",
+      updatedAt: "27 Nov 2026",
+      tierTemplateLabel: "Level 1 - 2",
+      allowedTiers: ["Basic", "Medium"],
+      accessibleTemplates: [
+        {
+          level: "Basic (6)",
+          templates: ["Basic 1", "Basic 2", "Basic 3", "Basic 4", "Basic 5", "Basic 6"],
+        },
+      ],
+      partners: [],
+      history: [
+        {
+          title: `Package ${newPkgName.trim()} dibuat`,
+          time: "27 Nov 2026 oleh Admin InviteU",
+        },
+      ],
+    };
 
-    updatePackage(editingPackage.id, {
-      name: formData.name.trim(),
-      price: formData.price.trim(),
-      priceNote: formData.priceNote.trim(),
-      features: formData.features.filter((f) => f.trim().length > 0),
-    });
-
-    const savedName = formData.name;
-    setEditingPackage(null);
-    showToast(`Paket "${savedName}" dan seluruh deskripsinya berhasil diperbarui!`);
+    savePackagesToStorage([...packages, newPkg]);
+    setIsAddModalOpen(false);
+    setNewPkgName("");
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-6 right-6 z-50 rounded-xl bg-emerald-600 px-4 py-3 text-white text-xs font-semibold shadow-lg flex items-center gap-2 animate-fade-in">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-5 dark:border-zinc-800">
+    <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-10 text-[#24140b]">
+      {/* ============================================================== */}
+      {/* 1. TOP HEADER                                                  */}
+      {/* ============================================================== */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-0.5 pb-0.5">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Package Management
-            </h1>
-            <span className="rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-xs font-semibold px-2.5 py-0.5">
-              Sinkronisasi Partner B2B
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Mengelola 3 paket langganan (Basic, Pro, Premium), batasan kuota, harga, serta deskripsi dan fitur yang ditampilkan di sisi Partner.
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight">
+            Package Management
+          </h1>
+          <p className="text-xs text-neutral-500 font-normal mt-1">
+            Kelola nama package, kuota, level akses template, dan harga yang dijual ke Partner.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (confirm("Kembalikan informasi ketiga paket ke nilai awal partner?")) {
-                resetPackagesToDefault();
-                showToast("Informasi paket berhasil direset ke standar partner!");
-              }
-            }}
-            className="text-xs"
+        {/* Top Right: Search, and + Tambah Package Button */}
+        <div className="flex items-center gap-2.5 flex-wrap justify-end">
+          {/* Search Input on Top Header */}
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Cari package"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-white border border-[#e5e0db] rounded-none pl-3 pr-8 py-1.5 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638] shadow-2xs w-[180px] sm:w-[220px]"
+            />
+            <svg
+              className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+
+          {/* + Tambah Package Button (Kotak / Sharp) */}
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            Reset ke Default Partner
-          </Button>
+            <span>+</span>
+            <span>Tambah Package</span>
+          </button>
         </div>
       </div>
 
-      {/* Grid: 3 Package Cards matching Partner's styling exactly */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {packages.map((pkg) => {
-          return (
-            <div
-              key={pkg.id}
-              className="bg-[#f5a638] rounded-2xl p-5 sm:p-6 border border-[#df9226] shadow-sm flex flex-col justify-between text-[#2d1b11] relative"
-            >
-              {/* Badge Tier */}
-              <div className="absolute top-4 right-5">
-                <span className="bg-[#331c11] text-amber-300 text-[10px] font-bold px-2.5 py-1 rounded-full shadow-2xs">
-                  ID: {pkg.id.toUpperCase()}
-                </span>
-              </div>
-
-              <div>
-                {/* Title */}
-                <h3 className="text-sm font-bold text-zinc-900">
-                  {pkg.name}
-                </h3>
-
-                {/* Price */}
-                <div className="mt-2">
-                  <span className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
-                    {pkg.price}
-                  </span>
-                  <p className="text-[11px] text-zinc-800 font-medium mt-0.5">
-                    {pkg.priceNote}
-                  </p>
-                </div>
-
-                {/* Divider */}
-                <div className="border-t border-[#df9226] my-4" />
-
-                {/* Features / Descriptions List */}
-                <div className="space-y-1.5">
-                  <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-800">
-                    Deskripsi & Fitur Paket ({pkg.features.length})
-                  </p>
-                  <ul className="space-y-2 text-xs font-medium text-zinc-900">
-                    {pkg.features.map((feat, idx) => (
-                      <li key={idx} className="flex items-center gap-2.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-700 shrink-0" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              {/* Action: Edit Package Button */}
-              <div className="mt-8 pt-4 border-t border-[#df9226]/60">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(pkg)}
-                  className="w-full bg-[#1a1a1a] hover:bg-black text-white font-semibold text-xs py-2.5 px-4 rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <svg className="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
-                  <span>Edit Paket & Deskripsi</span>
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Info note */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 flex items-start gap-3">
-        <svg className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <div>
-          <p className="font-bold">Informasi Sinkronisasi Real-time dengan Halaman Partner</p>
-          <p className="mt-0.5 text-zinc-700 text-[11px]">
-            Setiap perubahan nama, harga, dan butir deskripsi fitur paket yang Anda simpan di sini akan langsung tampil pada menu <strong>Package</strong> di sisi Partner B2B (<code className="bg-amber-100 px-1 py-0.5 rounded text-[10px]">/packages</code>).
-          </p>
-        </div>
-      </div>
-
-      {/* MODAL: Edit Package, Price, and Features/Descriptions */}
-      <Modal
-        isOpen={!!editingPackage}
-        onClose={() => setEditingPackage(null)}
-        title={`Edit Paket ${editingPackage?.name || ""}`}
-        description="Ubah nama, harga, serta kelola (tambah, edit, hapus) seluruh butir deskripsi dan fitur paket ini."
-        maxWidth="lg"
-        footer={
-          <div className="flex items-center justify-end gap-2 w-full">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setEditingPackage(null)}
-            >
-              Batal
-            </Button>
-            <Button type="submit" form="edit-package-form">
-              Simpan Perubahan Paket
-            </Button>
+      {/* ============================================================== */}
+      {/* 2. ROW 1: 4 METRIC SUMMARY CARDS (KOTAK / SHARP)               */}
+      {/* ============================================================== */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Card 1: Total package */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-neutral-500 font-medium block">
+            Total package
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            3
           </div>
-        }
-      >
-        {editingPackage && (
-          <form id="edit-package-form" onSubmit={handleSavePackage} className="space-y-5 pt-1">
-            {/* Grid 2 Columns: Name & Price */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Nama Paket <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Pro"
-                  required
-                />
+        </div>
+
+        {/* Card 2: Package aktif */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-neutral-500 font-medium block">
+            Package aktif
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            3
+          </div>
+        </div>
+
+        {/* Card 3: Partner berlangganan */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-neutral-500 font-medium block">
+            Partner berlangganan
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            21
+          </div>
+        </div>
+
+        {/* Card 4: Pendapatan package */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-neutral-500 font-medium block">
+            Pendapatan package
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            Rp 12,8 jt
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 3. ROW 2: DAFTAR PACKAGE TABLE (KOTAK / SHARP)                  */}
+      {/* ============================================================== */}
+      <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[#24140b]">
+            Daftar package
+          </h3>
+
+          {/* Filter Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsFilterOpen(!isFilterOpen)}
+              className="bg-white border border-[#e5e0db] rounded-none px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-[#faf7f3] transition-colors flex items-center gap-2 cursor-pointer shadow-2xs"
+            >
+              <span>{statusFilter}</span>
+              <svg className="w-3 h-3 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {isFilterOpen && (
+              <div className="absolute right-0 mt-1 w-36 bg-white border border-[#e5e0db] rounded-none shadow-lg z-30 py-1 text-xs">
+                {(["Semua status", "Aktif", "Nonaktif"] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt);
+                      setIsFilterOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                      statusFilter === opt
+                        ? "bg-[#faf7f3] text-[#24140b] font-bold"
+                        : "text-neutral-600 hover:bg-neutral-50"
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
               </div>
+            )}
+          </div>
+        </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Harga Tampilan <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  value={formData.price}
-                  onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                  placeholder="Contoh: Rp 350.000"
-                  required
-                />
-              </div>
-            </div>
+        {/* Table */}
+        <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+          <table className="w-full text-center border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
+                <th className="py-2.5 px-3.5 text-center">Package</th>
+                <th className="py-2.5 px-3.5 text-center">Level akses</th>
+                <th className="py-2.5 px-3.5 text-center">Quota</th>
+                <th className="py-2.5 px-3.5 text-center">Harga (sementara)</th>
+                <th className="py-2.5 px-3.5 text-center">Partner aktif</th>
+                <th className="py-2.5 px-3.5 text-center">Status</th>
+                <th className="py-2.5 px-3.5 text-center">Manage</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
+              {filteredPackages.map((pkg) => (
+                <tr key={pkg.id} className="hover:bg-[#faf7f3] transition-colors">
+                  {/* Package */}
+                  <td className="py-3 px-3.5">
+                    <span className="font-bold text-[#24140b] block text-xs">
+                      {pkg.name}
+                    </span>
+                    <span className="text-[10px] text-neutral-400 block mt-0.5">
+                      {pkg.tagline}
+                    </span>
+                  </td>
 
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                Catatan Harga (Subteks)
-              </label>
-              <Input
-                value={formData.priceNote}
-                onChange={(e) => setFormData({ ...formData, priceNote: e.target.value })}
-                placeholder="Contoh: harga mengikuti keputusan bisnis"
-              />
-            </div>
+                  {/* Level akses */}
+                  <td className="py-3 px-3.5">
+                    <span className="font-bold text-[#24140b] block text-xs">
+                      {pkg.accessLevel}
+                    </span>
+                    <span className="text-[10px] text-neutral-400 block mt-0.5">
+                      {pkg.accessLevelSubtitle}
+                    </span>
+                  </td>
 
-            {/* Features / Descriptions Section */}
-            <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                    Daftar Butir Deskripsi & Fitur Paket
-                  </h4>
-                  <p className="text-[11px] text-zinc-500">
-                    Admin dapat mengubah teks fitur yang ada, menghapusnya, atau menambahkan butir fitur baru di bawah.
-                  </p>
-                </div>
-                <span className="text-xs font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full">
-                  {formData.features.length} Butir
-                </span>
-              </div>
+                  {/* Quota */}
+                  <td className="py-3 px-3.5 font-semibold text-[#24140b]">
+                    {pkg.quota} invitation
+                  </td>
 
-              {/* List of existing features */}
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {formData.features.length === 0 ? (
-                  <p className="text-xs text-zinc-400 italic py-2">
-                    Belum ada deskripsi fitur untuk paket ini. Silakan tambah butir baru di bawah.
-                  </p>
-                ) : (
-                  formData.features.map((feat, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center gap-2 p-2 rounded-xl bg-zinc-50 border border-zinc-200 dark:bg-zinc-800/60 dark:border-zinc-700"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0 ml-1" />
-                      <input
-                        type="text"
-                        value={feat}
-                        onChange={(e) => handleFeatureChange(index, e.target.value)}
-                        className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-rose-500"
-                        placeholder={`Fitur ${index + 1}`}
+                  {/* Harga (sementara) */}
+                  <td className="py-3 px-3.5">
+                    <span className="font-bold text-[#24140b] block text-xs">
+                      {pkg.priceText}
+                    </span>
+                    <span className="text-[10px] text-neutral-400 block mt-0.5">
+                      {pkg.pricePerUnit}
+                    </span>
+                  </td>
+
+                  {/* Partner aktif */}
+                  <td className="py-3 px-3.5 font-bold text-[#24140b]">
+                    {pkg.activePartners}
+                  </td>
+
+                  {/* Status */}
+                  <td className="py-3 px-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          pkg.status === "Aktif" ? "bg-[#15803d]" : "bg-neutral-400"
+                        }`}
                       />
+                      {pkg.status}
+                    </span>
+                  </td>
+
+                  {/* Manage Buttons: Detail | Edit | Arsipkan */}
+                  <td className="py-3 px-3.5">
+                    <div className="flex items-center justify-center gap-1.5">
+                      {/* Detail Button */}
+                      <Link
+                        href={`/admin/packages/${pkg.id}`}
+                        className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs"
+                      >
+                        Detail
+                      </Link>
+
+                      {/* Edit Button */}
+                      <Link
+                        href={`/admin/packages/${pkg.id}/edit`}
+                        className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs"
+                      >
+                        Edit
+                      </Link>
+
+                      {/* Arsipkan Button */}
                       <button
                         type="button"
-                        onClick={() => handleDeleteFeature(index)}
-                        className="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                        title="Hapus butir ini"
+                        onClick={() => handleArchive(pkg.id)}
+                        className="bg-[#24140b] hover:bg-black text-white rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                       >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
+                        {pkg.status === "Aktif" ? "Arsipkan" : "Aktifkan"}
                       </button>
                     </div>
-                  ))
-                )}
-              </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-              {/* Add New Feature Input */}
-              <div className="pt-2">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Tambah Deskripsi / Fitur Baru:
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={newFeatureInput}
-                    onChange={(e) => setNewFeatureInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddFeature();
-                      }
-                    }}
-                    placeholder="Contoh: Custom domain & SSL gratis"
-                    className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-rose-500"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleAddFeature}
-                    className="shrink-0 text-xs"
-                  >
-                    + Tambah Fitur
-                  </Button>
+      {/* ============================================================== */}
+      {/* 4. ROW 3: TWO COLUMNS (PERBANDINGAN PACKAGE & PERUBAHAN)       */}
+      {/* ============================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
+        {/* Left Card: Perbandingan package (~58% width) */}
+        <div className="lg:col-span-7 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
+          <h3 className="text-sm font-bold text-[#24140b] mb-3">
+            Perbandingan package
+          </h3>
+
+          <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+            <table className="w-full text-center border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
+                  <th className="py-2.5 px-3.5 text-center">Jenis Package</th>
+                  <th className="py-2.5 px-3.5 text-center">Basic</th>
+                  <th className="py-2.5 px-3.5 text-center">Medium</th>
+                  <th className="py-2.5 px-3.5 text-center">Pro</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
+                {/* Quota invitation */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Quota invitation</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">10</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">15</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">20</td>
+                </tr>
+
+                {/* Harga (sementara) */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Harga (sementara)</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 150.000</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 250.000</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 500.000</td>
+                </tr>
+
+                {/* Harga per undangan */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Harga per undangan</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 15.000</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 16.700</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 25.000</td>
+                </tr>
+
+                {/* Level akses template */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Level akses template</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 1</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 2</td>
+                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 3</td>
+                </tr>
+
+                {/* Template Level 1 */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 1</td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                </tr>
+
+                {/* Template Level 2 */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 2</td>
+                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                </tr>
+
+                {/* Template Level 3 */}
+                <tr className="hover:bg-[#faf7f3] transition-colors">
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 3</td>
+                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
+                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
+                  <td className="py-2.5 px-3.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                      ✓
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right Card: Perubahan terbaru (~42% width) */}
+        <div className="lg:col-span-5 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-[#24140b]">
+              Perubahan terbaru
+            </h3>
+            <span className="text-xs text-neutral-400 font-medium hover:text-neutral-700 transition-colors cursor-pointer">
+              Lihat semua
+            </span>
+          </div>
+
+          <div className="space-y-3.5 text-xs">
+            {RECENT_PACKAGE_CHANGES.map((item, idx) => (
+              <div key={idx} className="flex items-start gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#f5a638]/40 border border-[#f5a638] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-[#24140b] leading-snug">
+                    {item.title}
+                  </p>
+                  <span className="text-[10px] text-neutral-400 block mt-0.5">
+                    {item.time}
+                  </span>
                 </div>
               </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 5. MODAL TAMBAH PACKAGE                                         */}
+      {/* ============================================================== */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
+          <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e5e0db] pb-3">
+              <h3 className="text-base font-bold text-[#24140b]">
+                Tambah Package Baru
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-neutral-400 hover:text-neutral-800 text-sm cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
-          </form>
-        )}
-      </Modal>
+
+            <form onSubmit={handleAddPackage} className="space-y-3.5">
+              <div>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Nama Package
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Package Enterprise"
+                  value={newPkgName}
+                  onChange={(e) => setNewPkgName(e.target.value)}
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-[#24140b] block mb-1">
+                    Quota Invitation
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newPkgQuota}
+                    onChange={(e) => setNewPkgQuota(Number(e.target.value))}
+                    className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[#24140b] block mb-1">
+                    Harga (IDR)
+                  </label>
+                  <input
+                    type="text"
+                    value={newPkgPrice}
+                    onChange={(e) => setNewPkgPrice(e.target.value)}
+                    className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#e5e0db]">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-4 py-2 rounded-none cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] font-bold text-xs px-4 py-2 rounded-none border border-[#e09228] cursor-pointer"
+                >
+                  Simpan Package
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

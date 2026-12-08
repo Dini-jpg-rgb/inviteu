@@ -357,8 +357,10 @@ func TestPublishInvitation_Success(t *testing.T) {
 	if dbPublishedAt == nil {
 		t.Errorf("expected published_at in DB not nil")
 	}
-	if dbExpiredAt != nil {
-		t.Errorf("expected expired_at to be NULL by default, got %v", dbExpiredAt)
+	if dbExpiredAt == nil {
+		t.Errorf("expected expired_at to be set to 1 month from published_at, got nil")
+	} else if dbPublishedAt != nil && dbExpiredAt.Sub(*dbPublishedAt) < 27*24*time.Hour {
+		t.Errorf("expected expired_at to be ~1 month after published_at, got published_at=%v expired_at=%v", dbPublishedAt, dbExpiredAt)
 	}
 
 	var versionStatus string

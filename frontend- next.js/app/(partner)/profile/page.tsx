@@ -253,17 +253,9 @@ export default function PartnerProfilePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-zinc-800">
-                      Foto Profil
-                    </span>
-                    <span className="text-[10px] font-semibold text-amber-800 bg-[#fef5e7] px-2 py-0.5 rounded border border-[#fae2c0]">
-                      Dapat Diedit
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-zinc-500">
-                    Format yang didukung: JPG, PNG, WEBP (Maksimal 2 MB).
-                  </p>
+                  <span className="text-xs font-bold text-zinc-800">
+                    Foto Profil
+                  </span>
 
                   <div className="flex items-center gap-2 pt-1">
                     <input
@@ -297,16 +289,11 @@ export default function PartnerProfilePage() {
 
               {/* Form Fields Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Field 1: Nama (DAPAT DIEDIT - Tanpa Emot Gembok) */}
+                {/* Field 1: Nama */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-800">
-                      Nama <span className="text-rose-500">*</span>
-                    </label>
-                    <span className="text-[10px] font-semibold text-amber-800 bg-[#fef5e7] px-2 py-0.5 rounded border border-[#fae2c0]">
-                      Dapat Diedit
-                    </span>
-                  </div>
+                  <label className="text-xs font-bold text-zinc-800">
+                    Nama <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     value={name}
@@ -315,21 +302,13 @@ export default function PartnerProfilePage() {
                     className="w-full text-xs font-medium bg-white border border-zinc-300 focus:border-[#f5a638] focus:ring-1 focus:ring-[#f5a638] text-zinc-900 rounded-xl p-3 shadow-2xs outline-none transition-all"
                     required
                   />
-                  <p className="text-[10px] text-zinc-400">
-                    Nama partner yang ditampilkan pada sistem dan profil.
-                  </p>
                 </div>
 
-                {/* Field 2: Gmail / Email Akun (Read-only - Tanpa Emot Gembok) */}
+                {/* Field 2: Gmail / Email Akun (Read-only) */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-800">
-                      Gmail / Email Akun
-                    </label>
-                    <span className="text-[10px] text-zinc-400 font-medium">
-                      Identitas Akun
-                    </span>
-                  </div>
+                  <label className="text-xs font-bold text-zinc-800">
+                    Gmail / Email Akun
+                  </label>
                   <input
                     type="text"
                     value={gmailAccount}
@@ -337,21 +316,13 @@ export default function PartnerProfilePage() {
                     disabled
                     className="w-full text-xs font-medium bg-[#faf6f0] border border-[#e5d8c8] text-zinc-700 rounded-xl p-3 cursor-not-allowed select-none shadow-2xs"
                   />
-                  <p className="text-[10px] text-zinc-400">
-                    Email Gmail terhubung sebagai identitas login resmi.
-                  </p>
                 </div>
 
-                {/* Field 3: Status Kemitraan (Tanpa Emot Gembok) */}
+                {/* Field 3: Status Kemitraan */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-800">
-                      Status Kemitraan
-                    </label>
-                    <span className="text-[10px] text-zinc-400 font-medium">
-                      Sistem
-                    </span>
-                  </div>
+                  <label className="text-xs font-bold text-zinc-800">
+                    Status Kemitraan
+                  </label>
                   <div className="w-full text-xs font-medium bg-[#faf6f0] border border-[#e5d8c8] rounded-xl p-3 flex items-center justify-between shadow-2xs">
                     <div className="flex items-center gap-2">
                       <span
@@ -375,21 +346,13 @@ export default function PartnerProfilePage() {
                       {isAccountActive ? "Aktif" : "Nonaktif"}
                     </span>
                   </div>
-                  <p className="text-[10px] text-zinc-400">
-                    Akun kemitraan aktif dan dapat mempublikasikan undangan.
-                  </p>
                 </div>
 
-                {/* Field 4: Nomor Telepon (Dapat Diedit) */}
+                {/* Field 4: Nomor Telepon */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-800">
-                      Nomor Telepon <span className="text-rose-500">*</span>
-                    </label>
-                    <span className="text-[10px] font-semibold text-amber-800 bg-[#fef5e7] px-2 py-0.5 rounded border border-[#fae2c0]">
-                      Dapat Diedit
-                    </span>
-                  </div>
+                  <label className="text-xs font-bold text-zinc-800">
+                    Nomor Telepon <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     value={phone}
@@ -398,9 +361,6 @@ export default function PartnerProfilePage() {
                     className="w-full text-xs font-medium bg-white border border-zinc-300 focus:border-[#f5a638] focus:ring-1 focus:ring-[#f5a638] text-zinc-900 rounded-xl p-3 shadow-2xs outline-none transition-all"
                     required
                   />
-                  <p className="text-[10px] text-zinc-400">
-                    Digunakan untuk notifikasi WhatsApp rincian pesanan & RSVP tamu.
-                  </p>
                 </div>
               </div>
 

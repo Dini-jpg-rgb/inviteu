@@ -58,6 +58,7 @@ type templateDetailResponse struct {
 	Price           string                  `json:"price"`
 	Style           *string                 `json:"style"`
 	Color           *string                 `json:"color"`
+	Tier            *int16                  `json:"tier"`
 	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
 	Category        templateDetailCategory  `json:"category"`
 	Sections        []templateDetailSection `json:"sections"`
@@ -79,7 +80,7 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		err = pool.QueryRow(
 			c.Request.Context(),
 			`SELECT t.id, t.name, t.slug, t.description, t.price::text,
-				t.style, t.color, t.thumbnail_file_id, tc.id, tc.name, tc.slug
+				t.style, t.color, t.tier, t.thumbnail_file_id, tc.id, tc.name, tc.slug
 			 FROM templates AS t
 			 INNER JOIN template_categories AS tc ON tc.id = t.category_id
 			 WHERE t.id = $1 AND t.status = $2`,
@@ -93,6 +94,7 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			&template.Price,
 			&template.Style,
 			&template.Color,
+			&template.Tier,
 			&template.ThumbnailFileID,
 			&template.Category.ID,
 			&template.Category.Name,
@@ -225,6 +227,16 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		fieldRows.Close()
+
+		for i := range template.Sections {
+			fieldMap := make(map[string]string, len(template.Sections[i].Fields))
+			for _, f := range template.Sections[i].Fields {
+				if f.DefaultValue != nil {
+					fieldMap[f.FieldKey] = *f.DefaultValue
+				}
+			}
+			template.Sections[i].Settings = RenderSectionSettingsWithFields(template.Sections[i].Settings, fieldMap)
+		}
 
 		template.Assets = make([]templateDetailAsset, 0)
 		assetRows, err := pool.Query(

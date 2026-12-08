@@ -1,0 +1,508 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import Image from "next/image";
+import Link from "next/link";
+
+export default function AdminProfilePage() {
+  // Mode: View (default) vs Edit
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Profile States with localStorage persistence
+  const [name, setName] = useState("Admin InviteU");
+  const [role, setRole] = useState("Administrator");
+  const [email] = useState("admin@inviteu.com"); // Official identity
+  const [phone, setPhone] = useState("0812 3456 7890");
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  // Temporary edit states to allow cancelling
+  const [tempName, setTempName] = useState(name);
+  const [tempPhone, setTempPhone] = useState(phone);
+  const [tempRole, setTempRole] = useState(role);
+  const [tempPhotoUrl, setTempPhotoUrl] = useState<string | null>(photoUrl);
+
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync profile from localStorage on client-side
+  useEffect(() => {
+    try {
+      const savedName = localStorage.getItem("inviteu_admin_name");
+      if (savedName) setName(savedName);
+      const savedRole = localStorage.getItem("inviteu_admin_role");
+      if (savedRole) setRole(savedRole);
+      const savedPhone = localStorage.getItem("inviteu_admin_phone");
+      if (savedPhone) setPhone(savedPhone);
+      const savedPhoto = localStorage.getItem("inviteu_admin_photo");
+      if (savedPhoto) setPhotoUrl(savedPhoto);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleStartEdit = () => {
+    setTempName(name);
+    setTempPhone(phone);
+    setTempRole(role);
+    setTempPhotoUrl(photoUrl);
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+  };
+
+  // Handle Photo Upload
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        alert("Ukuran foto maksimal 2MB");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = reader.result as string;
+        setTempPhotoUrl(base64);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setTempPhotoUrl(null);
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = tempName.trim() || "Admin InviteU";
+    const cleanRole = tempRole.trim() || "Administrator";
+    const cleanPhone = tempPhone.trim() || "0812 3456 7890";
+
+    setName(cleanName);
+    setRole(cleanRole);
+    setPhone(cleanPhone);
+    setPhotoUrl(tempPhotoUrl);
+
+    try {
+      localStorage.setItem("inviteu_admin_name", cleanName);
+      localStorage.setItem("inviteu_admin_role", cleanRole);
+      localStorage.setItem("inviteu_admin_phone", cleanPhone);
+      if (tempPhotoUrl) {
+        localStorage.setItem("inviteu_admin_photo", tempPhotoUrl);
+      } else {
+        localStorage.removeItem("inviteu_admin_photo");
+      }
+      window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
+    } catch {
+      // ignore
+    }
+
+    setSaveSuccess(true);
+    setIsEditing(false);
+    setTimeout(() => setSaveSuccess(false), 3500);
+  };
+
+  return (
+    <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
+      {/* Toast Notification */}
+      {saveSuccess && (
+        <div className="fixed top-5 right-5 z-50 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+          <svg className="w-4 h-4 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          <span className="font-semibold">Perubahan profil admin berhasil disimpan!</span>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 1. TOP HEADER (Title, Subtitle, Flag Dropdown, Action Buttons) */}
+      {/* ============================================================== */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5 pb-0.5">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight">
+              Profile
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-none text-[11px] font-bold bg-[#eaf7f0] text-[#16a34a] border border-[#bbf7d0]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
+              Aktif
+            </span>
+          </div>
+          <p className="text-xs text-[#8c827a] font-normal mt-1">
+            Data akun dan otoritas Administrator Platform InviteU.
+          </p>
+        </div>
+
+        {/* Top Right: Actions */}
+        <div className="flex flex-col items-end gap-2.5">
+          {/* Action Buttons (Sharp Square) */}
+          <div className="flex items-center gap-2">
+            {!isEditing ? (
+              <button
+                type="button"
+                onClick={handleStartEdit}
+                className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                <span>Edit Profil</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-4 py-2 rounded-none border border-black transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <svg className="w-3.5 h-3.5 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Simpan Perubahan</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 2. ROW 1: 4 METRIC CARDS (KOTAK / SHARP)                       */}
+      {/* ============================================================== */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Role Akun */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-[#8c827a] font-medium block">
+            Role Akun
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight truncate">
+            {role}
+          </div>
+        </div>
+
+        {/* Status Akun */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-[#8c827a] font-medium block">
+            Status Akun
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#16a34a] mt-1 tracking-tight flex items-center gap-2">
+            <span>Aktif</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />
+          </div>
+        </div>
+
+        {/* Tanggal Terdaftar */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-[#8c827a] font-medium block">
+            Terdaftar Sejak
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            12 Sep 2026
+          </div>
+        </div>
+
+        {/* Level Otoritas */}
+        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+          <span className="text-xs text-[#8c827a] font-medium block">
+            Tingkat Otoritas
+          </span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+            Superadmin
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 3. MAIN CONTENT: 2-COLUMN GRID (KOTAK / SHARP)                 */}
+      {/* ============================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* LEFT COLUMN: Data Profil Admin */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="bg-white rounded-none border border-[#e5e0db] p-5">
+            <div className="flex items-center justify-between pb-3 border-b border-[#f0ece7] mb-4">
+              <h2 className="text-sm font-bold text-[#24140b]">
+                {isEditing ? "Edit Data Akun Administrator" : "Profil Administrator"}
+              </h2>
+              <span className="text-[11px] text-[#8c827a]">
+                {isEditing ? "Mode Edit Aktif" : "Hanya Lihat"}
+              </span>
+            </div>
+
+            {/* Avatar & Photo Section */}
+            <div className="flex items-center gap-4 pb-5 border-b border-[#f0ece7]">
+              <div className="w-16 h-16 rounded-full bg-neutral-200 border border-neutral-300 overflow-hidden flex items-center justify-center shrink-0">
+                {(isEditing ? tempPhotoUrl : photoUrl) ? (
+                  <Image
+                    src={(isEditing ? tempPhotoUrl : photoUrl)!}
+                    alt="Foto Profil Admin"
+                    width={64}
+                    height={64}
+                    unoptimized
+                    className="w-full h-full object-cover rounded-full"
+                  />
+                ) : (
+                  <svg className="w-8 h-8 text-neutral-400" viewBox="0 0 24 24" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M12 2a5 5 0 100 10 5 5 0 000-10zm-7 18a7 7 0 0114 0H5z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-sm font-bold text-[#24140b]">
+                  {isEditing ? tempName || "Admin InviteU" : name}
+                </h3>
+                <p className="text-xs text-[#8c827a] mt-0.5">
+                  {isEditing ? tempRole : role} • Platform InviteU
+                </p>
+
+                {isEditing && (
+                  <div className="flex items-center gap-2 mt-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] text-[11px] font-bold px-3 py-1 rounded-none shadow-2xs transition-colors cursor-pointer"
+                    >
+                      Pilih Foto Baru
+                    </button>
+                    {tempPhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold px-2.5 py-1 rounded-none transition-colors cursor-pointer"
+                      >
+                        Hapus Foto
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Profile Fields: View Mode vs Edit Mode */}
+            {!isEditing ? (
+              <div className="divide-y divide-[#f0ece7] text-xs mt-2">
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-[#8c827a] font-normal">Nama Lengkap</span>
+                  <span className="font-bold text-[#24140b] text-right">{name}</span>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-[#8c827a] font-normal">Email Akun (Login)</span>
+                  <span className="font-semibold text-[#24140b] text-right">{email}</span>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-[#8c827a] font-normal">Nomor Telepon</span>
+                  <span className="font-semibold text-[#24140b] text-right">{phone}</span>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-[#8c827a] font-normal">Jabatan / Role</span>
+                  <span className="font-bold text-[#24140b] text-right">{role}</span>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-[#8c827a] font-normal">Status Autentikasi</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-none text-[11px] font-bold bg-[#eaf7f0] text-[#16a34a] border border-[#bbf7d0]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
+                    Terverifikasi
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveProfile} className="space-y-4 pt-4 text-xs">
+                {/* Field: Nama Lengkap */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    Nama Lengkap <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={tempName}
+                    onChange={(e) => setTempName(e.target.value)}
+                    required
+                    placeholder="Contoh: Admin InviteU"
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+
+                {/* Field: Email Akun (Read-only) */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    Email Akun (Identitas Resmi)
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    disabled
+                    className="w-full bg-[#faf8f5] border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-neutral-500 cursor-not-allowed select-none"
+                  />
+                  <p className="text-[10px] text-neutral-400">
+                    Email resmi administrator terikat dengan kredensial sistem dan tidak dapat diubah bebas.
+                  </p>
+                </div>
+
+                {/* Field: Nomor Telepon */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    Nomor Telepon <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={tempPhone}
+                    onChange={(e) => setTempPhone(e.target.value)}
+                    required
+                    placeholder="Contoh: 0812 3456 7890"
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+
+                {/* Field: Jabatan / Role */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    Jabatan / Role
+                  </label>
+                  <input
+                    type="text"
+                    value={tempRole}
+                    onChange={(e) => setTempRole(e.target.value)}
+                    placeholder="Administrator"
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#f0ece7]">
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-5 py-2 rounded-none border border-black transition-colors cursor-pointer"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Hak Akses & Aktivitas */}
+        <div className="lg:col-span-5 space-y-4">
+          {/* Card: Hak Akses & Otoritas */}
+          <div className="bg-white rounded-none border border-[#e5e0db] p-5">
+            <h2 className="text-sm font-bold text-[#24140b] pb-3 border-b border-[#f0ece7] mb-3">
+              Hak Akses & Otoritas Sistem
+            </h2>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <div className="w-4 h-4 rounded-none bg-[#eaf7f0] border border-[#bbf7d0] text-[#16a34a] flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-bold text-[#24140b]">Manajemen Pengguna</p>
+                  <p className="text-[#8c827a] text-[11px]">Tambah akun, verifikasi partner, dan nonaktifkan pengguna.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-4 h-4 rounded-none bg-[#eaf7f0] border border-[#bbf7d0] text-[#16a34a] flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-bold text-[#24140b]">Review & Approval Template</p>
+                  <p className="text-[#8c827a] text-[11px]">Setujui, tolak, atau publikasi template karya designer.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-4 h-4 rounded-none bg-[#eaf7f0] border border-[#bbf7d0] text-[#16a34a] flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-bold text-[#24140b]">Monitoring Transaksi & Midtrans</p>
+                  <p className="text-[#8c827a] text-[11px]">Pantau gateway pembayaran, sinkron status, dan export CSV.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-4 h-4 rounded-none bg-[#eaf7f0] border border-[#bbf7d0] text-[#16a34a] flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-bold text-[#24140b]">Manajemen Package & Widget</p>
+                  <p className="text-[#8c827a] text-[11px]">Konfigurasi harga, kuota, tier template, dan fungsionalitas widget.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card: Aktivitas Terakhir */}
+          <div className="bg-white rounded-none border border-[#e5e0db] p-5">
+            <h2 className="text-sm font-bold text-[#24140b] pb-3 border-b border-[#f0ece7] mb-3">
+              Aktivitas Terakhir
+            </h2>
+
+            <div className="space-y-3 text-xs">
+              <div className="flex items-start gap-2.5">
+                <div className="w-2 h-2 rounded-full bg-[#16a34a] mt-1.5 shrink-0" />
+                <div>
+                  <p className="font-semibold text-[#24140b]">Login Administrator</p>
+                  <p className="text-[#8c827a] text-[11px]">Hari ini, 09:12 • IP 127.0.0.1</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-2 h-2 rounded-full bg-[#f5a638] mt-1.5 shrink-0" />
+                <div>
+                  <p className="font-semibold text-[#24140b]">Sinkronisasi Transaksi Midtrans</p>
+                  <p className="text-[#8c827a] text-[11px]">Hari ini, 10:30 • 70 Transaksi dipindai</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-2 h-2 rounded-full bg-[#24140b] mt-1.5 shrink-0" />
+                <div>
+                  <p className="font-semibold text-[#24140b]">Review Template Mogran & Laura</p>
+                  <p className="text-[#8c827a] text-[11px]">27 Nov 2026, 16:45 • Designer Dwi</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
