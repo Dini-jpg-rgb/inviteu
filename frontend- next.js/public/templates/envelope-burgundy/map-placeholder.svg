@@ -1,0 +1,36 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="370" height="228" viewBox="0 0 370 228" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="map-placeholder" filter="url(#filter0_d_0_4)">
+<g clip-path="url(#clip0_0_4)">
+<rect x="14" y="9" width="342" height="200" rx="18" fill="#F3DEDE"/>
+<ellipse id="Ellipse" cx="94" cy="159" rx="95" ry="55" transform="rotate(-12 94 159)" fill="#E6CFCF" fill-opacity="0.8"/>
+<ellipse id="Ellipse_2" cx="304" cy="45" rx="85" ry="43" transform="rotate(15 304 45)" fill="#E9D6D6" fill-opacity="0.9"/>
+<path id="Vector" d="M14 169L134 137L254 159L356 105" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF9F9"/>
+<path id="Vector_2" d="M14 169L134 137L254 159L356 105" stroke-linecap="round" stroke-linejoin="round" stroke="#C9A3A3"/>
+<path id="Vector_3" d="M92 9L118 109L190 209" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF9F9"/>
+<path id="Vector_4" d="M92 9L118 109L190 209" stroke-linecap="round" stroke-linejoin="round" stroke="#C9A3A3"/>
+<path id="Vector_5" d="M356 185L284 133L220 69L240 9" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF9F9"/>
+<path id="Vector_6" d="M356 185L284 133L220 69L240 9" stroke-linecap="round" stroke-linejoin="round" stroke="#C9A3A3"/>
+<path id="Vector_7" d="M14 67L132 89L356 75" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF9F9"/>
+<path id="Vector_8" d="M14 67L132 89L356 75" stroke-linecap="round" stroke-linejoin="round" stroke="#C9A3A3"/>
+<ellipse id="Ellipse_3" cx="190" cy="135" rx="11" ry="4" fill="#9E5252" fill-opacity="0.25"/>
+<circle id="Ellipse_4" cx="190" cy="111" r="14" fill="#9E5252"/>
+<path id="Vector_9" d="M184 117H196L190 132L184 117Z" fill="#9E5252"/>
+<circle id="Ellipse_5" cx="190" cy="111" r="5" fill="#FFF1F1"/>
+</g>
+<rect x="14.5" y="9.5" width="341" height="199" rx="17.5" stroke="#9E5252" stroke-opacity="0.4"/>
+</g>
+<defs>
+<filter id="filter0_d_0_4" x="0" y="0" width="370" height="228" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="5"/>
+<feGaussianBlur stdDeviation="7"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.4 0 0 0 0 0.15 0 0 0 0 0.15 0 0 0 0.18 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_4"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_4" result="shape"/>
+</filter>
+<clipPath id="clip0_0_4">
+<rect x="14" y="9" width="342" height="200" rx="18" fill="white"/>
+</clipPath>
+</defs>
+</svg>

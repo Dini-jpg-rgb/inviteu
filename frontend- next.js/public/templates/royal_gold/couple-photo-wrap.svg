@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="221.2" height="291.2" viewBox="0 0 221.2 291.2" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="photo-wrap">
+<path id="photo-frame" d="M0.6 290.6V110.6C0.6 49.847 49.847 0.6 110.6 0.6C171.353 0.6 220.6 49.847 220.6 110.6V290.6H0.6Z" stroke-width="1.2" stroke="#C9A24B"/>
+<path id="photo-Nara" d="M10.6 280.6V110.6C10.6 55.37 55.37 10.6 110.6 10.6C165.83 10.6 210.6 55.37 210.6 110.6V280.6H10.6Z" fill="url(#paint0_linear_0_90)" stroke="black"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_90" x1="110.6" y1="10.6" x2="110.6" y2="280.6" gradientUnits="userSpaceOnUse">
+<stop stop-color="#6E7FA3"/>
+<stop offset="1" stop-color="#1B2A4D"/>
+</linearGradient>
+</defs>
+</svg>

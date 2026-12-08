@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Editor, Frame, Element, useEditor } from "@craftjs/core";
+import { usePartner } from "@/context/PartnerContext";
 import { getTemplateBySlug } from "@/app/(designer)/designer/templates/themes/registry";
 import {
   CraftContainer,
@@ -57,6 +58,130 @@ import {
   CraftJavaneseWishesSection,
   CraftJavaneseGiftSection,
   CraftJavaneseClosingSection,
+  CraftRoyalGoldContainer,
+  CraftRoyalGoldCoverSection,
+  CraftRoyalGoldOpeningSection,
+  CraftRoyalGoldCoupleSection,
+  CraftRoyalGoldEventDetailsSection,
+  CraftRoyalGoldCountdownSection,
+  CraftRoyalGoldStorySection,
+  CraftRoyalGoldGallerySection,
+  CraftRoyalGoldRsvpSection,
+  CraftRoyalGoldWishesSection,
+  CraftRoyalGoldGiftSection,
+  CraftRoyalGoldClosingSection,
+  CraftLaviciaContainer,
+  CraftLaviciaCoverSection,
+  CraftLaviciaOpeningSection,
+  CraftLaviciaCoupleSection,
+  CraftLaviciaEventDetailsSection,
+  CraftLaviciaRundownSection,
+  CraftLaviciaLocationSection,
+  CraftLaviciaGallerySection,
+  CraftLaviciaRsvpSection,
+  CraftLaviciaVoiceNoteSection,
+  CraftLaviciaClosingSection,
+  CraftSoftPastelContainer,
+  CraftSoftPastelCoverSection,
+  CraftSoftPastelOpeningSection,
+  CraftSoftPastelCoupleSection,
+  CraftSoftPastelEventDetailsSection,
+  CraftSoftPastelCountdownSection,
+  CraftSoftPastelStorySection,
+  CraftSoftPastelGallerySection,
+  CraftSoftPastelRsvpSection,
+  CraftSoftPastelWishesSection,
+  CraftSoftPastelGiftSection,
+  CraftSoftPastelClosingSection,
+  CraftEnvelopeBurgundyContainer,
+  CraftEnvelopeBurgundyCoverSection,
+  CraftEnvelopeBurgundyOpeningSection,
+  CraftEnvelopeBurgundyCoupleSection,
+  CraftEnvelopeBurgundyEventDetailsSection,
+  CraftEnvelopeBurgundyRundownSection,
+  CraftEnvelopeBurgundyLocationSection,
+  CraftEnvelopeBurgundyGallerySection,
+  CraftEnvelopeBurgundyRsvpSection,
+  CraftEnvelopeBurgundyVoiceNoteSection,
+  CraftEnvelopeBurgundyClosingSection,
+  CraftRusticGardenContainer,
+  CraftRusticGardenCoverSection,
+  CraftRusticGardenOpeningSection,
+  CraftRusticGardenCoupleSection,
+  CraftRusticGardenCountdownSection,
+  CraftRusticGardenEventDetailsSection,
+  CraftRusticGardenRundownSection,
+  CraftRusticGardenLocationSection,
+  CraftRusticGardenGallerySection,
+  CraftRusticGardenRsvpSection,
+  CraftRusticGardenVoiceNoteSection,
+  CraftRusticGardenClosingSection,
+  CraftRetroContainer,
+  CraftRetroCoverSection,
+  CraftRetroOpeningSection,
+  CraftRetroCoupleSection,
+  CraftRetroEventDetailsSection,
+  CraftRetroCountdownSection,
+  CraftRetroStorySection,
+  CraftRetroGallerySection,
+  CraftRetroRsvpSection,
+  CraftRetroWishesSection,
+  CraftRetroGiftSection,
+  CraftRetroClosingSection,
+  CraftNavyaContainer,
+  CraftNavyaCoverSection,
+  CraftNavyaOpeningSection,
+  CraftNavyaStorySection,
+  CraftNavyaCoupleSection,
+  CraftNavyaCountdownSection,
+  CraftNavyaEventDetailsSection,
+  CraftNavyaRundownSection,
+  CraftNavyaLocationSection,
+  CraftNavyaGallerySection,
+  CraftNavyaRsvpSection,
+  CraftNavyaVoiceNoteSection,
+  CraftNavyaClosingSection,
+  CraftVinaContainer,
+  CraftVinaCoverSection,
+  CraftVinaOpeningSection,
+  CraftVinaCoupleSection,
+  CraftVinaEventDetailsSection,
+  CraftVinaRundownSection,
+  CraftVinaLocationSection,
+  CraftVinaGallerySection,
+  CraftVinaRSVPSection,
+  CraftVinaVoiceNoteSection,
+  CraftVinaClosingSection,
+  CraftNavyElegantContainer,
+  CraftNavyElegantCoverSection,
+  CraftNavyElegantOpeningSection,
+  CraftNavyElegantCoupleSection,
+  CraftNavyElegantEventDetailsSection,
+  CraftNavyElegantCountdownSection,
+  CraftNavyElegantGallerySection,
+  CraftNavyElegantGiftSection,
+  CraftNavyElegantRSVPSection,
+  CraftNavyElegantClosingSection,
+  CraftEleganBrownContainer,
+  CraftEleganBrownCoverSection,
+  CraftEleganBrownOpeningSection,
+  CraftEleganBrownCoupleSection,
+  CraftEleganBrownCountdownSection,
+  CraftEleganBrownEventDetailsSection,
+  CraftEleganBrownGallerySection,
+  CraftEleganBrownWishesSection,
+  CraftEleganBrownGiftSection,
+  CraftEleganBrownClosingSection,
+  CraftSoftMocaContainer,
+  CraftSoftMocaCoverSection,
+  CraftSoftMocaOpeningSection,
+  CraftSoftMocaCoupleSection,
+  CraftSoftMocaEventDetailsSection,
+  CraftSoftMocaCountdownSection,
+  CraftSoftMocaGallerySection,
+  CraftSoftMocaGiftSection,
+  CraftSoftMocaRsvpSection,
+  CraftSoftMocaClosingSection,
   BuilderLiveContext,
 } from "./CraftComponents";
 
@@ -84,11 +209,31 @@ export interface PageBuilderProps {
 
 function getSectionKeyFromDisplayName(displayName: string): SectionKey | null {
   switch (displayName) {
+    case "Elegan Brown Cover":
+    case "Navy Elegant Cover":
+    case "Vina Cover":
+    case "Navya Cover":
+    case "Retro Cover":
+    case "Rustic Garden Cover":
+    case "Envelope Burgundy Cover":
+    case "Soft Pastel Cover":
+    case "Lavicia Cover":
+    case "Royal Gold Cover":
     case "Javanese Cover":
     case "Emerald Cover":
     case "Bali Cover":
     case "Cover":
       return "cover";
+    case "Elegan Brown Opening":
+    case "Navy Elegant Opening":
+    case "Vina Opening":
+    case "Navya Opening":
+    case "Retro Opening":
+    case "Rustic Garden Opening":
+    case "Envelope Burgundy Opening":
+    case "Soft Pastel Opening":
+    case "Lavicia Opening":
+    case "Royal Gold Opening":
     case "Javanese Opening":
       case "Emerald Opening":
     case "Bali Opening":
@@ -96,52 +241,136 @@ function getSectionKeyFromDisplayName(displayName: string): SectionKey | null {
       return "opening";
     case "Javanese Tentang Acara":
       return "about";
+    case "Elegan Brown Couple":
+    case "Navy Elegant Couple":
+    case "Vina Couple":
+    case "Navya Couple":
+    case "Retro Couple":
+    case "Rustic Garden Couple":
+    case "Envelope Burgundy Couple":
+    case "Soft Pastel Couple":
+    case "Lavicia Couple":
+    case "Royal Gold Couple":
     case "Javanese Couple":
     case "Emerald Couple":
     case "Bali Couple":
     case "Bride and Groom":
       return "bride-groom";
+    case "Elegan Brown Event Details":
+    case "Navy Elegant Event Details":
+    case "Vina Event Details":
+    case "Navya Event Details":
+    case "Retro Event Details":
+    case "Rustic Garden Event Details":
+    case "Envelope Burgundy Event Details":
+    case "Soft Pastel Event Details":
+    case "Lavicia Event Details":
+    case "Royal Gold Event Details":
     case "Javanese Event Details":
     case "Emerald Event Details":
     case "Bali Event Details":
     case "Event Details":
       return "event-details";
+    case "Vina Location":
+    case "Navya Location":
+    case "Rustic Garden Location":
+    case "Envelope Burgundy Location":
+    case "Lavicia Location":
     case "Javanese Location":
     case "Emerald Location":
       return "location";
+    case "Navy Elegant RSVP":
+    case "Vina RSVP":
+    case "Navya RSVP":
+    case "Retro RSVP":
+    case "Rustic Garden RSVP":
+    case "Envelope Burgundy RSVP":
+    case "Soft Pastel RSVP":
+    case "Lavicia RSVP":
+    case "Royal Gold RSVP":
     case "Javanese RSVP":
     case "Emerald RSVP":
     case "Bali RSVP":
     case "RSVP":
       return "rsvp";
+    case "Elegan Brown Wishes":
+    case "Retro Wishes":
+    case "Soft Pastel Wishes":
+    case "Royal Gold Wishes":
     case "Javanese Wishes":
     case "Emerald Wishes":
     case "Bali Wishes":
       return "wishes";
+    case "Elegan Brown Gift":
+    case "Navy Elegant Gift":
+    case "Retro Gift":
+    case "Soft Pastel Gift":
+    case "Royal Gold Gift":
     case "Javanese Gift":
     case "Emerald Gift":
     case "Bali Gift":
     case "Digital Gift":
       return "digital-gift";
+    case "Elegan Brown Closing":
+    case "Navy Elegant Closing":
+    case "Vina Closing":
+    case "Navya Closing":
+    case "Retro Closing":
+    case "Rustic Garden Closing":
+    case "Envelope Burgundy Closing":
+    case "Soft Pastel Closing":
+    case "Lavicia Closing":
+    case "Royal Gold Closing":
     case "Javanese Closing":
     case "Emerald Closing":
     case "Bali Closing":
     case "Closing":
       return "closing";
+    case "Elegan Brown Countdown":
+    case "Navy Elegant Countdown":
+    case "Navya Countdown":
+    case "Retro Countdown":
+    case "Rustic Garden Countdown":
+    case "Soft Pastel Countdown":
+    case "Royal Gold Countdown":
     case "Javanese Countdown":
     case "Bali Countdown":
     case "Countdown":
       return "countdown";
+    case "Vina Rundown":
+    case "Navya Rundown":
+    case "Rustic Garden Rundown":
+    case "Envelope Burgundy Rundown":
+    case "Lavicia Rundown":
     case "Javanese Rundown":
       return "rundown";
+    case "Navya Story":
+    case "Retro Story":
+    case "Soft Pastel Story":
+    case "Royal Gold Story":
     case "Javanese About":
     case "Bali Story":
     case "Story":
       return "story";
+    case "Elegan Brown Gallery":
+    case "Navy Elegant Gallery":
+    case "Vina Gallery":
+    case "Navya Gallery":
+    case "Retro Gallery":
+    case "Rustic Garden Gallery":
+    case "Envelope Burgundy Gallery":
+    case "Soft Pastel Gallery":
+    case "Lavicia Gallery":
+    case "Royal Gold Gallery":
     case "Javanese Gallery":
     case "Bali Gallery":
     case "Gallery":
       return "gallery";
+    case "Vina Voice Note":
+    case "Navya Voice Note":
+    case "Rustic Garden Voice Note":
+    case "Envelope Burgundy Voice Note":
+    case "Lavicia Voice Note":
     case "Javanese Voice Note":
     case "Bali Voice Note":
       return "voice-note";
@@ -275,9 +504,76 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     themeParam === "javanese-elegant" ||
     themeParam === "javanesse" ||
     themeParam === "javanese";
+  const isRoyalGold =
+    themeParam === "royal-gold" ||
+    themeParam === "royal_gold" ||
+    themeParam === "royalgold";
+  const isLavicia = themeParam === "lavicia";
+  const isSoftPastelFloral =
+    themeParam === "soft-pastel-floral" ||
+    themeParam === "soft_pastel_floral" ||
+    themeParam === "softpastelfloral";
+  const isEnvelopeBurgundy =
+    themeParam === "envelope-burgundy" ||
+    themeParam === "envelope_burgundy" ||
+    themeParam === "envelopeburgundy";
+  const isRusticGarden =
+    themeParam === "rustic-garden" ||
+    themeParam === "rustic_garden" ||
+    themeParam === "rusticgarden";
+  const isRetro = themeParam === "retro";
+  const isNavya = themeParam === "navya";
+  const isVina = themeParam === "vina";
+  const isNavyElegant =
+    themeParam === "navy-elegant" ||
+    themeParam === "navy_elegant" ||
+    themeParam === "navyelegant";
+  const isEleganBrown =
+    themeParam === "elegan-brown" ||
+    themeParam === "elegan_brown" ||
+    themeParam === "eleganbrown";
+  const isSoftMoca =
+    themeParam === "soft-moca" ||
+    themeParam === "soft_moca" ||
+    themeParam === "softmoca";
 
-  // Active navigation tabs in Left Sidebar: "Konten" | "Widget"
-  const [activeTab, setActiveTab] = useState<"konten" | "widget">("konten");
+  // Native Figma width for template canvas inside phone screen
+  const builderDesignWidth =
+    isNavyElegant || isEleganBrown || isSoftMoca ? 585 : isVina ? 440 : 390;
+  const builderScreenRef = useRef<HTMLDivElement>(null);
+  const builderContentRef = useRef<HTMLDivElement>(null);
+  const [builderScale, setBuilderScale] = useState(0.9);
+  const [builderScaledHeight, setBuilderScaledHeight] = useState<number | undefined>(
+    undefined
+  );
+
+  // Onboarding Guide Modal (shown to subscribed users entering Page Builder)
+  const { activePackage } = usePartner();
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [dontShowGuideAgain, setDontShowGuideAgain] = useState(false);
+
+  useEffect(() => {
+    if (!activePackage) return;
+    try {
+      const dismissed = localStorage.getItem("inviteu_builder_guide_dismissed");
+      if (dismissed !== "true") {
+        setShowGuideModal(true);
+      }
+    } catch {
+      setShowGuideModal(true);
+    }
+  }, [activePackage]);
+
+  const handleDismissGuide = () => {
+    if (dontShowGuideAgain) {
+      try {
+        localStorage.setItem("inviteu_builder_guide_dismissed", "true");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setShowGuideModal(false);
+  };
 
   // Selected Section in Left Sidebar (Default: event-details)
   const [activeSection, setActiveSection] = useState<SectionKey>("event-details");
@@ -287,6 +583,31 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Track frame key version to re-render Craft canvas upon sidebar reordering
   const [frameVersion, setFrameVersion] = useState(0);
+
+  // Auto-scale Craft.js canvas to fit exact inner smartphone screen width (prevents right-edge clipping)
+  useEffect(() => {
+    const screenEl = builderScreenRef.current;
+    const contentEl = builderContentRef.current;
+    if (!screenEl || !contentEl) return;
+
+    const updateBuilderScale = () => {
+      const sw = screenEl.clientWidth || 351;
+      const nextScale = sw / builderDesignWidth;
+      setBuilderScale(nextScale);
+      const rawHeight = contentEl.scrollHeight;
+      if (rawHeight > 0) {
+        setBuilderScaledHeight(Math.ceil(rawHeight * nextScale));
+      }
+    };
+
+    updateBuilderScale();
+
+    const ro = new ResizeObserver(updateBuilderScale);
+    ro.observe(screenEl);
+    ro.observe(contentEl);
+
+    return () => ro.disconnect();
+  }, [builderDesignWidth, themeParam, frameVersion]);
 
   // Handle reorder from Canvas directly
   const handleCanvasReorder = useCallback((newOrderKeys: SectionKey[]) => {
@@ -312,6 +633,163 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Dynamic Reorderable Sections List
   const [sectionsList, setSectionsList] = useState<{ key: SectionKey; label: string }[]>(() => {
+    if (isSoftMoca) {
+      return [
+        { key: "cover", label: "Cover (Soft Moca)" },
+        { key: "opening", label: "Salam Sejahtera & Kutipan" },
+        { key: "bride-groom", label: "Mempelai (Stephanie & Kevin)" },
+        { key: "event-details", label: "Waktu & Tempat (Resepsi)" },
+        { key: "countdown", label: "Menuju Hari Bahagia (Countdown)" },
+        { key: "gallery", label: "Galeri Foto" },
+        { key: "digital-gift", label: "Hadiah Pernikahan" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
+    if (isEleganBrown) {
+      return [
+        { key: "cover", label: "Cover (Elegan Brown)" },
+        { key: "opening", label: "Kutipan & Salam (Markus 10:9)" },
+        { key: "bride-groom", label: "Mempelai (Luna & Max)" },
+        { key: "countdown", label: "Menuju Hari Bahagia (Countdown)" },
+        { key: "event-details", label: "Waktu & Tempat Acara" },
+        { key: "gallery", label: "Galeri Foto" },
+        { key: "wishes", label: "Buku Tamu (Ucapan & Doa)" },
+        { key: "digital-gift", label: "Amplop Digital" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
+    if (isNavyElegant) {
+      return [
+        { key: "cover", label: "Cover (Navy Elegant)" },
+        { key: "opening", label: "Salam Sejahtera (Opening)" },
+        { key: "bride-groom", label: "Mempelai (Felicia & Jonathan)" },
+        { key: "event-details", label: "Waktu & Tempat (Pemberkatan & Resepsi)" },
+        { key: "countdown", label: "Menuju Hari Bahagia (Countdown)" },
+        { key: "gallery", label: "Galeri Foto" },
+        { key: "digital-gift", label: "Hadiah Pernikahan" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
+    if (isVina) {
+      return [
+        { key: "cover", label: "Cover (Double-Door Arch)" },
+        { key: "opening", label: "Greeting / Opening (QS. Ar-Rum)" },
+        { key: "bride-groom", label: "Event Introduction (Mempelai)" },
+        { key: "event-details", label: "Save the Date (Akad & Resepsi)" },
+        { key: "rundown", label: "Susunan Acara (Agenda)" },
+        { key: "location", label: "Lokasi / Map" },
+        { key: "gallery", label: "Galeri" },
+        { key: "rsvp", label: "Konfirmasi Hadir (RSVP)" },
+        { key: "voice-note", label: "Pesan Personal (Suara/Video)" },
+        { key: "closing", label: "Closing / Footer" },
+      ];
+    }
+    if (isNavya) {
+      return [
+        { key: "cover", label: "Cover (Navya Arch)" },
+        { key: "opening", label: "Greeting (Opening)" },
+        { key: "story", label: "Getting Started (Carousel)" },
+        { key: "bride-groom", label: "The Groom & Bride" },
+        { key: "countdown", label: "Save The Date (Countdown)" },
+        { key: "event-details", label: "Holy Matrimony & Reception" },
+        { key: "rundown", label: "Rundown (Event Agenda)" },
+        { key: "location", label: "Location (Map)" },
+        { key: "gallery", label: "Snapshot of Love (Gallery)" },
+        { key: "rsvp", label: "RSVP" },
+        { key: "voice-note", label: "Personal Message (Voice/Video)" },
+        { key: "closing", label: "Closing (With Love & Gratitude)" },
+      ];
+    }
+    if (isRetro) {
+      return [
+        { key: "cover", label: "Cover (Retro Film & Polaroid)" },
+        { key: "opening", label: "Pembuka (Hello, you!)" },
+        { key: "bride-groom", label: "Mempelai (Pemeran Utama)" },
+        { key: "event-details", label: "Rangkaian Acara (Tiket Bioskop)" },
+        { key: "countdown", label: "Menuju Hari H (Countdown)" },
+        { key: "story", label: "Kisah Kami (Alur Cerita)" },
+        { key: "gallery", label: "Galeri Foto (Cuplikan Adegan)" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "wishes", label: "Ucapan & Doa (Kotak Surat)" },
+        { key: "digital-gift", label: "Kirim Hadiah (Kado)" },
+        { key: "closing", label: "Penutup (FIN. Terima Kasih)" },
+      ];
+    }
+    if (isRusticGarden) {
+      return [
+        { key: "cover", label: "Cover (Rustic Garden)" },
+        { key: "opening", label: "Greeting (Opening)" },
+        { key: "bride-groom", label: "Event Introduction (Mempelai)" },
+        { key: "countdown", label: "Hitung Mundur" },
+        { key: "event-details", label: "Event Details (Akad & Resepsi)" },
+        { key: "rundown", label: "Susunan Acara (Event Agenda)" },
+        { key: "location", label: "Lokasi Acara (Map)" },
+        { key: "gallery", label: "Gallery" },
+        { key: "rsvp", label: "RSVP (Konfirmasi Kehadiran)" },
+        { key: "voice-note", label: "Pesan Personal (Suara/Video)" },
+        { key: "closing", label: "Closing (Terima Kasih)" },
+      ];
+    }
+    if (isEnvelopeBurgundy) {
+      return [
+        { key: "cover", label: "Cover (Envelope Burgundy)" },
+        { key: "opening", label: "Greeting (Opening)" },
+        { key: "bride-groom", label: "Event Introduction (Mempelai)" },
+        { key: "event-details", label: "Save The Date & Acara" },
+        { key: "rundown", label: "Rundown Acara" },
+        { key: "location", label: "Lokasi Acara (Map)" },
+        { key: "gallery", label: "Gallery" },
+        { key: "rsvp", label: "RSVP (Konfirmasi Kehadiran)" },
+        { key: "voice-note", label: "Pesan Pribadi (Suara/Video)" },
+        { key: "closing", label: "Closing (Terima Kasih)" },
+      ];
+    }
+    if (isSoftPastelFloral) {
+      return [
+        { key: "cover", label: "Cover (Soft Pastel Floral)" },
+        { key: "opening", label: "Pembuka (Kami Mengundang)" },
+        { key: "bride-groom", label: "Mempelai (Nara & Dimas)" },
+        { key: "event-details", label: "Rangkaian Acara" },
+        { key: "countdown", label: "Menuju Hari Bahagia (Countdown)" },
+        { key: "story", label: "Kisah Kami" },
+        { key: "gallery", label: "Galeri" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "wishes", label: "Ucapan & Doa" },
+        { key: "digital-gift", label: "Kirim Hadiah" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
+    if (isLavicia) {
+      return [
+        { key: "cover", label: "Cover (Lavicia Hero)" },
+        { key: "opening", label: "Greeting (Opening)" },
+        { key: "bride-groom", label: "The Wedding Of (Mempelai)" },
+        { key: "event-details", label: "Save The Date, Akad & Resepsi" },
+        { key: "rundown", label: "Rundown (Event Agenda)" },
+        { key: "location", label: "Location (Map)" },
+        { key: "gallery", label: "Portraits of Us (Gallery)" },
+        { key: "rsvp", label: "RSVP (Attendance)" },
+        { key: "voice-note", label: "Personal Message (Voice/Video)" },
+        { key: "closing", label: "Closing (Thank You)" },
+      ];
+    }
+    if (isRoyalGold) {
+      return [
+        { key: "cover", label: "Cover (Royal Gold)" },
+        { key: "opening", label: "Pembuka (Kami Mengundang)" },
+        { key: "bride-groom", label: "Mempelai (Nara & Dimas)" },
+        { key: "event-details", label: "Rangkaian Acara" },
+        { key: "countdown", label: "Countdown Hari Bahagia" },
+        { key: "story", label: "Kisah Kami" },
+        { key: "gallery", label: "Galeri" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "wishes", label: "Ucapan & Doa" },
+        { key: "digital-gift", label: "Kirim Hadiah" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
     if (isJavanese) {
       return [
         { key: "cover", label: "Cover" },
@@ -382,7 +860,29 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Project title & status
   const [projectTitle, setProjectTitle] = useState(() =>
-    isJavanese
+    isSoftMoca
+      ? "Soft Moca - Stephanie & Kevin"
+      : isEleganBrown
+      ? "Elegan Brown - Luna & Max"
+      : isNavyElegant
+      ? "Navy Elegant - Felicia & Jonathan"
+      : isVina
+      ? "Vina - Fadli & Vina"
+      : isNavya
+      ? "Navya - Navya & Arien"
+      : isRetro
+      ? "Retro - Nara & Dimas"
+      : isRusticGarden
+      ? "Rustic Garden - Nara & Dimas"
+      : isEnvelopeBurgundy
+      ? "Envelope Burgundy - Elyana & Syahril"
+      : isSoftPastelFloral
+      ? "Soft Pastel Floral - Nara & Dimas"
+      : isLavicia
+      ? "Lavicia - Nadine & Dimas"
+      : isRoyalGold
+      ? "Royal Gold - Nara & Dimas"
+      : isJavanese
       ? "Javanese Elegant - Nara & Dimas"
       : isEmerald
       ? "Emerald Gold Basic - Angga & Shenina"
@@ -401,6 +901,1125 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Full form data synchronized across sections
   const [sectionData, setSectionData] = useState<any>(() => {
+    if (isSoftMoca) {
+      return {
+        cover: {
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Stephanie & Kevin",
+          eventDate: "Sabtu, 20 Maret 2027",
+          venue: "Nama Tempat · Kota",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+          openButtonText: "BUKA UNDANGAN",
+        },
+        opening: {
+          bismillah: "Markus 10:9",
+          salamTitle: "SALAM SEJAHTERA",
+          salamBody:
+            "Dengan memohon rahmat dan restu Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk berbagi sukacita di hari istimewa kami.",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "Mempelai",
+          brideFullName: "STEPHANIE",
+          brideParents: "Bapak Nama Ayah\n& Ibu Nama Ibu",
+          brideImage: "/templates/soft_moca/bride-photo.png",
+          groomFullName: "KEVIN",
+          groomParents: "Bapak Nama Ayah\n& Ibu Nama Ibu",
+          groomImage: "/templates/soft_moca/groom-photo.png",
+        },
+        eventDetails: {
+          tagline: "WAKTU & TEMPAT",
+          title: "Waktu & Tempat",
+          akadTitle: "RESEPSI",
+          akadDate: "Sabtu, 20 Maret 2027",
+          akadTime: "Pukul 18.00 WIB",
+          akadVenue: "Nama Tempat",
+          akadAddress: "Jl. Alamat Lengkap, Kota",
+          resepsiTitle: "RESEPSI",
+          resepsiDate: "Sabtu, 20 Maret 2027",
+          resepsiTime: "Pukul 18.00 WIB",
+          resepsiVenue: "Nama Tempat",
+          resepsiAddress: "Jl. Alamat Lengkap, Kota",
+        },
+        countdown: {
+          tagline: "MENUJU HARI BAHAGIA",
+          title: "Menuju Hari Bahagia",
+          targetDate: "2027-03-20T18:00",
+          days: "145",
+          hours: "08",
+          minutes: "32",
+          seconds: "15",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "Galeri",
+          videoUrl: "",
+          images: [],
+        },
+        gift: {
+          tagline: "HADIAH PERNIKAHAN",
+          title: "Hadiah Pernikahan",
+          introText:
+            "Doa restu Anda adalah hadiah terindah. Bila ingin memberi tanda kasih, dapat melalui:",
+          bankName: "BANK NAMA",
+          accountNumber: "0000 0000 0000",
+          accountHolder: "Stephanie",
+          bank1Name: "BANK NAMA",
+          bank1Account: "0000 0000 0000",
+          bank1Holder: "Stephanie",
+        },
+        rsvp: {
+          tagline: "KONFIRMASI KEHADIRAN",
+          title: "Konfirmasi Kehadiran",
+          subtitle: "Tulis ucapan & doa serta konfirmasi kehadiran Anda.",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message: "Atas kehadiran dan doa restu Anda",
+          coupleName: "Stephanie & Kevin",
+        },
+      };
+    }
+    if (isEleganBrown) {
+      return {
+        cover: {
+          theWeddingOf: "The Wedding of",
+          coupleTitle: "Luna & Max",
+          eventDate: "KAMIS, 29 OKTOBER 2026",
+          venue: "Br. Pande, Desa Abiansemal, Kab. Badung",
+          inviteeBadge: "Kepada Yth.",
+          inviteeName: "Nama Tamu",
+          openButtonText: "BUKA UNDANGAN",
+        },
+        opening: {
+          bismillah: "Markus 10:9",
+          salamTitle:
+            "“Apa yang telah dipersatukan Allah,\njanganlah diceraikan manusia.”\nMarkus 10:9",
+          salamBody:
+            "Dengan penuh rasa syukur dan kebahagiaan, kami mengundang Anda untuk hadir dan berbagi sukacita di hari istimewa kami.",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "Mempelai",
+          brideFullName: "Luna Maya Sugeng S.Pd",
+          brideParents:
+            "Putri Pertama dari pasangan\nUut Bambang Sugeng\n&\nDesa Maya Waltaurd Maiyer\nBr. Angseri, Desa Angseri, Kec. Baturiti, Kab. Tabanan",
+          brideImage: "/templates/elegan_brown/bride-photo.png",
+          groomFullName: "Maxime Bouttier S.Pd",
+          groomParents:
+            "Putra Pertama dari pasangan\nPatrice Bouttier\n&\nSiti Purwanti (Alm)\nBr. Angseri, Desa Angseri, Kec. Baturiti, Kab. Tabanan",
+          groomImage: "/templates/elegan_brown/groom-photo.png",
+        },
+        countdown: {
+          tagline: "MENUJU HARI BAHAGIA",
+          title: "Menuju Hari Bahagia",
+          targetDate: "2027-10-29T11:00",
+          days: "2",
+          hours: "5",
+          minutes: "42",
+          seconds: "8",
+        },
+        eventDetails: {
+          tagline: "WAKTU & TEMPAT",
+          title: "Waktu & Tempat",
+          akadTitle: "KAMIS",
+          akadDate: "29 Oktober 2026",
+          akadTime: "11:00 Wita s/d Selesai",
+          akadVenue: "Bertempat di",
+          akadAddress: "Br. Pande, Desa Abiansemal, Kab. Badung",
+          resepsiTitle: "RESEPSI",
+          resepsiDate: "29 Oktober 2026",
+          resepsiTime: "11:00 Wita s/d Selesai",
+          resepsiVenue: "Bertempat di",
+          resepsiAddress: "Br. Pande, Desa Abiansemal, Kab. Badung",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "Galeri",
+          videoUrl: "",
+          images: [],
+        },
+        wishes: {
+          tagline: "BUKU TAMU",
+          title: "Buku Tamu",
+        },
+        gift: {
+          tagline: "AMPLOP DIGITAL",
+          title: "Amplop Digital",
+          introText:
+            "Doa restu Bapak/Ibu/Saudara/i adalah hadiah terindah bagi kami. Bila ingin memberikan tanda kasih, dapat melalui rekening berikut:",
+          bankName: "BANK BCA",
+          accountNumber: "1234 5678 90",
+          accountHolder: "Luna Maya Sugeng",
+          bank1Name: "BANK BCA",
+          bank1Account: "1234 5678 90",
+          bank1Holder: "Luna Maya Sugeng",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan kebahagiaan dan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+          coupleName: "Luna & Max",
+        },
+      };
+    }
+    if (isNavyElegant) {
+      return {
+        cover: {
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Felicia & Jonathan",
+          eventDate: "SABTU · 20 · 03 · 2027",
+          venue: "Nama Tempat · Kota",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+          openButtonText: "BUKA UNDANGAN",
+        },
+        opening: {
+          bismillah: "SALAM SEJAHTERA",
+          salamTitle: "SALAM SEJAHTERA",
+          salamBody:
+            "Dengan memohon rahmat dan restu Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir pada hari bahagia kami.",
+          quoteText:
+            "“Apa yang telah dipersatukan Allah,\njanganlah diceraikan manusia.”",
+          quoteSource: "Markus 10:9",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "Mempelai",
+          brideFullName: "FELICIA",
+          brideParents: "Bapak Nama Ayah\n& Ibu Nama Ibu",
+          brideImage: "/templates/navy_elegant/bride-photo.png",
+          groomFullName: "JONATHAN",
+          groomParents: "Bapak Nama Ayah\n& Ibu Nama Ibu",
+          groomImage: "/templates/navy_elegant/groom-photo.png",
+        },
+        eventDetails: {
+          tagline: "WAKTU & TEMPAT",
+          title: "Waktu & Tempat",
+          akadTitle: "PEMBERKATAN",
+          akadDate: "Sabtu, 20 Maret 2027",
+          akadTime: "Pukul 10.00 WIB",
+          akadVenue: "Nama Tempat",
+          akadAddress: "Jl. Alamat Lengkap, Kota",
+          resepsiTitle: "RESEPSI",
+          resepsiDate: "Sabtu, 20 Maret 2027",
+          resepsiTime: "Pukul 18.00 WIB",
+          resepsiVenue: "Nama Tempat",
+          resepsiAddress: "Jl. Alamat Lengkap, Kota",
+        },
+        countdown: {
+          tagline: "MENUJU HARI BAHAGIA",
+          title: "Menuju Hari Bahagia",
+          targetDate: "2027-03-20T10:00",
+          days: "145",
+          hours: "08",
+          minutes: "32",
+          seconds: "15",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "Galeri",
+          videoUrl: "",
+          images: [],
+        },
+        gift: {
+          tagline: "HADIAH PERNIKAHAN",
+          title: "Hadiah Pernikahan",
+          introText:
+            "Doa restu Anda adalah hadiah terindah. Bila ingin memberi tanda kasih, dapat melalui:",
+          bankName: "BANK NAMA",
+          accountNumber: "0000 0000 0000",
+          accountHolder: "Felicia",
+          bank1Name: "BANK NAMA",
+          bank1Account: "0000 0000 0000",
+          bank1Holder: "Felicia",
+        },
+        rsvp: {
+          tagline: "KONFIRMASI KEHADIRAN",
+          title: "Konfirmasi Kehadiran",
+          deadline: "Mohon konfirmasi kehadiran Anda",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan kehormatan bagi kami atas kehadiran dan doa restu Anda.",
+          coupleName: "FELICIA & JONATHAN",
+        },
+      };
+    }
+    if (isVina) {
+      return {
+        cover: {
+          theWeddingOf: "The wedding of",
+          coupleTitle: "Fadli & Vina",
+          groomName: "Fadli",
+          brideName: "Vina",
+          eventDate: "Sabtu, 14 Agustus 2027",
+          venue: "Gedung Serbaguna Sabuga, Kota Bandung",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Tamu Undangan",
+          openButtonText: "Buka undangan",
+        },
+        opening: {
+          bismillah: "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم",
+          quoteText:
+            "“Dan di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri.”",
+          quoteSource: "QS. Ar-Rum: 21",
+          salamTitle: "Assalamu’alaikum Warahmatullahi Wabarakatuh",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Tamu Undangan",
+          salamBody:
+            "Dengan memohon rahmat dan rida Allah SWT, kami bermaksud mengundang Anda untuk menghadiri acara pernikahan kami.",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "Dua Hati, Satu Langkah",
+          introText:
+            "Setelah bertahun-tahun saling menguatkan, kami memutuskan melangkah ke jenjang pernikahan. Hadirlah di hari bahagia kami dan sertakan doa terbaik Anda.",
+          groomShortName: "Fadli",
+          groomFullName: "Muhammad Fadli, S.Kom.",
+          groomParents: "Putra pertama Bapak H. Ahmad Syarif & Ibu Hj. Nurlaila",
+          brideShortName: "Vina",
+          brideFullName: "Vina Aulia Rahma, S.Psi.",
+          brideParents: "Putri kedua Bapak Budi Santoso & Ibu Rina Marlina",
+        },
+        eventDetails: {
+          tagline: "SAVE THE DATE",
+          title: "Save the Date",
+          eventDate: "Sabtu, 14 Agustus 2027",
+          akadTitle: "Akad Nikah",
+          akadDate: "Sabtu, 14 Agustus 2027",
+          akadTime: "09:00 – 10:00 WIB",
+          akadVenue: "Masjid Raya Al-Falah",
+          akadAddress: "Jl. Merdeka No. 12, Kota Bandung",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "Sabtu, 14 Agustus 2027",
+          resepsiTime: "11:00 – 14:00 WIB",
+          resepsiVenue: "Gedung Serbaguna Sabuga",
+          resepsiAddress: "Jl. Tamansari No. 73, Kota Bandung",
+        },
+        rundown: {
+          tagline: "AGENDA ACARA",
+          title: "Susunan Acara",
+          items: [
+            { time: "08:30", title: "Tamu dan keluarga tiba", desc: "Registrasi tamu" },
+            { time: "09:00", title: "Akad nikah", desc: "Prosesi ijab kabul" },
+            { time: "11:00", title: "Resepsi dibuka", desc: "Gedung Serbaguna Sabuga" },
+            { time: "12:00", title: "Makan siang bersama", desc: "Ramah tamah" },
+            { time: "14:00", title: "Acara selesai", desc: "Penutup & doa" },
+          ],
+        },
+        location: {
+          tagline: "LOKASI ACARA",
+          title: "Lokasi",
+          venueName: "Gedung Serbaguna Sabuga",
+          address: "Gedung Serbaguna Sabuga, Jl. Tamansari No. 73, Kota Bandung",
+          buttonText: "Buka Google Maps",
+          mapsUrl: "https://maps.google.com",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "Galeri",
+          subtitle: "Potret perjalanan kami, dari 2021 sampai hari ini.",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "KONFIRMASI HADIR",
+          title: "Konfirmasi Hadir",
+          subtitle: "Kabari kami agar persiapan berjalan lancar.",
+          deadline: "Kabari kami agar persiapan berjalan lancar.",
+          buttonText: "Kirim konfirmasi",
+        },
+        voiceNote: {
+          tagline: "PESAN PERSONAL",
+          title: "Pesan Personal",
+          subtitle: "Rekam suara atau video singkat untuk kami, maksimal 10 detik.",
+          desc: "Rekam suara atau video singkat untuk kami, maksimal 10 detik.",
+        },
+        closing: {
+          title: "Kami yang berbahagia",
+          message:
+            "Merupakan kehormatan dan kebahagiaan bagi kami apabila Anda berkenan hadir dan memberikan doa restu. Terima kasih.",
+          coupleName: "Fadli & Vina",
+          familyCredit: "Keluarga H. Ahmad Syarif & Keluarga Budi Santoso",
+        },
+      };
+    }
+    if (isNavya) {
+      return {
+        cover: {
+          tagline: "We're Getting Married",
+          theWeddingOf: "We're Getting Married",
+          coupleTitle: "Navya & Arien",
+          weddingDate: "Sunday, 28 December 2025",
+          eventDate: "Sunday, 28 December 2025",
+          venue: "Ballroom Hotel Grand Dafam Q",
+          inviteeBadge: "Kepada Yth.",
+          inviteeName: "[Nama Tamu]",
+          openButtonText: "Buka Undangan",
+        },
+        opening: {
+          bismillah: "You’re invited to our wedding ceremony",
+          salamTitle: "You’re invited to our wedding ceremony",
+          inviteeName: "[Nama Tamu]",
+          salamBody:
+            "It is with deepest pride and greatest pleasure that we welcome you to the marriage of",
+          coupleSign: "Navya & Arien",
+        },
+        story: {
+          tagline: "GETTING STARTED",
+          heading: "Getting Started",
+          storyBertemu:
+            "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit. Donec suscipit vehicula\nmaximus.",
+          storyDekat:
+            "Every conversation turned into shared laughter,\nand every quiet moment brought our hearts\ncloser together.",
+          storyMelamar:
+            "With the blessing of our beloved families,\nwe promised to walk hand in hand into\nforever.",
+        },
+        couple: {
+          tagline: "THE GROOM & BRIDE",
+          title: "The Groom & Bride",
+          brideFullName: "Navya Naveli",
+          brideParents: "The Daughter Of\nMr. Luis & Mrs. Angel",
+          brideImage: "/templates/navya/profil-navya.png",
+          groomFullName: "Arien Saputra",
+          groomParents: "The Son Of\nMr. Luis & Mrs. Angel",
+          groomImage: "/templates/navya/profil-arien.png",
+        },
+        countdown: {
+          tagline: "SAVE THE DATE",
+          title: "Save The Date",
+          targetDate: "2026-12-28T08:00",
+          days: "30",
+          hours: "19",
+          minutes: "56",
+          seconds: "21",
+        },
+        eventDetails: {
+          tagline: "EVENT DETAILS",
+          title: "Holy Matrimony & Reception",
+          akadTitle: "Holy Matrimony",
+          akadDate: "SUNDAY, 28 DECEMBER 2025",
+          akadTime: "08.00 - 10.00 WITA",
+          akadVenue: "Ballroom Hotel Grand Dafam Q",
+          akadAddress: "Jln. Lorem ipsum is a placeh",
+          resepsiTitle: "Reception",
+          resepsiDate: "SUNDAY, 28 DECEMBER 2025",
+          resepsiTime: "12.00 - 15.00 WITA",
+          resepsiVenue: "Ballroom Hotel Grand Dafam Q",
+          resepsiAddress: "Jln. Lorem ipsum is a placeh",
+        },
+        rundown: {
+          tagline: "The flow of our special day",
+          title: "Rundown",
+          items: [
+            { time: "07.30", title: "Guest Arrival", desc: "Welcome drinks and registration" },
+            { time: "08.00", title: "Holy Matrimony", desc: "Ballroom Hotel Grand Dafam Q" },
+            { time: "10.00", title: "Family Photo Session", desc: "With family and relatives" },
+            { time: "12.00", title: "Reception Begins", desc: "Ballroom Hotel Grand Dafam Q" },
+            { time: "13.00", title: "Lunch Together", desc: "A meal for all our guests" },
+            { time: "15.00", title: "Closing", desc: "Prayers and thank you" },
+          ],
+        },
+        location: {
+          tagline: "Holy Matrimony and Reception are held at the same venue",
+          title: "Location",
+          venueName: "Ballroom Hotel Grand Dafam Q",
+          address: "Jln. Lorem ipsum is a placeholder",
+          mapsUrl: "https://maps.google.com",
+        },
+        gallery: {
+          tagline: "Moments we cherish together",
+          title: "Snapshot of Love",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "RSVP",
+          title: "RSVP",
+          deadline: "Kindly let us know if you can join us",
+        },
+        voiceNote: {
+          tagline: "PERSONAL MESSAGE",
+          title: "Personal Message",
+          desc: "Record a short voice or video message for the couple (maximum 10 seconds).",
+        },
+        closing: {
+          title: "With love and gratitude,",
+          message:
+            "It will be a joy for us if you are still willing to be present on this happy day. Thank you for all the words, prayers and attention given. See you on our special day!",
+          coupleName: "Navya & Arien",
+          contactPerson: "For more information: [Organizer contact]",
+        },
+      };
+    }
+    if (isRetro) {
+      return {
+        cover: {
+          tagline: "— THE WEDDING OF —",
+          theWeddingOf: "— THE WEDDING OF —",
+          coupleTitle: "NARA & DIMAS",
+          subtitle: "are getting married",
+          weddingDate: "20 · 03 · '27",
+          eventDate: "20 · 03 · '27",
+          locationText: "Taman Bunga Cibodas, Cianjur",
+          venue: "Taman Bunga Cibodas, Cianjur",
+          guestLabel: "ADMIT :",
+          inviteeBadge: "ADMIT :",
+          guestPlaceholder: "Nama Tamu",
+          inviteeName: "Nama Tamu",
+          buttonText: "BUKA UNDANGAN  →",
+          openButtonText: "BUKA UNDANGAN  →",
+        },
+        opening: {
+          bismillah: "KAMU DIUNDANG",
+          tagline: "KAMU DIUNDANG",
+          salamTitle: "Hello, you!",
+          title: "Hello, you!",
+          salamBody:
+            "Dengan penuh sukacita kami mengundang Bapak/Ibu/Saudara/i untuk menyaksikan satu bab baru dalam cerita kami.",
+          message:
+            "Dengan penuh sukacita kami mengundang Bapak/Ibu/Saudara/i untuk menyaksikan satu bab baru dalam cerita kami.",
+        },
+        couple: {
+          tagline: "PEMERAN UTAMA",
+          title: "Mempelai",
+          brideFullName: "NARA AYU PRAMESTI",
+          brideParents: "Putri kedua Bapak Hartono & Ibu Wulandari",
+          groomFullName: "DIMAS ADI PRATAMA",
+          groomParents: "Putra pertama Bapak Slamet Widodo & Ibu Sri Rahayu",
+        },
+        eventDetails: {
+          tagline: "JADWAL TAYANG",
+          title: "Rangkaian Acara",
+          akadTitle: "AKAD NIKAH",
+          akadDate: "SABTU, 20 MARET 2027",
+          akadTime: "08.00 – 10.00 WIB",
+          akadVenue: "Taman Bunga Cibodas",
+          akadAddress: "Jl. Raya Cibodas No. 7, Cianjur",
+          resepsiTitle: "RESEPSI",
+          resepsiDate: "SABTU, 20 MARET 2027",
+          resepsiTime: "11.00 – 14.00 WIB",
+          resepsiVenue: "Taman Bunga Cibodas",
+          resepsiAddress: "Jl. Raya Cibodas No. 7, Cianjur",
+        },
+        countdown: {
+          tagline: "SEGERA TAYANG",
+          title: "Menuju Hari H",
+          targetDate: "2027-03-20T08:00",
+          days: "151",
+          hours: "20",
+          minutes: "15",
+          seconds: "39",
+        },
+        story: {
+          tagline: "ALUR CERITA",
+          heading: "Kisah Kami",
+          storyBertemu:
+            "Kami bertemu di bangku paling belakang bioskop kampus. Filmnya sudah lupa, tapi obrolan sepanjang pemutaran tidak pernah lupa.",
+          storyDekat:
+            "Dari bertukar kaset lagu favorit hingga berjalan sore menyusuri kota tua, setiap langkah terasa seperti adegan film yang tak ingin usai.",
+          storyMelamar:
+            "Di bawah lampu hangat kedai kopi langganan dan disaksikan kedua keluarga, kami sepakat menulis babak baru untuk selamanya.",
+        },
+        gallery: {
+          tagline: "CUPLIKAN ADEGAN",
+          title: "Galeri Foto",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "RESERVASI KURSI",
+          title: "Konfirmasi Kehadiran",
+          deadline: "Mohon konfirmasi sebelum 10 Maret 2027",
+        },
+        wishes: {
+          tagline: "KOTAK SURAT",
+          title: "Ucapan & Doa",
+        },
+        gift: {
+          tagline: "KADO",
+          title: "Kirim Hadiah",
+          introText:
+            "Kehadiran Anda sudah cukup. Bila ingin berbagi kebahagiaan, dapat melalui rekening berikut.",
+          bankName: "BCA",
+          accountHolder: "Dimas Adi Pratama",
+          accountNumber: "1234 5678 90",
+          bank1Name: "BCA",
+          bank1Holder: "Dimas Adi Pratama",
+          bank1Account: "1234 5678 90",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan kehormatan bagi kami apabila Anda berkenan hadir dan memberikan doa restu.",
+          coupleName: "NARA & DIMAS",
+        },
+      };
+    }
+    if (isRusticGarden) {
+      return {
+        cover: {
+          tagline: "THE WEDDING OF",
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Putri & Dimas",
+          weddingDate: "Sabtu, 20 Maret 2027",
+          eventDate: "Sabtu, 20 Maret 2027",
+          locationText: "Rumah Kebun · Bogor",
+          venue: "Rumah Kebun · Bogor",
+          guestLabel: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          guestPlaceholder: "Nama Tamu",
+          inviteeName: "Nama Tamu",
+          buttonText: "Buka Undangan",
+          openButtonText: "Buka Undangan",
+        },
+        opening: {
+          bismillah: "DENGAN HORMAT",
+          salamTitle: "Assalamu'alaikum Warahmatullahi Wabarakatuh",
+          salamBody:
+            "Dengan memohon rahmat dan ridha Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada acara pernikahan kami.",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeName: "Nama Tamu",
+          inviteeNote: "di tempat",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "Pernikahan Nara & Dimas",
+          introText:
+            "Dan di antara tanda-tanda (kebesaran)-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya.",
+          verseSource: "QS. Ar-Rum: 21",
+          badge1: "Acara di Kebun Terbuka",
+          badge2: "Dresscode: Earth Tone",
+          brideShortName: "Putri",
+          brideFullName: "Nara Ayu Pramesti",
+          brideParents: "Putri kedua Bapak Hartono & Ibu Wulandari",
+          brideImage: "/templates/rustic-garden/foto-putri.png",
+          groomShortName: "Dimas",
+          groomFullName: "Dimas Adi Pratama",
+          groomParents: "Putra pertama Bapak Slamet Widodo & Ibu Sri Rahayu",
+          groomImage: "/templates/rustic-garden/foto-dimas.png",
+        },
+        countdown: {
+          tagline: "MENUJU HARI BAHAGIA",
+          title: "Hitung Mundur",
+          targetDate: "2027-03-20T08:00",
+          days: "151",
+          hours: "20",
+          minutes: "15",
+          seconds: "39",
+        },
+        eventDetails: {
+          tagline: "RANGKAIAN ACARA",
+          title: "Rangkaian Acara",
+          akadTitle: "Akad Nikah",
+          akadDate: "Sabtu, 20 Maret 2027",
+          akadTime: "08.00 – 10.00 WIB",
+          akadVenue: "Rumah Kebun Bogor",
+          akadAddress: "Jl. Kebun Raya No. 12, Bogor",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "Sabtu, 20 Maret 2027",
+          resepsiTime: "11.00 – 14.00 WIB",
+          resepsiVenue: "Rumah Kebun Bogor",
+          resepsiAddress: "Jl. Kebun Raya No. 12, Bogor",
+        },
+        rundown: {
+          tagline: "RUNDOWN",
+          title: "Susunan Acara",
+          items: [
+            { time: "07.30", title: "Registrasi Tamu", desc: "Penyambutan & buku tamu" },
+            { time: "08.00", title: "Akad Nikah", desc: "Prosesi ijab kabul" },
+            { time: "10.00", title: "Sesi Foto Keluarga", desc: "Foto bersama keluarga inti" },
+            { time: "11.00", title: "Resepsi Dibuka", desc: "Ramah tamah di taman" },
+            { time: "12.00", title: "Jamuan Makan Siang", desc: "Hidangan kebun & musik akustik" },
+            { time: "14.00", title: "Penutup", desc: "Doa & ucapan terima kasih" },
+          ],
+        },
+        location: {
+          tagline: "LOKASI ACARA",
+          title: "Lokasi Acara",
+          venueName: "Rumah Kebun Bogor",
+          address: "Jl. Kebun Raya No. 12, Kota Bogor, Jawa Barat",
+          mapsUrl: "https://maps.google.com",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "Galeri Momen",
+          subtitle: "Potret perjalanan menuju hari bahagia",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "KONFIRMASI",
+          title: "Konfirmasi Kehadiran",
+          deadline: "Mohon konfirmasi sebelum 10 Maret 2027",
+          submitButtonText: "Kirim Konfirmasi",
+        },
+        voiceNote: {
+          tagline: "FITUR TAMBAHAN",
+          title: "Pesan Personal",
+          desc: "Tinggalkan ucapan dalam rekaman suara atau video singkat, maksimal 10 detik.",
+          submitButtonText: "Kirim Bersama RSVP",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+          salamClosing: "Wassalamu'alaikum Warahmatullahi Wabarakatuh",
+          coupleName: "Putri & Dimas",
+          dresscode: "Dresscode: Earth Tone / Linen",
+          eventNotes: "Acara berlangsung di area taman terbuka (outdoor).",
+          contactPerson: "Kontak keluarga: 0812-3456-7890",
+        },
+      };
+    }
+    if (isEnvelopeBurgundy) {
+      return {
+        cover: {
+          tagline: "The Wedding of",
+          theWeddingOf: "The Wedding of",
+          coupleTitle: "Elyana & Syahril",
+          weddingDate: "Kamis, 31 Desember 2026",
+          eventDate: "Kamis, 31 Desember 2026",
+          locationText: "Kediaman Mempelai Wanita, Jepara",
+          venue: "Kediaman Mempelai Wanita, Jepara",
+          guestLabel: "Kepada Yth:",
+          inviteeBadge: "Kepada Yth:",
+          guestPlaceholder: "Tamu Undangan",
+          inviteeName: "Tamu Undangan",
+          inviteMessage:
+            "Tanpa mengurangi rasa hormat, kami mengundang Anda untuk hadir di acara pernikahan kami.",
+          buttonText: "Buka Undangan",
+          openButtonText: "Buka Undangan",
+          heroImage: "/templates/envelope-burgundy/couple-photo.png",
+        },
+        opening: {
+          title: "Assalamualaikum Wr. Wb.",
+          salamTitle: "Assalamualaikum Wr. Wb.",
+          inviteeName: "[Nama Tamu]",
+          verse:
+            "Dengan memohon rahmat dan ridho Allah Subhanahu Wa Ta’ala, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri resepsi pernikahan kami.",
+          salamBody:
+            "Dengan memohon rahmat dan ridho Allah Subhanahu Wa Ta’ala, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri resepsi pernikahan kami.",
+        },
+        couple: {
+          title: "The Wedding of",
+          coupleHeadline: "Elyana & Syahril",
+          dateSubtitle: "Kamis, 31 Desember 2026",
+          introText:
+            "“Dan di antara tanda-tanda (kebesaran)-Nya adalah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya.”",
+          verseSource: "( Ar-Rum ayat 21 )",
+          brideShortName: "Elyana",
+          brideFullName: "Elyana Azkiya Nur",
+          brideParents: "Putri dari\nBapak Nasrudin Hatta & Ibu Elma Muna",
+          brideInstagram: "@elyana",
+          brideImage: "/templates/envelope-burgundy/foto-elyana.png",
+          groomShortName: "Syahril",
+          groomFullName: "Syahril Rendra Backhtiar",
+          groomParents: "Putra dari\nBapak Sufian Jadin & Ibu Elmira Ghendis",
+          groomInstagram: "@syahril",
+          groomImage: "/templates/envelope-burgundy/foto-syahril.png",
+        },
+        eventDetails: {
+          title: "Save The Date",
+          saveTheDateLabel: "Kamis, 31 Desember 2026",
+          countDays: "60",
+          countHours: "03",
+          countMinutes: "35",
+          countSeconds: "27",
+          akadTitle: "Akad Nikah",
+          akadDate: "Kamis, 31 Desember 2026",
+          akadTime: "Pukul 09:00 - 10.00 WIB",
+          akadVenue: "Kediaman Mempelai Wanita",
+          akadAddress: "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "Kamis, 31 Desember 2026",
+          resepsiTime: "Pukul 10:00 WIB - Selesai",
+          resepsiVenue: "Kediaman Mempelai Wanita",
+          resepsiAddress: "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara",
+          ngunduhTitle: "Ngunduh Mantu",
+          ngunduhDate: "Jumat, 1 Januari 2027",
+          ngunduhTime: "Pukul 15:00 WIB - Selesai",
+          ngunduhVenue: "Kediaman Mempelai Pria",
+          ngunduhAddress: "Jl. Raden Wijaya, Kedung Solo, Kec. Porong, Kab. Sidoarjo",
+        },
+        rundown: {
+          title: "Rundown Acara",
+          tagline: "Susunan kegiatan di hari bahagia kami",
+          items: [
+            { time: "08.30", title: "Registrasi tamu", desc: "Penyambutan dan pengisian buku tamu" },
+            { time: "09.00", title: "Akad Nikah", desc: "Kediaman Mempelai Wanita" },
+            { time: "10.00", title: "Resepsi dimulai", desc: "Ramah tamah bersama keluarga" },
+            { time: "12.00", title: "Santap bersama", desc: "Hidangan untuk seluruh tamu" },
+            { time: "13.30", title: "Penutup", desc: "Doa dan ucapan terima kasih" },
+          ],
+        },
+        location: {
+          title: "Lokasi Acara",
+          venueName: "Kediaman Mempelai Wanita",
+          address: "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara",
+          venue2Name: "Kediaman Mempelai Pria",
+          address2: "Jl. Raden Wijaya, Kedung Solo, Kec. Porong, Kab. Sidoarjo",
+          tagline: "AKAD NIKAH & RESEPSI",
+        },
+        gallery: {
+          title: "Gallery",
+          subtitle: "Momen kebersamaan kami",
+        },
+        rsvp: {
+          title: "RSVP",
+          subtitle: "Mohon konfirmasi kehadiran Anda",
+          submitButtonText: "Kirim",
+        },
+        voiceNote: {
+          title: "Pesan Pribadi",
+          subtitle: "Rekam pesan suara atau video singkat untuk kedua mempelai (maksimal 10 detik).",
+          submitButtonText: "Kirim Bersama RSVP",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Suatu kebahagiaan dan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+          salamClosing: "Wassalamualaikum Wr. Wb.",
+          coupleName: "Elyana & Syahril",
+          familyCredit: "Kami yang berbahagia, Keluarga Besar Mempelai",
+          contactInfo: "Informasi lebih lanjut: [Kontak penyelenggara]",
+        },
+      };
+    }
+    if (isSoftPastelFloral) {
+      return {
+        cover: {
+          tagline: "THE WEDDING OF",
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Nara & Dimas",
+          weddingDate: "Sabtu, 20 Maret 2027",
+          eventDate: "Sabtu, 20 Maret 2027",
+          locationText: "Taman Bunga Cibodas, Cianjur",
+          venue: "Taman Bunga Cibodas, Cianjur",
+          guestLabel: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          inviteeBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+          guestPlaceholder: "Nama Tamu",
+          inviteeName: "Nama Tamu",
+          buttonText: "Buka Undangan",
+          openButtonText: "Buka Undangan",
+          heroImage: "",
+        },
+        opening: {
+          title: "Kami Mengundang",
+          salamTitle: "Kami Mengundang",
+          message:
+            "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada hari bahagia kami.",
+          salamBody:
+            "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada hari bahagia kami.",
+        },
+        couple: {
+          tagline: "Mempelai",
+          title: "Mempelai",
+          sectionTitle: "Mempelai",
+          brideNick: "Nara",
+          brideTitle: "Nara",
+          brideName: "NARA AYU PRAMESTI",
+          brideFullName: "NARA AYU PRAMESTI",
+          brideParents: "Putri kedua Bapak Hartono\n& Ibu Wulandari",
+          brideImage: "",
+          groomNick: "Dimas",
+          groomTitle: "Dimas",
+          groomName: "DIMAS ADI PRATAMA",
+          groomFullName: "DIMAS ADI PRATAMA",
+          groomParents: "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu",
+          groomImage: "",
+        },
+        story: {
+          tagline: "Kisah Kami",
+          title: "Kisah Kami",
+          heading: "Kisah Kami",
+          story1Text:
+            "Kami bertemu di sebuah kelas melukis cat air di akhir pekan. Dari goresan warna yang saling bertumpuk, tumbuhlah cerita yang kini kami bawa ke pelaminan.",
+          storyBertemu:
+            "Kami bertemu di sebuah kelas melukis cat air di akhir pekan. Dari goresan warna yang saling bertumpuk, tumbuhlah cerita yang kini kami bawa ke pelaminan.",
+          storyDekat:
+            "Dari obrolan sore ditemani teh hangat hingga berbagi mimpi masa depan, langkah kami semakin seirama dan saling menguatkan satu sama lain.",
+          storyMelamar:
+            "Di bawah langit senja dan disaksikan keluarga tercinta, janji suci pun terucap untuk melangkah bersama menuju ikatan pernikahan.",
+        },
+        eventDetails: {
+          tagline: "Rangkaian Acara",
+          title: "Rangkaian Acara",
+          akadTitle: "Akad Nikah",
+          akadDate: "Sabtu, 20 Maret 2027",
+          akadTime: "08.00 – 10.00 WIB",
+          akadVenue: "Taman Bunga Cibodas",
+          akadAddress: "Jl. Raya Cibodas No. 7, Cianjur",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "Sabtu, 20 Maret 2027",
+          resepsiTime: "11.00 – 14.00 WIB",
+          resepsiVenue: "Taman Bunga Cibodas",
+          resepsiAddress: "Jl. Raya Cibodas No. 7, Cianjur",
+        },
+        countdown: {
+          tagline: "Menuju Hari Bahagia",
+          title: "Menuju Hari Bahagia",
+          targetDate: "2027-03-20T08:00",
+          days: "151",
+          hours: "20",
+          minutes: "15",
+          seconds: "39",
+        },
+        gallery: {
+          tagline: "Galeri",
+          title: "Galeri",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "Konfirmasi Kehadiran",
+          title: "Konfirmasi Kehadiran",
+          subtitle: "Mohon konfirmasi sebelum 10 Maret 2027",
+          deadline: "Mohon konfirmasi sebelum 10 Maret 2027",
+          buttonText: "Kirim Konfirmasi",
+        },
+        wishes: {
+          tagline: "Ucapan & Doa",
+          title: "Ucapan & Doa",
+          buttonText: "Kirim Ucapan",
+        },
+        gift: {
+          tagline: "Kirim Hadiah",
+          title: "Kirim Hadiah",
+          subtitle:
+            "Kehadiran Bapak/Ibu/Saudara/i sudah menjadi hadiah terindah. Bila berkenan berbagi kebahagiaan, dapat melalui:",
+          introText:
+            "Kehadiran Bapak/Ibu/Saudara/i sudah menjadi hadiah terindah. Bila berkenan berbagi kebahagiaan, dapat melalui:",
+          bankName: "BCA",
+          accountHolder: "Dimas Adi Pratama",
+          accountNumber: "1234 5678 90",
+          bank1Name: "BCA",
+          bank1Holder: "Dimas Adi Pratama",
+          bank1Account: "1234 5678 90",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+          coupleName: "Nara & Dimas",
+        },
+      };
+    }
+    if (isLavicia) {
+      return {
+        cover: {
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Nadine & Dimas",
+          eventDate: "December 31st, 2024",
+          venue: "Ballroom Hotel Grand Dafam Q",
+          inviteeBadge: "Kepada Yth.",
+          inviteeName: "[Nama Tamu]",
+          openButtonText: "Buka Undangan",
+          bismillah: "Assalamu’alaikum Warahmatullahi Wabarakatuh",
+          heroImage: "/templates/lavicia/cover-couple.jpg",
+        },
+        opening: {
+          bismillah: "Dear, [Nama Tamu]",
+          salamTitle: "Assalamu’alaikum Warahmatullahi Wabarakatuh",
+          salamBody:
+            "By the grace and blessing of Allah SWT, we warmly invite you to attend and share in the joyous celebration of our wedding.",
+          inviteeBadge: "Dear,",
+          inviteeName: "[Nama Tamu]",
+          inviteeNote: "",
+        },
+        couple: {
+          tagline: "THE WEDDING OF",
+          title: "The Wedding Of",
+          introText:
+            "With the blessing of Allah SWT and the prayers of our beloved parents, we joyfully unite in marriage:",
+          brideTitle: "THE BRIDE",
+          brideFullName: "Nadine Aurellia",
+          brideParents: "Putri Pertama dari\nBapak Mempelai & Ibu Mempelai",
+          brideInstagram: "@instagram",
+          brideImage: "/templates/lavicia/profile-nadine.png",
+          groomTitle: "THE GROOM",
+          groomFullName: "Dimas Anggara",
+          groomParents: "Putra Pertama dari\nBapak Mempelai & Ibu Mempelai",
+          groomInstagram: "@instagram",
+          groomImage: "/templates/lavicia/profile-dimas.png",
+        },
+        eventDetails: {
+          tagline: "SAVE THE DATE",
+          title: "Save The Date",
+          saveTheDateLabel: "December 31st, 2025",
+          countDays: "30",
+          countHours: "19",
+          countMinutes: "56",
+          countSeconds: "21",
+          akadTitle: "Akad Nikah",
+          akadDate: "Sabtu, 30 Desember 2024",
+          akadTime: "09.00 - 12.00",
+          akadVenue: "Ballroom Hotel Grand Dafam Q",
+          akadAddress: "Jln. Gatot Subroto",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "Sabtu, 30 Desember 2024",
+          resepsiTime: "09.00 - 12.00",
+          resepsiVenue: "Ballroom Hotel Grand Dafam Q",
+          resepsiAddress: "Jln. Gatot Subroto",
+        },
+        rundown: {
+          tagline: "The flow of our special day",
+          title: "Rundown",
+          items: [
+            { time: "08.30", title: "Guest Arrival", desc: "Welcome drink & registration" },
+            { time: "09.00", title: "Akad Nikah", desc: "Sacred marriage ceremony" },
+            { time: "10.30", title: "Family Photo Session", desc: "Blessings & group portraits" },
+            { time: "11.00", title: "Reception Begins", desc: "Grand entrance & luncheon" },
+            { time: "12.00", title: "Closing", desc: "Farewell & thank you" },
+          ],
+        },
+        location: {
+          tagline: "Akad Nikah and Resepsi are held at the same venue",
+          title: "Location",
+          venueName: "Ballroom Hotel Grand Dafam Q",
+          address: "Jln. Gatot Subroto",
+          mapsUrl: "https://maps.google.com",
+        },
+        gallery: {
+          tagline: "PORTRAITS OF US",
+          title: "Portraits of Us",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "RSVP",
+          title: "RSVP",
+          deadline: "Kindly confirm your attendance",
+        },
+        voiceNote: {
+          tagline: "PERSONAL MESSAGE",
+          title: "Personal Message",
+          desc: "Send a short voice or video note (max 10s) to share your warm wishes for the bride & groom",
+        },
+        closing: {
+          title: "Thank You",
+          message: "Wassalamu’alaikum Warahmatullahi Wabarakatuh",
+          coupleName: "Nadine & Dimas",
+          contactPerson: "For more information: [Organizer contact]",
+        },
+      };
+    }
+    if (isRoyalGold) {
+      return {
+        cover: {
+          theWeddingOf: "THE WEDDING OF",
+          coupleTitle: "Nara & Dimas",
+          eventDate: "SABTU, 20 MARET 2027",
+          venue: "Grand Ballroom, Jakarta",
+          inviteeBadge: "Kepada Yth.",
+          inviteeName: "Bapak / Ibu / Saudara/i",
+          openButtonText: "BUKA UNDANGAN",
+          bismillah: "DENGAN HORMAT",
+          heroImage: "",
+        },
+        opening: {
+          tagline: "DENGAN HORMAT",
+          bismillah: "DENGAN HORMAT",
+          salamTitle: "Kami Mengundang",
+          salamBody:
+            "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami bermaksud mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami.",
+          inviteeBadge: "Kepada Yth.",
+          inviteeName: "Bapak / Ibu / Saudara/i",
+          inviteeNote: "di tempat",
+        },
+        couple: {
+          tagline: "MEMPELAI",
+          title: "MEMPELAI",
+          introText: "",
+          brideTitle: "Nara",
+          brideFullName: "NARA AYU PRAMESTI",
+          brideParents: "Putri kedua Bapak Hartono & Ibu Wulandari",
+          brideInstagram: "",
+          brideImage: "",
+          groomTitle: "Dimas",
+          groomFullName: "DIMAS ADI PRATAMA",
+          groomParents: "Putra pertama Bapak Slamet Widodo & Ibu Sri Rahayu",
+          groomInstagram: "",
+          groomImage: "",
+        },
+        story: {
+          tagline: "KISAH KAMI",
+          heading: "KISAH KAMI",
+          storyBertemu:
+            "Pertemuan sederhana di sebuah acara kerja berubah menjadi obrolan panjang yang hangat.",
+          storyDekat:
+            "Banyak cerita, tawa, dan doa yang dibagi hingga kami yakin untuk melangkah bersama.",
+          storyMelamar:
+            "Di hadapan kedua keluarga, kami mengikat janji untuk menyatukan langkah menuju pernikahan.",
+        },
+        eventDetails: {
+          tagline: "RANGKAIAN ACARA",
+          title: "RANGKAIAN ACARA",
+          akadTitle: "Akad Nikah",
+          akadDate: "SABTU, 20 MARET 2027",
+          akadTime: "08.00 – 10.00 WIB",
+          akadVenue: "Grand Ballroom",
+          akadAddress: "Jl. Jenderal Sudirman No. 1, Jakarta",
+          resepsiTitle: "Resepsi",
+          resepsiDate: "SABTU, 20 MARET 2027",
+          resepsiTime: "11.00 – 14.00 WIB",
+          resepsiVenue: "Grand Ballroom",
+          resepsiAddress: "Jl. Jenderal Sudirman No. 1, Jakarta",
+        },
+        countdown: {
+          tagline: "MENUJU HARI BAHAGIA",
+          title: "MENUJU HARI BAHAGIA",
+          targetDate: "2027-03-20T08:00",
+          days: "151",
+          hours: "20",
+          minutes: "15",
+          seconds: "39",
+        },
+        gallery: {
+          tagline: "GALERI",
+          title: "GALERI",
+          videoUrl: "",
+          images: [],
+        },
+        rsvp: {
+          tagline: "KONFIRMASI KEHADIRAN",
+          title: "KONFIRMASI KEHADIRAN",
+          deadline: "Mohon konfirmasi sebelum 10 Maret 2027",
+        },
+        wishes: {
+          tagline: "UCAPAN & DOA",
+          title: "UCAPAN & DOA",
+          introText: "Tulis ucapan dan doa...",
+        },
+        gift: {
+          tagline: "KIRIM HADIAH",
+          title: "KIRIM HADIAH",
+          introText:
+            "Doa restu Anda adalah hadiah terindah. Namun bila ingin mengirimkan tanda kasih:",
+          bankName: "BCA",
+          accountHolder: "Dimas Adi Pratama",
+          accountNumber: "1234 5678 90",
+          bank1Name: "BCA",
+          bank1Holder: "Dimas Adi Pratama",
+          bank1Account: "1234 5678 90",
+        },
+        closing: {
+          title: "Terima Kasih",
+          message:
+            "Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+          coupleName: "Nara & Dimas",
+        },
+      };
+    }
     if (isJavanese) {
       return {
         cover: {
@@ -813,7 +2432,27 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
         const raw = localStorage.getItem("inviteu_partner_invitations_v5");
         const list = raw ? JSON.parse(raw) : [];
         const templateName =
-          initialTemplate === "javanesse-elegant" || initialTemplate === "javanese-elegant"
+          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+            ? "Elegan Brown"
+            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            ? "Navy Elegant"
+            : initialTemplate === "vina"
+            ? "Vina"
+            : initialTemplate === "navya"
+            ? "Navya"
+            : initialTemplate === "retro"
+            ? "Retro"
+            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            ? "Rustic Garden"
+            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            ? "Envelope Burgundy"
+            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            ? "Soft Pastel Floral"
+            : initialTemplate === "lavicia"
+            ? "Lavicia"
+            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            ? "Royal Gold"
+            : initialTemplate === "javanesse-elegant" || initialTemplate === "javanese-elegant"
             ? "Javanese Elegant"
             : initialTemplate === "emerald-gold-basic"
             ? "Emerald Gold Basic"
@@ -821,7 +2460,27 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             ? "Bali Tropical"
             : "Botanical Sage";
         const templateCover =
-          initialTemplate === "emerald-gold-basic"
+          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+            ? "/templates/elegan_brown/thumbnail.png"
+            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            ? "/templates/navy_elegant/thumbnail.png"
+            : initialTemplate === "vina"
+            ? "/templates/vina/thumbnail.png"
+            : initialTemplate === "navya"
+            ? "/templates/navya/thumbnail.png"
+            : initialTemplate === "retro"
+            ? "/templates/retro/thumbnail.png"
+            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            ? "/templates/rustic-garden/thumbnail.png"
+            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            ? "/templates/envelope-burgundy/thumbnail.png"
+            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            ? "/templates/soft_pastel_floral/thumbnail.png"
+            : initialTemplate === "lavicia"
+            ? "/templates/lavicia/thumbnail.png"
+            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            ? "/templates/royal_gold/thumbnail.png"
+            : initialTemplate === "emerald-gold-basic"
             ? "/templates/wedding/emerald-main.jpg"
             : "/templates/wedding/couple-main.jpg";
 
@@ -933,6 +2592,298 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Render Craft.js section based on key and theme
   const renderCraftSection = (key: SectionKey) => {
+    if (isSoftMoca) {
+      switch (key) {
+        case "cover":
+          return <CraftSoftMocaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftSoftMocaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftSoftMocaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftSoftMocaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftSoftMocaCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "gallery":
+          return <CraftSoftMocaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "digital-gift":
+          return <CraftSoftMocaGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "rsvp":
+          return <CraftSoftMocaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "closing":
+          return <CraftSoftMocaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isEleganBrown) {
+      switch (key) {
+        case "cover":
+          return <CraftEleganBrownCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftEleganBrownOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftEleganBrownCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftEleganBrownCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftEleganBrownEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "gallery":
+          return <CraftEleganBrownGallerySection key="gallery" {...sectionData.gallery} />;
+        case "wishes":
+          return <CraftEleganBrownWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftEleganBrownGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftEleganBrownClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isNavyElegant) {
+      switch (key) {
+        case "cover":
+          return <CraftNavyElegantCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftNavyElegantOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftNavyElegantCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftNavyElegantEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftNavyElegantCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "gallery":
+          return <CraftNavyElegantGallerySection key="gallery" {...sectionData.gallery} />;
+        case "digital-gift":
+          return <CraftNavyElegantGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "rsvp":
+          return <CraftNavyElegantRSVPSection key="rsvp" {...sectionData.rsvp} />;
+        case "closing":
+          return <CraftNavyElegantClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isVina) {
+      switch (key) {
+        case "cover":
+          return <CraftVinaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftVinaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftVinaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftVinaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftVinaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftVinaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftVinaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftVinaRSVPSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftVinaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftVinaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isNavya) {
+      switch (key) {
+        case "cover":
+          return <CraftNavyaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftNavyaOpeningSection key="opening" {...sectionData.opening} />;
+        case "story":
+          return <CraftNavyaStorySection key="story" {...sectionData.story} />;
+        case "bride-groom":
+          return <CraftNavyaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftNavyaCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftNavyaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftNavyaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftNavyaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftNavyaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftNavyaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftNavyaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftNavyaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRetro) {
+      switch (key) {
+        case "cover":
+          return <CraftRetroCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRetroOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRetroCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftRetroEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftRetroCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftRetroStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftRetroGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRetroRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftRetroWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftRetroGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftRetroClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRusticGarden) {
+      switch (key) {
+        case "cover":
+          return <CraftRusticGardenCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRusticGardenOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRusticGardenCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftRusticGardenCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftRusticGardenEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftRusticGardenRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftRusticGardenLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftRusticGardenGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRusticGardenRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftRusticGardenVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftRusticGardenClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isEnvelopeBurgundy) {
+      switch (key) {
+        case "cover":
+          return <CraftEnvelopeBurgundyCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftEnvelopeBurgundyOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftEnvelopeBurgundyCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftEnvelopeBurgundyEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftEnvelopeBurgundyRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftEnvelopeBurgundyLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftEnvelopeBurgundyGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftEnvelopeBurgundyRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftEnvelopeBurgundyVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftEnvelopeBurgundyClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isSoftPastelFloral) {
+      switch (key) {
+        case "cover":
+          return <CraftSoftPastelCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftSoftPastelOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftSoftPastelCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftSoftPastelEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftSoftPastelCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftSoftPastelStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftSoftPastelGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftSoftPastelRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftSoftPastelWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftSoftPastelGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftSoftPastelClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isLavicia) {
+      switch (key) {
+        case "cover":
+          return <CraftLaviciaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftLaviciaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftLaviciaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftLaviciaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftLaviciaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftLaviciaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftLaviciaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftLaviciaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftLaviciaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftLaviciaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRoyalGold) {
+      switch (key) {
+        case "cover":
+          return <CraftRoyalGoldCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRoyalGoldOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRoyalGoldCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftRoyalGoldEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftRoyalGoldCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftRoyalGoldStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftRoyalGoldGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRoyalGoldRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftRoyalGoldWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftRoyalGoldGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftRoyalGoldClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
     if (isJavanese) {
       switch (key) {
         case "cover":
@@ -1053,6 +3004,298 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Render Section in Full Preview Modal based on key
   const renderPreviewSection = (key: SectionKey) => {
+    if (isSoftMoca) {
+      switch (key) {
+        case "cover":
+          return <CraftSoftMocaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftSoftMocaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftSoftMocaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftSoftMocaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftSoftMocaCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "gallery":
+          return <CraftSoftMocaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "digital-gift":
+          return <CraftSoftMocaGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "rsvp":
+          return <CraftSoftMocaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "closing":
+          return <CraftSoftMocaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isEleganBrown) {
+      switch (key) {
+        case "cover":
+          return <CraftEleganBrownCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftEleganBrownOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftEleganBrownCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftEleganBrownCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftEleganBrownEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "gallery":
+          return <CraftEleganBrownGallerySection key="gallery" {...sectionData.gallery} />;
+        case "wishes":
+          return <CraftEleganBrownWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftEleganBrownGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftEleganBrownClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isNavyElegant) {
+      switch (key) {
+        case "cover":
+          return <CraftNavyElegantCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftNavyElegantOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftNavyElegantCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftNavyElegantEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftNavyElegantCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "gallery":
+          return <CraftNavyElegantGallerySection key="gallery" {...sectionData.gallery} />;
+        case "digital-gift":
+          return <CraftNavyElegantGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "rsvp":
+          return <CraftNavyElegantRSVPSection key="rsvp" {...sectionData.rsvp} />;
+        case "closing":
+          return <CraftNavyElegantClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isVina) {
+      switch (key) {
+        case "cover":
+          return <CraftVinaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftVinaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftVinaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftVinaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftVinaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftVinaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftVinaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftVinaRSVPSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftVinaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftVinaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isNavya) {
+      switch (key) {
+        case "cover":
+          return <CraftNavyaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftNavyaOpeningSection key="opening" {...sectionData.opening} />;
+        case "story":
+          return <CraftNavyaStorySection key="story" {...sectionData.story} />;
+        case "bride-groom":
+          return <CraftNavyaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftNavyaCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftNavyaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftNavyaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftNavyaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftNavyaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftNavyaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftNavyaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftNavyaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRetro) {
+      switch (key) {
+        case "cover":
+          return <CraftRetroCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRetroOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRetroCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftRetroEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftRetroCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftRetroStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftRetroGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRetroRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftRetroWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftRetroGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftRetroClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRusticGarden) {
+      switch (key) {
+        case "cover":
+          return <CraftRusticGardenCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRusticGardenOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRusticGardenCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "countdown":
+          return <CraftRusticGardenCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "event-details":
+          return <CraftRusticGardenEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftRusticGardenRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftRusticGardenLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftRusticGardenGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRusticGardenRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftRusticGardenVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftRusticGardenClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isEnvelopeBurgundy) {
+      switch (key) {
+        case "cover":
+          return <CraftEnvelopeBurgundyCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftEnvelopeBurgundyOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftEnvelopeBurgundyCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftEnvelopeBurgundyEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftEnvelopeBurgundyRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftEnvelopeBurgundyLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftEnvelopeBurgundyGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftEnvelopeBurgundyRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftEnvelopeBurgundyVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftEnvelopeBurgundyClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isSoftPastelFloral) {
+      switch (key) {
+        case "cover":
+          return <CraftSoftPastelCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftSoftPastelOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftSoftPastelCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftSoftPastelEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftSoftPastelCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftSoftPastelStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftSoftPastelGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftSoftPastelRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftSoftPastelWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftSoftPastelGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftSoftPastelClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isLavicia) {
+      switch (key) {
+        case "cover":
+          return <CraftLaviciaCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftLaviciaOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftLaviciaCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftLaviciaEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "rundown":
+          return <CraftLaviciaRundownSection key="rundown" {...sectionData.rundown} />;
+        case "location":
+          return <CraftLaviciaLocationSection key="location" {...sectionData.location} />;
+        case "gallery":
+          return <CraftLaviciaGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftLaviciaRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "voice-note":
+          return <CraftLaviciaVoiceNoteSection key="voice-note" {...sectionData.voiceNote} />;
+        case "closing":
+          return <CraftLaviciaClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
+    if (isRoyalGold) {
+      switch (key) {
+        case "cover":
+          return <CraftRoyalGoldCoverSection key="cover" {...sectionData.cover} />;
+        case "opening":
+          return <CraftRoyalGoldOpeningSection key="opening" {...sectionData.opening} />;
+        case "bride-groom":
+          return <CraftRoyalGoldCoupleSection key="bride-groom" {...sectionData.couple} />;
+        case "event-details":
+          return <CraftRoyalGoldEventDetailsSection key="event-details" {...sectionData.eventDetails} />;
+        case "countdown":
+          return <CraftRoyalGoldCountdownSection key="countdown" {...sectionData.countdown} />;
+        case "story":
+          return <CraftRoyalGoldStorySection key="story" {...sectionData.story} />;
+        case "gallery":
+          return <CraftRoyalGoldGallerySection key="gallery" {...sectionData.gallery} />;
+        case "rsvp":
+          return <CraftRoyalGoldRsvpSection key="rsvp" {...sectionData.rsvp} />;
+        case "wishes":
+          return <CraftRoyalGoldWishesSection key="wishes" {...sectionData.wishes} />;
+        case "digital-gift":
+          return <CraftRoyalGoldGiftSection key="digital-gift" {...sectionData.gift} />;
+        case "closing":
+          return <CraftRoyalGoldClosingSection key="closing" {...sectionData.closing} />;
+        default:
+          return null;
+      }
+    }
     if (isJavanese) {
       switch (key) {
         case "cover":
@@ -2152,6 +4395,130 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           CraftJavaneseWishesSection,
           CraftJavaneseGiftSection,
           CraftJavaneseClosingSection,
+          CraftRoyalGoldContainer,
+          CraftRoyalGoldCoverSection,
+          CraftRoyalGoldOpeningSection,
+          CraftRoyalGoldCoupleSection,
+          CraftRoyalGoldEventDetailsSection,
+          CraftRoyalGoldCountdownSection,
+          CraftRoyalGoldStorySection,
+          CraftRoyalGoldGallerySection,
+          CraftRoyalGoldRsvpSection,
+          CraftRoyalGoldWishesSection,
+          CraftRoyalGoldGiftSection,
+          CraftRoyalGoldClosingSection,
+          CraftLaviciaContainer,
+          CraftLaviciaCoverSection,
+          CraftLaviciaOpeningSection,
+          CraftLaviciaCoupleSection,
+          CraftLaviciaEventDetailsSection,
+          CraftLaviciaRundownSection,
+          CraftLaviciaLocationSection,
+          CraftLaviciaGallerySection,
+          CraftLaviciaRsvpSection,
+          CraftLaviciaVoiceNoteSection,
+          CraftLaviciaClosingSection,
+          CraftSoftPastelContainer,
+          CraftSoftPastelCoverSection,
+          CraftSoftPastelOpeningSection,
+          CraftSoftPastelCoupleSection,
+          CraftSoftPastelEventDetailsSection,
+          CraftSoftPastelCountdownSection,
+          CraftSoftPastelStorySection,
+          CraftSoftPastelGallerySection,
+          CraftSoftPastelRsvpSection,
+          CraftSoftPastelWishesSection,
+          CraftSoftPastelGiftSection,
+          CraftSoftPastelClosingSection,
+          CraftEnvelopeBurgundyContainer,
+          CraftEnvelopeBurgundyCoverSection,
+          CraftEnvelopeBurgundyOpeningSection,
+          CraftEnvelopeBurgundyCoupleSection,
+          CraftEnvelopeBurgundyEventDetailsSection,
+          CraftEnvelopeBurgundyRundownSection,
+          CraftEnvelopeBurgundyLocationSection,
+          CraftEnvelopeBurgundyGallerySection,
+          CraftEnvelopeBurgundyRsvpSection,
+          CraftEnvelopeBurgundyVoiceNoteSection,
+          CraftEnvelopeBurgundyClosingSection,
+          CraftRusticGardenContainer,
+          CraftRusticGardenCoverSection,
+          CraftRusticGardenOpeningSection,
+          CraftRusticGardenCoupleSection,
+          CraftRusticGardenCountdownSection,
+          CraftRusticGardenEventDetailsSection,
+          CraftRusticGardenRundownSection,
+          CraftRusticGardenLocationSection,
+          CraftRusticGardenGallerySection,
+          CraftRusticGardenRsvpSection,
+          CraftRusticGardenVoiceNoteSection,
+          CraftRusticGardenClosingSection,
+          CraftRetroContainer,
+          CraftRetroCoverSection,
+          CraftRetroOpeningSection,
+          CraftRetroCoupleSection,
+          CraftRetroEventDetailsSection,
+          CraftRetroCountdownSection,
+          CraftRetroStorySection,
+          CraftRetroGallerySection,
+          CraftRetroRsvpSection,
+          CraftRetroWishesSection,
+          CraftRetroGiftSection,
+          CraftRetroClosingSection,
+          CraftNavyaContainer,
+          CraftNavyaCoverSection,
+          CraftNavyaOpeningSection,
+          CraftNavyaStorySection,
+          CraftNavyaCoupleSection,
+          CraftNavyaCountdownSection,
+          CraftNavyaEventDetailsSection,
+          CraftNavyaRundownSection,
+          CraftNavyaLocationSection,
+          CraftNavyaGallerySection,
+          CraftNavyaRsvpSection,
+          CraftNavyaVoiceNoteSection,
+          CraftNavyaClosingSection,
+          CraftVinaContainer,
+          CraftVinaCoverSection,
+          CraftVinaOpeningSection,
+          CraftVinaCoupleSection,
+          CraftVinaEventDetailsSection,
+          CraftVinaRundownSection,
+          CraftVinaLocationSection,
+          CraftVinaGallerySection,
+          CraftVinaRSVPSection,
+          CraftVinaVoiceNoteSection,
+          CraftVinaClosingSection,
+          CraftNavyElegantContainer,
+          CraftNavyElegantCoverSection,
+          CraftNavyElegantOpeningSection,
+          CraftNavyElegantCoupleSection,
+          CraftNavyElegantEventDetailsSection,
+          CraftNavyElegantCountdownSection,
+          CraftNavyElegantGallerySection,
+          CraftNavyElegantGiftSection,
+          CraftNavyElegantRSVPSection,
+          CraftNavyElegantClosingSection,
+          CraftEleganBrownContainer,
+          CraftEleganBrownCoverSection,
+          CraftEleganBrownOpeningSection,
+          CraftEleganBrownCoupleSection,
+          CraftEleganBrownCountdownSection,
+          CraftEleganBrownEventDetailsSection,
+          CraftEleganBrownGallerySection,
+          CraftEleganBrownWishesSection,
+          CraftEleganBrownGiftSection,
+          CraftEleganBrownClosingSection,
+          CraftSoftMocaContainer,
+          CraftSoftMocaCoverSection,
+          CraftSoftMocaOpeningSection,
+          CraftSoftMocaCoupleSection,
+          CraftSoftMocaEventDetailsSection,
+          CraftSoftMocaCountdownSection,
+          CraftSoftMocaGallerySection,
+          CraftSoftMocaGiftSection,
+          CraftSoftMocaRsvpSection,
+          CraftSoftMocaClosingSection,
         }}
       >
         <CraftSyncController
@@ -2261,42 +4628,21 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           <aside className={`w-full xl:w-64 bg-[#2D1C15] text-white flex flex-col shrink-0 border-r border-[#432A20] z-20 ${
             mobileActivePanel === "structure" ? "flex" : "hidden xl:flex"
           }`}>
-            {/* Navigation Tabs */}
+            {/* Navigation Tab: Konten Only */}
             <div className="flex border-b border-[#432A20] px-4 pt-3 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setActiveTab("konten")}
-                className={`pb-2.5 px-3 transition-colors relative cursor-pointer ${
-                  activeTab === "konten" ? "text-white" : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
+              <div className="pb-2.5 px-3 text-white relative">
                 Konten
-                {activeTab === "konten" && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-full" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("widget")}
-                className={`pb-2.5 px-3 transition-colors relative cursor-pointer ${
-                  activeTab === "widget" ? "text-white" : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                Widget
-                {activeTab === "widget" && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-full" />
-                )}
-              </button>
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-full" />
+              </div>
             </div>
 
             {/* Content List Area */}
             <div className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin scrollbar-thumb-amber-900/50 pb-24 xl:pb-3">
-              {activeTab === "konten" ? (
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold px-2 py-1 flex items-center justify-between">
-                    <span>Struktur Halaman</span>
-                    <span className="text-[9px] text-amber-300 font-mono">Bisa Diurutkan ⠿</span>
-                  </p>
+              <div className="space-y-1">
+                <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold px-2 py-1 flex items-center justify-between">
+                  <span>Struktur Halaman</span>
+                  <span className="text-[9px] text-amber-300 font-mono">Bisa Diurutkan ⠿</span>
+                </p>
 
                   {sectionsList.map((sec, index) => {
                     const isActive = activeSection === sec.key;
@@ -2376,42 +4722,11 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                     );
                   })}
                 </div>
-              ) : (
-                <div className="space-y-2 p-1">
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold px-1">
-                    Widget Interaktif
-                  </p>
-                  {widgets.map((w) => (
-                    <div
-                      key={w.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 text-xs text-zinc-200"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <span>{w.icon}</span>
-                        <span>{w.name}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleWidget(w.id)}
-                        className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
-                          w.active ? "bg-[#E89F3C]" : "bg-zinc-600"
-                        }`}
-                      >
-                        <div
-                          className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                            w.active ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Bottom info tag */}
             <div className="p-3 border-t border-[#432A20] text-[10px] text-zinc-400 text-center">
-              Craft.js Interactive Builder · {isJavanese ? "Javanese Elegant" : isEmerald ? "Emerald Gold Basic" : isBali ? "Bali Tropical Luxury" : "Botanical Sage Green"}
+              Craft.js Interactive Builder · {isSoftMoca ? "Soft Moca" : isEleganBrown ? "Elegan Brown" : isNavyElegant ? "Navy Elegant" : isVina ? "Vina" : isNavya ? "Navya" : isRetro ? "Retro" : isRusticGarden ? "Rustic Garden" : isEnvelopeBurgundy ? "Envelope Burgundy" : isSoftPastelFloral ? "Soft Pastel Floral" : isLavicia ? "Lavicia" : isRoyalGold ? "Royal Gold" : isJavanese ? "Javanese Elegant" : isEmerald ? "Emerald Gold Basic" : isBali ? "Bali Tropical Luxury" : "Botanical Sage Green"}
             </div>
           </aside>
 
@@ -2440,12 +4755,35 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               <span>Edit Bagian Ini</span>
             </button>
 
-            {/* Smartphone Mockup (Black bezel, rounded chassis) - Fully responsive width */}
-            <div className="relative z-10 w-[280px] xs:w-[300px] sm:w-[380px] md:w-[414px] h-[550px] sm:h-[780px] md:h-[844px] max-h-[70vh] sm:max-h-[90vh] bg-black rounded-[38px] sm:rounded-[52px] p-2 sm:p-3 shadow-2xl flex flex-col border-[2.5px] border-zinc-800 my-auto transition-all duration-300">
+            {/* Smartphone Mockup (Black bezel, rounded chassis) - Locked 9:19.5 slender phone ratio */}
+            <div
+              style={{ aspectRatio: "9 / 19.5" }}
+              className="relative z-10 w-[280px] xs:w-[300px] sm:w-[340px] md:w-[360px] lg:w-[375px] max-w-[calc(100vw-32px)] h-auto bg-black rounded-[38px] sm:rounded-[50px] p-2 sm:p-3 shadow-2xl flex flex-col border-[2.5px] border-zinc-800 my-auto transition-all duration-300 shrink-0"
+            >
               {/* Inner Smartphone Screen */}
               <div
                 className={`relative w-full h-full rounded-[30px] sm:rounded-[38px] overflow-hidden flex flex-col ${
-                  isEmerald
+                  isSoftMoca
+                    ? "bg-[#f6f3f0]"
+                    : isNavyElegant
+                    ? "bg-[#1b2442]"
+                    : isVina
+                    ? "bg-[#fbf7f0]"
+                    : isNavya
+                    ? "bg-[#fbf9f2]"
+                    : isRetro
+                    ? "bg-[#1c1814]"
+                    : isRusticGarden
+                    ? "bg-[#d9ccb9]"
+                    : isEnvelopeBurgundy
+                    ? "bg-[#fff1f1]"
+                    : isSoftPastelFloral
+                    ? "bg-[#fff8f2]"
+                    : isLavicia
+                    ? "bg-[#f5f5f5]"
+                    : isRoyalGold
+                    ? "bg-[#0b1b3a]"
+                    : isEmerald
                     ? "bg-[#0f4a38]"
                     : isBali
                     ? "bg-[#102218]"
@@ -2457,7 +4795,25 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 {/* Top iOS Status Bar & Dynamic Island */}
                 <div
                   className={`h-7 sm:h-9 px-4 sm:px-6 pt-1.5 sm:pt-2 flex items-center justify-between text-[10px] sm:text-[11px] font-semibold backdrop-blur-xs select-none shrink-0 z-30 ${
-                    isEmerald
+                    isNavyElegant
+                      ? "bg-[#1b2442]/95 text-[#cfd0d3]"
+                      : isVina
+                      ? "bg-[#fbf7f0]/95 text-[#6b5a45]"
+                      : isNavya
+                      ? "bg-[#fbf9f2]/95 text-[#72705f]"
+                      : isRetro
+                      ? "bg-[#1c1814] text-[#f3e9d6]"
+                      : isRusticGarden
+                      ? "bg-[#d9ccb9]/95 text-[#4a2a10]"
+                      : isEnvelopeBurgundy
+                      ? "bg-[#fff1f1]/95 text-[#9e5252]"
+                      : isSoftPastelFloral
+                      ? "bg-[#fff8f2]/90 text-[#4a3f3a]"
+                      : isLavicia
+                      ? "bg-[#4a5146] text-[#f5f5f5]"
+                      : isRoyalGold
+                      ? "bg-[#152b55]/95 text-[#ebd79a]"
+                      : isEmerald
                       ? "bg-[#0f4a38]/90 text-[#c59b4e]"
                       : isBali
                       ? "bg-[#102218]/90 text-[#e8c97e]"
@@ -2475,7 +4831,25 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                     <span>5G</span>
                     <div
                       className={`w-3.5 sm:w-4 h-2 border rounded-2xs p-[1px] flex ${
-                        isEmerald
+                        isNavyElegant
+                          ? "border-[#cfd0d3]"
+                          : isVina
+                          ? "border-[#6b5a45]"
+                          : isNavya
+                          ? "border-[#72705f]"
+                          : isRetro
+                          ? "border-[#f3e9d6]"
+                          : isRusticGarden
+                          ? "border-[#4a2a10]"
+                          : isEnvelopeBurgundy
+                          ? "border-[#9e5252]"
+                          : isSoftPastelFloral
+                          ? "border-[#4a3f3a]"
+                          : isLavicia
+                          ? "border-[#f5f5f5]"
+                          : isRoyalGold
+                          ? "border-[#c9a24b]"
+                          : isEmerald
                           ? "border-[#c59b4e]"
                           : isBali
                           ? "border-[#e8c97e]"
@@ -2486,7 +4860,25 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                     >
                       <div
                         className={`w-full h-full ${
-                          isEmerald
+                          isNavyElegant
+                            ? "bg-[#cfd0d3]"
+                            : isVina
+                            ? "bg-[#6b5a45]"
+                            : isNavya
+                            ? "bg-[#72705f]"
+                            : isRetro
+                            ? "bg-[#f3e9d6]"
+                            : isRusticGarden
+                            ? "bg-[#4a2a10]"
+                            : isEnvelopeBurgundy
+                            ? "bg-[#9e5252]"
+                            : isSoftPastelFloral
+                            ? "bg-[#4a3f3a]"
+                            : isLavicia
+                            ? "bg-[#f5f5f5]"
+                            : isRoyalGold
+                            ? "bg-[#c9a24b]"
+                            : isEmerald
                             ? "bg-[#c59b4e]"
                             : isBali
                             ? "bg-[#e8c97e]"
@@ -2500,14 +4892,74 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 </div>
 
                 {/* Craft.js Scrollable Content Frame (Rendered in dynamic order) */}
-                <div id="builder-phone-scroll-container" className="flex-1 overflow-y-auto overflow-x-hidden relative no-scrollbar">
-                  <BuilderLiveContext.Provider value={{ sectionData, activeSection, setSectionData }}>
-                    <Frame key={`craft-frame-${themeParam}-${frameVersion}`}>
-                      <Element is={isJavanese ? CraftJavaneseContainer : isEmerald ? CraftEmeraldContainer : isBali ? CraftBaliContainer : CraftContainer} canvas>
-                        {sectionsList.map((sec) => renderCraftSection(sec.key))}
-                      </Element>
-                    </Frame>
-                  </BuilderLiveContext.Provider>
+                <div
+                  id="builder-phone-scroll-container"
+                  ref={builderScreenRef}
+                  className="flex-1 overflow-y-auto overflow-x-hidden relative no-scrollbar"
+                >
+                  <div
+                    style={{
+                      width: "100%",
+                      height: builderScaledHeight
+                        ? `${builderScaledHeight}px`
+                        : "auto",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      ref={builderContentRef}
+                      style={{
+                        width: `${builderDesignWidth}px`,
+                        transform: `scale(${builderScale})`,
+                        transformOrigin: "top left",
+                      }}
+                    >
+                      <BuilderLiveContext.Provider
+                        value={{ sectionData, activeSection, setSectionData }}
+                      >
+                        <Frame key={`craft-frame-${themeParam}-${frameVersion}`}>
+                          <Element
+                            is={
+                              isSoftMoca
+                                ? CraftSoftMocaContainer
+                                : isEleganBrown
+                                ? CraftEleganBrownContainer
+                                : isNavyElegant
+                                ? CraftNavyElegantContainer
+                                : isVina
+                                ? CraftVinaContainer
+                                : isNavya
+                                ? CraftNavyaContainer
+                                : isRetro
+                                ? CraftRetroContainer
+                                : isRusticGarden
+                                ? CraftRusticGardenContainer
+                                : isEnvelopeBurgundy
+                                ? CraftEnvelopeBurgundyContainer
+                                : isSoftPastelFloral
+                                ? CraftSoftPastelContainer
+                                : isLavicia
+                                ? CraftLaviciaContainer
+                                : isRoyalGold
+                                ? CraftRoyalGoldContainer
+                                : isJavanese
+                                ? CraftJavaneseContainer
+                                : isEmerald
+                                ? CraftEmeraldContainer
+                                : isBali
+                                ? CraftBaliContainer
+                                : CraftContainer
+                            }
+                            canvas
+                          >
+                            {sectionsList.map((sec) =>
+                              renderCraftSection(sec.key)
+                            )}
+                          </Element>
+                        </Frame>
+                      </BuilderLiveContext.Provider>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2550,50 +5002,63 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "event-details" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-3">
-                        <label className="block text-xs font-bold text-amber-900">
-                          Judul &amp; Tagline Bagian
-                        </label>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            Tagline Atas
+                      {!(isNavya) && (
+                        <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-3">
+                          <label className="block text-xs font-bold text-amber-900">
+                            {isNavyElegant || isSoftMoca
+                              ? "Judul Bagian"
+                              : "Judul & Tagline Bagian"}
                           </label>
-                          <input
-                            type="text"
-                            value={sectionData.eventDetails?.tagline || "DETAIL ACARA"}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                eventDetails: { ...prev.eventDetails, tagline: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
+                          {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Tagline Atas
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.eventDetails?.tagline || "DETAIL ACARA"}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    eventDetails: { ...prev.eventDetails, tagline: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          )}
+                          {!(isNavyElegant || isSoftMoca) && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Judul Utama
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.eventDetails?.title || "Waktu & Tempat"}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    eventDetails: { ...prev.eventDetails, title: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          )}
                         </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            Judul Utama
-                          </label>
-                          <input
-                            type="text"
-                            value={sectionData.eventDetails?.title || "Waktu & Tempat"}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                eventDetails: { ...prev.eventDetails, title: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
-                        </div>
-                      </div>
+                      )}
 
-                      {/* Akad Nikah Card */}
+                      {/* Akad Nikah / Acara 1 Card (Hidden for Soft Moca which only has 1 Resepsi card) */}
+                      {!isSoftMoca && (
                       <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
                         <label className="block text-xs font-bold text-zinc-800">
-                          Akad Nikah
+                          {isNavyElegant
+                            ? "Pemberkatan"
+                            : isEleganBrown
+                            ? "Detail Acara"
+                            : "Akad Nikah"}
                         </label>
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Judul Acara</label>
@@ -2666,8 +5131,10 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           />
                         </div>
                       </div>
+                      )}
 
-                      {/* Resepsi Card */}
+                      {/* Resepsi Card (Hidden for Elegan Brown which only has 1 event card) */}
+                      {!isEleganBrown && (
                       <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
                         <label className="block text-xs font-bold text-zinc-800">
                           Resepsi
@@ -2743,6 +5210,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           />
                         </div>
                       </div>
+                      )}
                     </>
                   ) : isEmerald ? (
                     <>
@@ -3114,7 +5582,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "location" && sectionData.location && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Tagline Atas</label>
@@ -3342,25 +5810,27 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "cover" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Basmalah (Arab)
-                        </label>
-                        <input
-                          type="text"
-                          dir="rtl"
-                          value={sectionData.cover?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              cover: { ...prev.cover, bismillah: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {isJavanese && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Basmalah (Arab)
+                          </label>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            value={sectionData.cover?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                cover: { ...prev.cover, bismillah: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                           Label Atas (Small Caps)
@@ -3393,38 +5863,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tanggal Acara
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.cover?.eventDate || "SABTU, 20 MARET 2027"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              cover: { ...prev.cover, eventDate: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tempat / Kota
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.cover?.venue || "Masjid Al-Ikhlas · Bandung"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              cover: { ...prev.cover, venue: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {!(isEnvelopeBurgundy || isEleganBrown || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tanggal Acara
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.cover?.eventDate || "SABTU, 20 MARET 2027"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                cover: { ...prev.cover, eventDate: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {(isJavanese || isRoyalGold || isSoftPastelFloral || isRusticGarden || isRetro) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tempat / Kota
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.cover?.venue || "Masjid Al-Ikhlas · Bandung"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                cover: { ...prev.cover, venue: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                           Kepada Yth. (Badge)
@@ -3750,28 +6224,32 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "opening" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
+                      {(isJavanese || isVina) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Basmalah (Arab)
+                          </label>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            value={sectionData.opening?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, bismillah: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Basmalah (Arab)
-                        </label>
-                        <input
-                          type="text"
-                          dir="rtl"
-                          value={sectionData.opening?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              opening: { ...prev.opening, bismillah: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Salam Pembuka (Heading)
+                          {isEleganBrown
+                            ? "Kutipan Ayat / Pembuka"
+                            : "Salam Pembuka (Heading)"}
                         </label>
                         <input
                           type="text"
@@ -3801,54 +6279,114 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Badge Kartu Tamu
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.opening?.inviteeBadge || "Kepada Yth. Bapak/Ibu/Saudara/i"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              opening: { ...prev.opening, inviteeBadge: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Nama Tamu Undangan
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.opening?.inviteeName || "Nama Tamu"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              opening: { ...prev.opening, inviteeName: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Keterangan Tempat
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.opening?.inviteeNote || "di tempat"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              opening: { ...prev.opening, inviteeNote: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {isSoftMoca && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Sumber Ayat / Kutipan
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.opening?.bismillah || "Markus 10:9"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, bismillah: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {isNavyElegant && (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Teks Kutipan
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={sectionData.opening?.quoteText || ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  opening: { ...prev.opening, quoteText: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Sumber Ayat / Kutipan
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.opening?.quoteSource || ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  opening: { ...prev.opening, quoteSource: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        </>
+                      )}
+                      {isJavanese && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Badge Kartu Tamu
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.opening?.inviteeBadge || "Kepada Yth. Bapak/Ibu/Saudara/i"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, inviteeBadge: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {(isJavanese || isLavicia || isEnvelopeBurgundy || isNavya || isVina) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Nama Tamu Undangan
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.opening?.inviteeName || "Nama Tamu"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, inviteeName: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {isJavanese && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Keterangan Tempat
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.opening?.inviteeNote || "di tempat"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, inviteeNote: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                     </>
                   ) : isEmerald ? (
                     <>
@@ -4057,44 +6595,50 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "bride-groom" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-xl space-y-3">
                         <label className="block text-xs font-bold text-amber-900">
-                          Judul & Tagline Bagian
+                          {isNavyElegant || isSoftMoca
+                            ? "Judul Bagian"
+                            : "Judul & Tagline Bagian"}
                         </label>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            Tagline Atas
-                          </label>
-                          <input
-                            type="text"
-                            value={sectionData.couple?.tagline || "MEMPELAI"}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                couple: { ...prev.couple, tagline: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            Judul Utama
-                          </label>
-                          <input
-                            type="text"
-                            value={sectionData.couple?.title || "Kedua Mempelai"}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                couple: { ...prev.couple, title: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
-                        </div>
+                        {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Tagline Atas
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.tagline || "MEMPELAI"}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, tagline: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
+                        {!(isNavyElegant || isSoftMoca) && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Judul Utama
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.title || "Kedua Mempelai"}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, title: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* Mempelai Wanita */}
@@ -4550,40 +7094,44 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "countdown" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tagline / Label Atas
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.countdown?.tagline || "MENUJU HARI BAHAGIA"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              countdown: { ...prev.countdown, tagline: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Judul Hitung Mundur
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.countdown?.title || "Hitung Mundur"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              countdown: { ...prev.countdown, title: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {(isJavanese || isRoyalGold || isRetro || isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.countdown?.tagline || "MENUJU HARI BAHAGIA"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                countdown: { ...prev.countdown, tagline: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {!(isRoyalGold || isNavya || isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Judul Hitung Mundur
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.countdown?.title || "Hitung Mundur"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                countdown: { ...prev.countdown, title: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                           Tanggal & Waktu Target
@@ -4627,7 +7175,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "rundown" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -4772,7 +7320,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "story" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -4921,61 +7469,68 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "gallery" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tagline / Label Atas
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.gallery?.tagline || "GALERI"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              gallery: { ...prev.gallery, tagline: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Judul Galeri
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.gallery?.title || "Momen Kami"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              gallery: { ...prev.gallery, title: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          URL Video Dokumentasi (Opsional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="https://youtube.com/..."
-                          value={sectionData.gallery?.videoUrl || ""}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              gallery: { ...prev.gallery, videoUrl: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {(isJavanese || isRetro || isNavya || isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.gallery?.tagline || "GALERI"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                gallery: { ...prev.gallery, tagline: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {!(isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Judul Galeri
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.gallery?.title || "Momen Kami"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                gallery: { ...prev.gallery, title: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {isJavanese && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            URL Video Dokumentasi (Opsional)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="https://youtube.com/..."
+                            value={sectionData.gallery?.videoUrl || ""}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                gallery: { ...prev.gallery, videoUrl: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
 
+                      {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isRetro) && (
                       <div className="pt-2 border-t border-zinc-200">
                         <label className="block text-xs font-bold text-zinc-800 mb-2">
-                          Foto Kubah Lengkung (6 Foto)
+                          {isJavanese ? "Foto Kubah Lengkung (6 Foto)" : "Daftar Foto Galeri"}
                         </label>
                         <div className="space-y-2.5">
                           {Array.from({ length: 6 }).map((_, idx) => (
@@ -5001,6 +7556,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           ))}
                         </div>
                       </div>
+                      )}
                     </>
                   ) : (
                     <>
@@ -5046,56 +7602,62 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "rsvp" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tagline / Label Atas
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.rsvp?.tagline || "KONFIRMASI"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              rsvp: { ...prev.rsvp, tagline: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Judul Section
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.rsvp?.title || "Konfirmasi Kehadiran"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              rsvp: { ...prev.rsvp, title: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Teks Batas Waktu Konfirmasi
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.rsvp?.deadline || sectionData.rsvp?.deadlineText || "Mohon konfirmasi sebelum 10 Maret 2027"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              rsvp: { ...prev.rsvp, deadline: e.target.value, deadlineText: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.rsvp?.tagline || "KONFIRMASI"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                rsvp: { ...prev.rsvp, tagline: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {!(isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Judul Section
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.rsvp?.title || "Konfirmasi Kehadiran"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                rsvp: { ...prev.rsvp, title: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {!(isNavyElegant || isSoftMoca || isSoftPastelFloral || isVina) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Teks Batas Waktu Konfirmasi
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.rsvp?.deadline || sectionData.rsvp?.deadlineText || "Mohon konfirmasi sebelum 10 Maret 2027"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                rsvp: { ...prev.rsvp, deadline: e.target.value, deadlineText: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                     </>
                   ) : isEmerald ? (
                     <>
@@ -5208,7 +7770,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "voice-note" && sectionData.voiceNote && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -5319,24 +7881,26 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "wishes" && sectionData.wishes && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tagline / Label Atas
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.wishes?.tagline || "BUKU TAMU"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              wishes: { ...prev.wishes, tagline: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {(isJavanese || isRetro) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.wishes?.tagline || "BUKU TAMU"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                wishes: { ...prev.wishes, tagline: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                           Judul Section
@@ -5465,40 +8029,44 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "digital-gift" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Tagline / Label Atas
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.gift?.tagline || "INFORMASI TAMBAHAN"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              gift: { ...prev.gift, tagline: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
-                          Judul Section
-                        </label>
-                        <input
-                          type="text"
-                          value={sectionData.gift?.title || "Kirim Hadiah"}
-                          onChange={(e) =>
-                            setSectionData((prev: any) => ({
-                              ...prev,
-                              gift: { ...prev.gift, title: e.target.value },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                        />
-                      </div>
+                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.gift?.tagline || "INFORMASI TAMBAHAN"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                gift: { ...prev.gift, tagline: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {!(isNavyElegant || isSoftMoca) && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Judul Section
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.gift?.title || "Kirim Hadiah"}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                gift: { ...prev.gift, title: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                           Teks Pengantar
@@ -5872,7 +8440,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "closing" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {isJavanese ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -5926,39 +8494,44 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         />
                       </div>
 
-                      {/* Box Informasi Tambahan */}
+                      {/* Box Informasi Tambahan (Only for templates that render dresscode/notes/contact) */}
+                      {(isJavanese || isLavicia || isNavya) && (
                       <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
                         <label className="block text-xs font-bold text-zinc-800">
                           Informasi Tambahan
                         </label>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">Dresscode</label>
-                          <input
-                            type="text"
-                            value={sectionData.closing?.dresscode || "Dresscode: Sage & Ivory"}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                closing: { ...prev.closing, dresscode: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">Catatan Waktu</label>
-                          <input
-                            type="text"
-                            value={sectionData.closing?.eventNotes || "Mohon hadir 15 menit sebelum acara dimulai."}
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                closing: { ...prev.closing, eventNotes: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                          />
-                        </div>
+                        {isJavanese && (
+                          <>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Dresscode</label>
+                              <input
+                                type="text"
+                                value={sectionData.closing?.dresscode || "Dresscode: Sage & Ivory"}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    closing: { ...prev.closing, dresscode: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Catatan Waktu</label>
+                              <input
+                                type="text"
+                                value={sectionData.closing?.eventNotes || "Mohon hadir 15 menit sebelum acara dimulai."}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    closing: { ...prev.closing, eventNotes: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Kontak Panitia</label>
                           <input
@@ -5974,6 +8547,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           />
                         </div>
                       </div>
+                      )}
                     </>
                   ) : isEmerald ? (
                     <>
@@ -6245,7 +8819,29 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4">
           <div
             className={`w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] ${
-              isEmerald
+              isSoftMoca
+                ? "bg-[#f6f3f0] text-[#5c4e41]"
+                : isEleganBrown
+                ? "bg-white text-[#624830]"
+                : isNavyElegant
+                ? "bg-[#1b2442] text-white"
+                : isVina
+                ? "bg-[#fbf7f0] text-[#4a3d2f]"
+                : isNavya
+                ? "bg-[#fbf9f2] text-[#72705f]"
+                : isRetro
+                ? "bg-[#f3e9d6] text-[#4a3a2a]"
+                : isRusticGarden
+                ? "bg-[#d9ccb9] text-[#4a2a10]"
+                : isEnvelopeBurgundy
+                ? "bg-[#fff1f1] text-[#212529]"
+                : isSoftPastelFloral
+                ? "bg-[#fff8f2] text-[#4a3f3a]"
+                : isLavicia
+                ? "bg-[#f5f5f5] text-[#2d312b]"
+                : isRoyalGold
+                ? "bg-[#0b1b3a] text-[#f6f0e1]"
+                : isEmerald
                 ? "bg-[#072f25] text-white"
                 : isBali
                 ? "bg-[#102218] text-[#f3eee6]"
@@ -6268,7 +8864,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             </div>
             <div
               className={`flex-1 overflow-y-auto no-scrollbar p-4 ${
-                isEmerald ? "bg-[#0f4a38]" : isBali ? "bg-[#102218]" : isJavanese ? "bg-[#273422]" : "bg-[#fcfaf7]"
+                isSoftMoca ? "bg-[#f6f3f0]" : isEleganBrown ? "bg-white" : isNavyElegant ? "bg-[#1b2442]" : isVina ? "bg-[#fbf7f0]" : isNavya ? "bg-[#fbf9f2]" : isRetro ? "bg-[#f3e9d6]" : isRusticGarden ? "bg-[#d9ccb9]" : isEnvelopeBurgundy ? "bg-[#fff1f1]" : isSoftPastelFloral ? "bg-[#fff8f2]" : isLavicia ? "bg-[#f5f5f5]" : isRoyalGold ? "bg-[#0b1b3a]" : isEmerald ? "bg-[#0f4a38]" : isBali ? "bg-[#102218]" : isJavanese ? "bg-[#273422]" : "bg-[#fcfaf7]"
               }`}
             >
               <BuilderLiveContext.Provider value={{ sectionData }}>
@@ -6279,7 +8875,29 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             </div>
             <div
               className={`p-4 border-t flex justify-end ${
-                isEmerald
+                isSoftMoca
+                  ? "bg-[#ece6dd] border-[#8d7666]/30"
+                  : isEleganBrown
+                  ? "bg-[#f5f3ee] border-[#624830]/30"
+                  : isNavyElegant
+                  ? "bg-[#151c33] border-[#cfd0d3]/30"
+                  : isVina
+                  ? "bg-[#f2eadd] border-[#cdb08a]/50"
+                  : isNavya
+                  ? "bg-[#f3efdf] border-[#72705f]/30"
+                  : isRetro
+                  ? "bg-[#d8c3a0] border-[#4a3a2a]/30"
+                  : isRusticGarden
+                  ? "bg-[#d2c3ae] border-[#8b5a2b]/30"
+                  : isEnvelopeBurgundy
+                  ? "bg-[#fde8e8] border-[#9e5252]/30"
+                  : isSoftPastelFloral
+                  ? "bg-[#fdf3ec] border-[#f4a896]/40"
+                  : isLavicia
+                  ? "bg-[#ece9df] border-[#4a5146]/30"
+                  : isRoyalGold
+                  ? "bg-[#06112a] border-[#c9a24b]/30"
+                  : isEmerald
                   ? "bg-[#0b382b] border-[#c59b4e]/30"
                   : isBali
                   ? "bg-[#162e21] border-[#d7ab58]/20"
@@ -6292,7 +8910,29 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 type="button"
                 onClick={() => setIsPreviewOpen(false)}
                 className={`${
-                  isEmerald
+                  isSoftMoca
+                    ? "bg-[#5c4e41] text-[#f6f3f0] hover:bg-[#4a3e33]"
+                    : isEleganBrown
+                    ? "bg-[#624830] text-white hover:bg-[#513b27]"
+                    : isNavyElegant
+                    ? "bg-white text-[#222b4b] hover:bg-[#eef1f6]"
+                    : isVina
+                    ? "bg-[#6b5a45] text-[#fbf7f0] hover:bg-[#5b4b38]"
+                    : isNavya
+                    ? "bg-[#72705f] text-white hover:bg-[#5e5c4d]"
+                    : isRetro
+                    ? "bg-[#b5472e] text-[#fbf8f0] hover:bg-[#993a24]"
+                    : isRusticGarden
+                    ? "bg-[#8b5a2b] text-[#f5efe6] hover:bg-[#6e4620]"
+                    : isEnvelopeBurgundy
+                    ? "bg-[#9e5252] text-white hover:bg-[#8b4545]"
+                    : isSoftPastelFloral
+                    ? "bg-[#e8896b] text-white hover:bg-[#d87657]"
+                    : isLavicia
+                    ? "bg-[#4a5146] text-[#f5f5f5] hover:bg-[#2d312b]"
+                    : isRoyalGold
+                    ? "bg-[#c9a24b] text-[#06112a] hover:bg-[#ebd79a]"
+                    : isEmerald
                     ? "bg-[#c59b4e] text-[#0f4a38] hover:bg-[#d6aa57]"
                     : isBali
                     ? "bg-[#d7ab58] text-[#102218] hover:bg-[#e8c97e]"
@@ -6302,6 +8942,98 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 } px-5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors`}
               >
                 Tutup Pratinjau
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ================================================================= */}
+      {/* 4. ONBOARDING GUIDE MODAL (Matches Photo 2)                       */}
+      {/* ================================================================= */}
+      {showGuideModal && (
+        <div
+          style={{ fontFamily: "'Poppins', sans-serif" }}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-[20px] max-w-[490px] w-full p-6 sm:p-7 shadow-2xl border border-[#ece3d8] animate-fadeIn">
+            <h2 className="text-[20px] sm:text-[22px] font-bold text-[#2a170e] leading-tight">
+              Mulai membuat undangan
+            </h2>
+            <p className="text-[13px] text-[#7c6e62] font-normal mt-1">
+              Tiga hal yang perlu kamu tahu sebelum mulai.
+            </p>
+
+            {/* 3 Numbered Guide Steps */}
+            <div className="mt-5 divide-y divide-[#efe8de]">
+              <div className="flex items-start gap-3.5 pb-4">
+                <span className="w-6 h-6 rounded-full bg-[#f5a638] text-[#2a170e] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <div>
+                  <p className="text-[13px] font-bold text-[#2a170e] leading-snug">
+                    Isi blok satu per satu
+                  </p>
+                  <p className="text-[12px] text-[#6d6055] leading-relaxed mt-0.5">
+                    Pilih blok di daftar kiri, lalu isi formnya di panel kanan.
+                    Preview di tengah ikut berubah.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 py-4">
+                <span className="w-6 h-6 rounded-full bg-[#f5a638] text-[#2a170e] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                  2
+                </span>
+                <div>
+                  <p className="text-[13px] font-bold text-[#2a170e] leading-snug">
+                    Atur urutan blok
+                  </p>
+                  <p className="text-[12px] text-[#6d6055] leading-relaxed mt-0.5">
+                    Seret blok atau pakai tombol panah untuk menukar posisi.
+                    Cover selalu di atas.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 pt-4">
+                <span className="w-6 h-6 rounded-full bg-[#f5a638] text-[#2a170e] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <div>
+                  <p className="text-[13px] font-bold text-[#2a170e] leading-snug">
+                    Simpan, lalu Publish
+                  </p>
+                  <p className="text-[12px] text-[#6d6055] leading-relaxed mt-0.5">
+                    Save Draft kapan saja tanpa memotong quota. Quota baru
+                    berkurang saat Publish.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Dont Show Again Checkbox */}
+            <div className="mt-4 pt-4 border-t border-[#efe8de]">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={dontShowGuideAgain}
+                  onChange={(e) => setDontShowGuideAgain(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#c8bdb0] accent-[#361e0f] cursor-pointer"
+                />
+                <span className="text-xs text-[#6d6055] font-normal">
+                  Jangan tampilkan lagi
+                </span>
+              </label>
+            </div>
+
+            {/* Action Button */}
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={handleDismissGuide}
+                className="px-5 py-2.5 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] transition-colors cursor-pointer"
+              >
+                Mengerti, mulai mengisi
               </button>
             </div>
           </div>

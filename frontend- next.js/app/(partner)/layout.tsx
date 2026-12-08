@@ -24,7 +24,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <PartnerProvider>
-      <div className="flex h-screen overflow-hidden bg-[#f6efe6] text-zinc-900 selection:bg-[#2d1b11] selection:text-white print:h-auto print:overflow-visible print:bg-white print:block">
+      <div
+        className="flex h-screen overflow-hidden bg-[#f8f5f0] text-zinc-900 selection:bg-[#2d1b11] selection:text-white print:h-auto print:overflow-visible print:bg-white print:block"
+        style={{ fontFamily: "'Poppins', sans-serif" }}
+      >
         {/* Responsive Partner Sidebar (Drawer on mobile, Sticky on desktop) */}
         <Sidebar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
 

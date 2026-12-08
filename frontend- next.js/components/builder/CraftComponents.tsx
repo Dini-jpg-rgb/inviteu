@@ -9,6 +9,18 @@ import {
   MosqueSilhouette,
   JavanesePointedArchFrame,
 } from "@/app/(partner)/templates/components/JavaneseElegantInvitation";
+import {
+  RoyalGoldDivider,
+  RoyalGoldDecoCorner,
+  RoyalGoldArchPhoto,
+  RoyalGoldGalleryArch,
+  ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+  ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+} from "@/app/(partner)/templates/components/RoyalGoldInvitation";
+import {
+  SoftPastelWindStyles,
+  SoftPastelFloralDivider,
+} from "@/app/(partner)/templates/components/SoftPastelFloralInvitation";
 
 // Safe wrapper around useNode to allow Craft components to render both inside <Editor /> canvas and in preview modal outside <Editor />
 export const useNode = <S = null>(collector?: (node: any) => S): any => {
@@ -5708,4 +5720,13233 @@ CraftJavaneseGallerySection.craft = {
     videoUrl: "",
     images: [],
   },
+};
+
+
+// ============================================================================
+// ROYAL GOLD CRAFT.JS COMPONENTS
+// ============================================================================
+
+export const CraftRoyalGoldContainer: UserComponent<{ children?: React.ReactNode }> = ({
+  children,
+}) => {
+  const {
+    connectors: { connect, drag },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className="min-h-full w-full bg-[#0b1b3a] text-[#f6f0e1] select-none"
+    >
+      {children}
+    </div>
+  );
+};
+
+CraftRoyalGoldContainer.craft = {
+  displayName: "Royal Gold Container",
+  rules: {
+    canDrop: () => true,
+  },
+};
+
+// 1. Royal Gold Cover Section (46:5330)
+export const CraftRoyalGoldCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf = data.theWeddingOf ?? props.theWeddingOf ?? "THE WEDDING OF";
+  const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Nara & Dimas";
+  const eventDate = data.eventDate ?? props.eventDate ?? "SABTU, 20 MARET 2027";
+  const venue = data.venue ?? props.venue ?? "Grand Ballroom, Jakarta";
+  const inviteeBadge = data.inviteeBadge ?? props.inviteeBadge ?? "Kepada Yth.";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Bapak / Ibu / Saudara/i";
+  const openButtonText = data.openButtonText ?? props.openButtonText ?? "BUKA UNDANGAN";
+  const heroImage = data.heroImage ?? props.heroImage ?? "";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[780px] bg-gradient-to-b from-[#152b55] to-[#06112a] overflow-hidden cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#0b1b3a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <div className="absolute left-0 top-[70px] w-[390px] h-[352px] opacity-25 pointer-events-none">
+        <img src="/templates/royal_gold/sunburst.svg" alt="" className="w-full h-full block" />
+      </div>
+
+      <div className="absolute left-[18px] top-[18px] w-[354px] h-[744px] border border-[#c9a24b] pointer-events-none" />
+      <div className="absolute left-[24px] top-[24px] w-[342px] h-[732px] border-[0.6px] border-[#c9a24b] pointer-events-none" />
+
+      <RoyalGoldDecoCorner position="tl" size={70} className="absolute left-[14px] top-[14px]" />
+      <RoyalGoldDecoCorner position="tr" size={70} className="absolute left-[306px] top-[14px]" />
+      <RoyalGoldDecoCorner position="bl" size={70} className="absolute left-[14px] top-[696px]" />
+      <RoyalGoldDecoCorner position="br" size={70} className="absolute left-[306px] top-[696px]" />
+
+      <p
+        className="absolute left-0 top-[44px] w-full text-center italic text-[14px] text-[#ebd79a] tracking-[4px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {theWeddingOf}
+      </p>
+
+      <div className="absolute left-[91px] top-[76px]">
+        <RoyalGoldArchPhoto src={heroImage} width={208} height={278} />
+      </div>
+
+      <h1
+        className="absolute left-0 top-[372px] w-full text-center text-[52px] leading-none font-normal"
+        style={{
+          fontFamily: "'Pinyon Script', cursive",
+          ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+        }}
+      >
+        {coupleTitle}
+      </h1>
+
+      <div className="absolute left-[95px] top-[452px] w-[200px] h-[16px]">
+        <RoyalGoldDivider />
+      </div>
+
+      <p
+        className="absolute left-0 top-[476px] w-full text-center font-semibold text-[13px] text-[#ebd79a] tracking-[3px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {eventDate}
+      </p>
+
+      <p
+        className="absolute left-0 top-[502px] w-full text-center italic text-[14px] text-[#ede3cc]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {venue}
+      </p>
+
+      <div className="absolute left-[65px] top-[546px] w-[260px] h-[64px] bg-[#0b1b3a]/70 border border-[#c9a24b] rounded-[4px] flex flex-col items-center justify-center">
+        <p
+          className="text-[12px] italic text-[#ebd79a] leading-tight"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="text-[14px] font-semibold text-[#f6f0e1] mt-1 leading-tight"
+          style={{ fontFamily: "'Playfair Display', serif" }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+
+      <div
+        className="absolute left-[95px] top-[628px] w-[200px] h-[42px] rounded-[4px] flex items-center justify-center text-[11px] font-semibold text-[#06112a] tracking-[2px]"
+        style={{
+          fontFamily: "'Inter', sans-serif",
+          ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+        }}
+      >
+        {openButtonText}
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldCoverSection.craft = {
+  displayName: "Royal Gold Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 2. Royal Gold Opening / Pembuka Section (46:5354)
+export const CraftRoyalGoldOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const tagline = data.tagline ?? props.tagline ?? "DENGAN HORMAT";
+  const salamTitle = data.salamTitle ?? props.salamTitle ?? "Kami Mengundang";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami bermaksud mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[360px] bg-[#0b1b3a] px-6 pt-12 pb-10 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#0b1b3a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <RoyalGoldDecoCorner position="tl" size={56} className="absolute left-[16px] top-[16px]" />
+      <RoyalGoldDecoCorner position="tr" size={56} className="absolute right-[16px] top-[16px]" />
+
+      <p
+        className="text-[12px] italic text-[#ebd79a] tracking-[3px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {tagline}
+      </p>
+
+      <h2
+        className="text-[54px] leading-[1.15] font-normal mt-1"
+        style={{
+          fontFamily: "'Pinyon Script', cursive",
+          ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+        }}
+      >
+        {salamTitle}
+      </h2>
+
+      <RoyalGoldDivider className="my-4" />
+
+      <p
+        className="text-[15px] text-[#ede3cc] leading-[23px] max-w-[310px] mx-auto font-normal"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {salamBody}
+      </p>
+    </div>
+  );
+};
+
+CraftRoyalGoldOpeningSection.craft = {
+  displayName: "Royal Gold Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 3. Royal Gold Mempelai / Couple Section (46:5361)
+export const CraftRoyalGoldCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "MEMPELAI";
+  const brideNickname = data.brideTitle ?? props.brideTitle ?? "Nara";
+  const brideFullName = data.brideFullName ?? props.brideFullName ?? "NARA AYU PRAMESTI";
+  const brideParents = data.brideParents ?? props.brideParents ?? "Putri kedua Bapak Hartono & Ibu Wulandari";
+  const brideImage = data.brideImage ?? props.brideImage ?? "";
+  const groomNickname = data.groomTitle ?? props.groomTitle ?? "Dimas";
+  const groomFullName = data.groomFullName ?? props.groomFullName ?? "DIMAS ADI PRATAMA";
+  const groomParents = data.groomParents ?? props.groomParents ?? "Putra pertama Bapak Slamet Widodo & Ibu Sri Rahayu";
+  const groomImage = data.groomImage ?? props.groomImage ?? "";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[980px] bg-[#f6f0e1] text-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#f6f0e1]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#0b1b3a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-7" />
+
+      <RoyalGoldArchPhoto src={brideImage} width={220} height={290} />
+
+      <h3
+        className="text-[44px] text-[#c9a24b] leading-none mt-4 font-normal"
+        style={{ fontFamily: "'Pinyon Script', cursive" }}
+      >
+        {brideNickname}
+      </h3>
+
+      <p
+        className="text-[14px] font-bold text-[#0b1b3a] tracking-[2px] uppercase mt-2"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {brideFullName}
+      </p>
+
+      <p
+        className="text-[13px] italic text-[#152b55] mt-1 whitespace-pre-line"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {brideParents}
+      </p>
+
+      <div
+        className="text-[44px] text-[#c9a24b] leading-none my-4 font-normal"
+        style={{ fontFamily: "'Pinyon Script', cursive" }}
+      >
+        &amp;
+      </div>
+
+      <RoyalGoldArchPhoto src={groomImage} width={220} height={290} />
+
+      <h3
+        className="text-[44px] text-[#c9a24b] leading-none mt-4 font-normal"
+        style={{ fontFamily: "'Pinyon Script', cursive" }}
+      >
+        {groomNickname}
+      </h3>
+
+      <p
+        className="text-[14px] font-bold text-[#0b1b3a] tracking-[2px] uppercase mt-2"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {groomFullName}
+      </p>
+
+      <p
+        className="text-[13px] italic text-[#152b55] mt-1 whitespace-pre-line"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {groomParents}
+      </p>
+    </div>
+  );
+};
+
+CraftRoyalGoldCoupleSection.craft = {
+  displayName: "Royal Gold Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 4. Royal Gold Event Details / Rangkaian Acara Section (46:5379)
+export const CraftRoyalGoldEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "RANGKAIAN ACARA";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadDate = data.akadDate ?? props.akadDate ?? "SABTU, 20 MARET 2027";
+  const akadTime = data.akadTime ?? props.akadTime ?? "08.00 – 10.00 WIB";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Grand Ballroom";
+  const akadAddress = data.akadAddress ?? props.akadAddress ?? "Jl. Jenderal Sudirman No. 1, Jakarta";
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiDate = data.resepsiDate ?? props.resepsiDate ?? "SABTU, 20 MARET 2027";
+  const resepsiTime = data.resepsiTime ?? props.resepsiTime ?? "11.00 – 14.00 WIB";
+  const resepsiVenue = data.resepsiVenue ?? props.resepsiVenue ?? "Grand Ballroom";
+  const resepsiAddress = data.resepsiAddress ?? props.resepsiAddress ?? "Jl. Jenderal Sudirman No. 1, Jakarta";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[720px] bg-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#0b1b3a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#ebd79a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-7" />
+
+      {/* Akad Card */}
+      <div className="relative w-[342px] max-w-full min-h-[260px] bg-[#152b55] border border-[#c9a24b] rounded-[4px] p-6 flex flex-col items-center text-center mb-6">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+        <h3
+          className="text-[36px] leading-tight font-normal"
+          style={{
+            fontFamily: "'Pinyon Script', cursive",
+            ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+          }}
+        >
+          {akadTitle}
+        </h3>
+        <p
+          className="text-[12px] font-bold text-[#f6f0e1] tracking-[2px] uppercase mt-2"
+          style={{ fontFamily: "'Playfair Display', serif" }}
+        >
+          {akadDate}
+        </p>
+        <p
+          className="text-[14px] italic text-[#ebd79a] mt-1"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {akadTime}
+        </p>
+        <p
+          className="text-[13px] text-[#ede3cc] leading-[18px] max-w-[260px] mt-2"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {akadVenue}
+          <br />
+          {akadAddress}
+        </p>
+        <div className="flex items-center justify-center gap-3 mt-5 z-10">
+          <span
+            className="w-[138px] h-[34px] rounded-[4px] flex items-center justify-center text-[10px] font-semibold text-[#06112a] tracking-[1.5px] uppercase"
+            style={{
+              fontFamily: "'Inter', sans-serif",
+              ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+            }}
+          >
+            BUKA PETA
+          </span>
+          <span
+            className="w-[138px] h-[34px] rounded-[4px] border border-[#c9a24b] flex items-center justify-center text-[10px] font-semibold text-[#ebd79a] tracking-[1.5px] uppercase"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            SIMPAN KALENDER
+          </span>
+        </div>
+      </div>
+
+      {/* Resepsi Card */}
+      <div className="relative w-[342px] max-w-full min-h-[260px] bg-[#152b55] border border-[#c9a24b] rounded-[4px] p-6 flex flex-col items-center text-center">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+        <h3
+          className="text-[36px] leading-tight font-normal"
+          style={{
+            fontFamily: "'Pinyon Script', cursive",
+            ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+          }}
+        >
+          {resepsiTitle}
+        </h3>
+        <p
+          className="text-[12px] font-bold text-[#f6f0e1] tracking-[2px] uppercase mt-2"
+          style={{ fontFamily: "'Playfair Display', serif" }}
+        >
+          {resepsiDate}
+        </p>
+        <p
+          className="text-[14px] italic text-[#ebd79a] mt-1"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {resepsiTime}
+        </p>
+        <p
+          className="text-[13px] text-[#ede3cc] leading-[18px] max-w-[260px] mt-2"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {resepsiVenue}
+          <br />
+          {resepsiAddress}
+        </p>
+        <div className="flex items-center justify-center gap-3 mt-5 z-10">
+          <span
+            className="w-[138px] h-[34px] rounded-[4px] flex items-center justify-center text-[10px] font-semibold text-[#06112a] tracking-[1.5px] uppercase"
+            style={{
+              fontFamily: "'Inter', sans-serif",
+              ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+            }}
+          >
+            BUKA PETA
+          </span>
+          <span
+            className="w-[138px] h-[34px] rounded-[4px] border border-[#c9a24b] flex items-center justify-center text-[10px] font-semibold text-[#ebd79a] tracking-[1.5px] uppercase"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            SIMPAN KALENDER
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldEventDetailsSection.craft = {
+  displayName: "Royal Gold Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 5. Royal Gold Countdown Section (46:5406)
+export const CraftRoyalGoldCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const tagline = data.tagline ?? props.tagline ?? "MENUJU HARI BAHAGIA";
+  const days = data.days ?? props.days ?? "151";
+  const hours = data.hours ?? props.hours ?? "20";
+  const minutes = data.minutes ?? props.minutes ?? "15";
+  const seconds = data.seconds ?? props.seconds ?? "39";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[240px] bg-[#06112a] px-6 py-10 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#06112a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[14px] font-bold text-[#ebd79a] tracking-[3px] uppercase mb-6"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {tagline}
+      </h2>
+
+      <div className="flex items-center justify-center gap-[12px]">
+        {[
+          { value: days, label: "Hari" },
+          { value: hours, label: "Jam" },
+          { value: minutes, label: "Menit" },
+          { value: seconds, label: "Detik" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="w-[74px] h-[92px] bg-[#152b55] border border-[#c9a24b] rounded-t-[37px] rounded-b-[6px] flex flex-col items-center justify-center pt-2"
+          >
+            <span
+              className="text-[24px] font-bold leading-none"
+              style={{
+                fontFamily: "'Playfair Display', serif",
+                ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+              }}
+            >
+              {item.value}
+            </span>
+            <span
+              className="text-[11px] italic text-[#ede3cc] mt-1.5"
+              style={{ fontFamily: "'Cormorant Garamond', serif" }}
+            >
+              {item.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldCountdownSection.craft = {
+  displayName: "Royal Gold Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 6. Royal Gold Story / Kisah Kami Section (46:5421)
+export const CraftRoyalGoldStorySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.story || props;
+  const heading = data.heading ?? props.heading ?? "KISAH KAMI";
+  const storyBertemu =
+    data.storyBertemu ??
+    props.storyBertemu ??
+    "Pertemuan sederhana di sebuah acara kerja berubah menjadi obrolan panjang yang hangat.";
+  const storyDekat =
+    data.storyDekat ??
+    props.storyDekat ??
+    "Banyak cerita, tawa, dan doa yang dibagi hingga kami yakin untuk melangkah bersama.";
+  const storyMelamar =
+    data.storyMelamar ??
+    props.storyMelamar ??
+    "Di hadapan kedua keluarga, kami mengikat janji untuk menyatukan langkah menuju pernikahan.";
+
+  const [tab, setTab] = useState<"Bertemu" | "Dekat" | "Melamar">("Bertemu");
+
+  const mapContent = {
+    Bertemu: { date: "OKTOBER 2023", title: "Pertama Bertemu", text: storyBertemu },
+    Dekat: { date: "FEBRUARI 2025", title: "Semakin Dekat", text: storyDekat },
+    Melamar: { date: "OKTOBER 2026", title: "Lamaran", text: storyMelamar },
+  };
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-story"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[380px] bg-[#f6f0e1] text-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#f6f0e1]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#0b1b3a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {heading}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-5" />
+
+      <div className="flex items-center justify-center w-[342px] max-w-full mb-5">
+        {(["Bertemu", "Dekat", "Melamar"] as const).map((t) => {
+          const active = tab === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTab(t);
+              }}
+              className={`flex-1 h-[36px] flex items-center justify-center text-[12px] tracking-[1px] cursor-pointer transition-colors border-b-2 ${
+                active
+                  ? "border-[#c9a24b] font-bold text-[#0b1b3a]"
+                  : "border-[#ede3cc] font-normal text-[#152b55]"
+              }`}
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
+              {t}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative w-[342px] max-w-full min-h-[168px] bg-white border border-[#c9a24b] rounded-[4px] p-6 text-left flex flex-col justify-center">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+        <p
+          className="text-[11px] font-semibold text-[#c9a24b] tracking-[2px] uppercase"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {mapContent[tab].date}
+        </p>
+        <h3
+          className="text-[16px] font-bold text-[#0b1b3a] mt-1"
+          style={{ fontFamily: "'Playfair Display', serif" }}
+        >
+          {mapContent[tab].title}
+        </h3>
+        <p
+          className="text-[13px] text-[#152b55] leading-[19px] mt-2"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {mapContent[tab].text}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldStorySection.craft = {
+  displayName: "Royal Gold Story",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 7. Royal Gold Gallery Section (46:5434)
+export const CraftRoyalGoldGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "GALERI";
+  const images: string[] = data.images ?? props.images ?? [];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[820px] bg-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#0b1b3a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#ebd79a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-7" />
+
+      <div className="grid grid-cols-2 gap-[10px] w-[342px] max-w-full mx-auto items-start">
+        <div className="flex flex-col gap-[10px]">
+          <RoyalGoldGalleryArch src={images[0]} tall={false} alt="Galeri 1" />
+          <RoyalGoldGalleryArch src={images[2]} tall={true} alt="Galeri 3" />
+          <RoyalGoldGalleryArch src={images[4]} tall={false} alt="Galeri 5" />
+        </div>
+        <div className="flex flex-col gap-[10px]">
+          <RoyalGoldGalleryArch src={images[1]} tall={true} alt="Galeri 2" />
+          <RoyalGoldGalleryArch src={images[3]} tall={false} alt="Galeri 4" />
+          <RoyalGoldGalleryArch src={images[5]} tall={true} alt="Galeri 6" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldGallerySection.craft = {
+  displayName: "Royal Gold Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 8. Royal Gold RSVP Section (46:5444)
+export const CraftRoyalGoldRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "KONFIRMASI KEHADIRAN";
+  const deadline = data.deadline ?? props.deadline ?? "Mohon konfirmasi sebelum 10 Maret 2027";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[520px] bg-[#f6f0e1] text-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#f6f0e1]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[16px] font-bold text-[#0b1b3a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <p
+        className="text-[13px] italic text-[#152b55] mt-2 mb-5"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {deadline}
+      </p>
+
+      <div className="relative w-[342px] max-w-full bg-white border border-[#c9a24b] rounded-[4px] p-5 text-left space-y-4">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+
+        <div>
+          <label
+            className="block text-[10px] font-semibold text-[#152b55] tracking-[1.5px] uppercase mb-1.5"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            NAMA
+          </label>
+          <div
+            className="w-full h-[38px] bg-[#f6f0e1] border border-[#c9a24b] rounded-[4px] px-3 flex items-center text-[13px] italic text-[#152b55]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            Nama lengkap
+          </div>
+        </div>
+
+        <div className="flex items-center gap-[10px]">
+          <div
+            className="flex-1 h-[38px] rounded-[4px] bg-[#0b1b3a] text-[#ebd79a] border border-[#c9a24b] flex items-center justify-center text-[11px] font-semibold tracking-[1.5px] uppercase"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            HADIR
+          </div>
+          <div
+            className="flex-1 h-[38px] rounded-[4px] bg-[#f6f0e1] text-[#0b1b3a] border border-[#c9a24b] flex items-center justify-center text-[11px] font-semibold tracking-[1.5px] uppercase"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            TIDAK HADIR
+          </div>
+        </div>
+
+        <div>
+          <label
+            className="block text-[10px] font-semibold text-[#152b55] tracking-[1.5px] uppercase mb-1.5"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            JUMLAH TAMU
+          </label>
+          <div className="flex items-center justify-center gap-4">
+            <span className="w-[36px] h-[36px] bg-[#f6f0e1] border border-[#c9a24b] rounded-[4px] font-bold text-[16px] text-[#0b1b3a] flex items-center justify-center">
+              -
+            </span>
+            <span
+              className="text-[18px] font-bold text-[#0b1b3a] min-w-[28px] text-center"
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
+              2
+            </span>
+            <span className="w-[36px] h-[36px] bg-[#f6f0e1] border border-[#c9a24b] rounded-[4px] font-bold text-[16px] text-[#0b1b3a] flex items-center justify-center">
+              +
+            </span>
+          </div>
+        </div>
+
+        <div
+          className="w-full h-[42px] rounded-[4px] flex items-center justify-center text-[11px] font-semibold text-[#06112a] tracking-[2px] uppercase"
+          style={{
+            fontFamily: "'Inter', sans-serif",
+            ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+          }}
+        >
+          KIRIM KONFIRMASI
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldRsvpSection.craft = {
+  displayName: "Royal Gold RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 9. Royal Gold Wishes / Ucapan & Doa Section (46:5466)
+export const CraftRoyalGoldWishesSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.wishes || props;
+  const title = data.title ?? props.title ?? "UCAPAN & DOA";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-wishes"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[600px] bg-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#0b1b3a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#ebd79a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-6" />
+
+      <div className="relative w-[342px] max-w-full bg-[#152b55] border border-[#c9a24b] rounded-[4px] p-5 text-left space-y-4">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+        <div>
+          <label
+            className="block text-[10px] font-semibold text-[#ebd79a] tracking-[1.5px] uppercase mb-1.5"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            NAMA
+          </label>
+          <div
+            className="w-full h-[38px] bg-[#0b1b3a] border border-[#c9a24b] rounded-[4px] px-3 flex items-center text-[13px] italic text-[#ede3cc]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            Nama
+          </div>
+        </div>
+        <div>
+          <label
+            className="block text-[10px] font-semibold text-[#ebd79a] tracking-[1.5px] uppercase mb-1.5"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            UCAPAN
+          </label>
+          <div
+            className="w-full h-[78px] bg-[#0b1b3a] border border-[#c9a24b] rounded-[4px] p-3 text-[13px] italic text-[#ede3cc]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            Tulis ucapan dan doa...
+          </div>
+        </div>
+        <div
+          className="w-full h-[40px] rounded-[4px] flex items-center justify-center text-[11px] font-semibold text-[#06112a] tracking-[2px] uppercase"
+          style={{
+            fontFamily: "'Inter', sans-serif",
+            ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+          }}
+        >
+          KIRIM UCAPAN
+        </div>
+      </div>
+
+      <div className="w-[342px] max-w-full mt-6 space-y-4 text-left">
+        <div className="border-l-2 border-[#c9a24b] pl-3.5 py-0.5">
+          <h4 className="text-[13px] font-bold text-[#ebd79a]" style={{ fontFamily: "'Playfair Display', serif" }}>
+            Bu Retno
+          </h4>
+          <p className="text-[13px] text-[#f6f0e1] mt-0.5" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
+            Selamat menempuh hidup baru, semoga bahagia selalu.
+          </p>
+        </div>
+        <div className="border-l-2 border-[#c9a24b] pl-3.5 py-0.5">
+          <h4 className="text-[13px] font-bold text-[#ebd79a]" style={{ fontFamily: "'Playfair Display', serif" }}>
+            Mas Dimas
+          </h4>
+          <p className="text-[13px] text-[#f6f0e1] mt-0.5" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
+            Barakallah untuk Nara dan pasangan, langgeng sampai tua.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldWishesSection.craft = {
+  displayName: "Royal Gold Wishes",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 10. Royal Gold Digital Gift / Kirim Hadiah Section (46:5485)
+export const CraftRoyalGoldGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gift || props;
+  const title = data.title ?? props.title ?? "KIRIM HADIAH";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Doa restu Anda adalah hadiah terindah. Namun bila ingin mengirimkan tanda kasih:";
+  const bankName = data.bankName ?? data.bank1Name ?? props.bankName ?? "BCA";
+  const accountHolder = data.accountHolder ?? data.bank1Holder ?? props.accountHolder ?? "Dimas Adi Pratama";
+  const accountNumber = data.accountNumber ?? data.bank1Account ?? props.accountNumber ?? "1234 5678 90";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[400px] bg-[#f6f0e1] text-[#0b1b3a] px-6 py-12 flex flex-col items-center text-center cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#f6f0e1]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <h2
+        className="text-[18px] font-bold text-[#0b1b3a] tracking-[3px] uppercase"
+        style={{ fontFamily: "'Playfair Display', serif" }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="mt-3 mb-3" />
+
+      <p
+        className="text-[13px] italic text-[#152b55] leading-[18px] max-w-[300px] mb-6"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {introText}
+      </p>
+
+      <div className="relative w-[342px] max-w-full min-h-[190px] bg-[#0b1b3a] border border-[#c9a24b] rounded-[4px] p-6 flex flex-col items-center justify-center text-center">
+        <div className="absolute inset-[5px] border-[0.6px] border-[#c9a24b] rounded-[2px] pointer-events-none" />
+        <p
+          className="text-[13px] italic text-[#ebd79a]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {bankName} a.n {accountHolder}
+        </p>
+        <p
+          className="text-[32px] font-bold tracking-[3px] my-3"
+          style={{
+            fontFamily: "'Playfair Display', serif",
+            ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+          }}
+        >
+          {accountNumber}
+        </p>
+        <div
+          className="w-[240px] h-[36px] rounded-[4px] flex items-center justify-center text-[10px] font-semibold text-[#06112a] tracking-[1.5px] uppercase"
+          style={{
+            fontFamily: "'Inter', sans-serif",
+            ...ROYAL_GOLD_BUTTON_GRADIENT_STYLE,
+          }}
+        >
+          SALIN NOMOR REKENING
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRoyalGoldGiftSection.craft = {
+  displayName: "Royal Gold Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11. Royal Gold Closing / Penutup Section (46:5495)
+export const CraftRoyalGoldClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Nara & Dimas";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[440px] bg-[#06112a] px-6 py-12 flex flex-col items-center justify-center text-center overflow-hidden cursor-pointer transition-all ${
+        selected ? "ring-2 ring-[#c9a24b] ring-offset-2 ring-offset-[#06112a]" : "hover:outline hover:outline-dashed hover:outline-[#c9a24b]/60"
+      }`}
+    >
+      <div className="relative w-[110px] h-[110px] flex items-center justify-center mb-4">
+        <img src="/templates/royal_gold/crest-outer.svg" alt="" className="absolute inset-0 w-full h-full block" />
+        <img src="/templates/royal_gold/crest-inner.svg" alt="" className="absolute left-[6px] top-[6px] w-[98px] h-[98px] block" />
+        <span
+          className="text-[30px] leading-none font-normal"
+          style={{
+            fontFamily: "'Pinyon Script', cursive",
+            ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+          }}
+        >
+          N &amp; D
+        </span>
+      </div>
+
+      <h2
+        className="text-[56px] leading-tight font-normal"
+        style={{
+          fontFamily: "'Pinyon Script', cursive",
+          ...ROYAL_GOLD_GRADIENT_TEXT_STYLE,
+        }}
+      >
+        {title}
+      </h2>
+
+      <RoyalGoldDivider className="my-3" />
+
+      <p
+        className="text-[14px] text-[#ede3cc] leading-[20px] max-w-[290px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {message}
+      </p>
+
+      <p
+        className="text-[36px] text-[#ebd79a] leading-tight mt-4 font-normal"
+        style={{ fontFamily: "'Pinyon Script', cursive" }}
+      >
+        {coupleName}
+      </p>
+
+      <RoyalGoldDecoCorner position="bl" size={56} className="absolute left-[16px] bottom-[16px]" />
+      <RoyalGoldDecoCorner position="br" size={56} className="absolute right-[16px] bottom-[16px]" />
+    </div>
+  );
+};
+
+CraftRoyalGoldClosingSection.craft = {
+  displayName: "Royal Gold Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// LAVICIA (NADINE & DIMAS - BOTANICAL GARDEN MEDIUM TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import { LaviciaWindStyles } from "@/app/(partner)/templates/components/LaviciaInvitation";
+
+export const CraftLaviciaContainer: UserComponent<{ children?: React.ReactNode }> = ({
+  children,
+}) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-[#f5f5f5] text-[#2d312b] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: "'EB Garamond', Georgia, serif" }}
+    >
+      <LaviciaWindStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftLaviciaContainer.craft = {
+  displayName: "Lavicia Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 1. Lavicia Cover Section (171:1746)
+export const CraftLaviciaCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const inviteeBadge = data.inviteeBadge ?? props.inviteeBadge ?? "Kepada Yth.";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "[Nama Tamu]";
+  const theWeddingOf = data.theWeddingOf ?? props.theWeddingOf ?? "THE WEDDING OF";
+  const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Nadine & Dimas";
+  const eventDate = data.eventDate ?? props.eventDate ?? "December 31st, 2024";
+  const openButtonText = data.openButtonText ?? props.openButtonText ?? "Buka Undangan";
+  const heroImage = data.heroImage || props.heroImage || "/templates/lavicia/cover-couple.jpg";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[836px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Top Hanging Foliage with Wind Sway */}
+      <div className="absolute left-0 top-0 w-[390px] h-[390px] pointer-events-none z-10 overflow-hidden">
+        <img
+          src="/templates/lavicia/cover-top-foliage.png"
+          alt=""
+          className="w-full h-full object-cover lavicia-wind-canopy"
+        />
+      </div>
+
+      {/* Kepada Yth. + [Nama Tamu] */}
+      <div className="absolute left-[138px] top-[151px] w-[114px] text-center z-20">
+        <p
+          className="text-[12px] text-[#2d312b] leading-[15px]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="text-[12px] font-bold text-[#2d312b] leading-[15px] mt-[3px]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+
+      {/* THE WEDDING OF */}
+      <p
+        className="absolute left-0 right-0 top-[209px] text-center text-[15px] font-medium text-[#2d312b] tracking-[1.2px] uppercase leading-[19.5px] z-20"
+        style={{ fontFamily: "'EB Garamond', serif" }}
+      >
+        {theWeddingOf}
+      </p>
+
+      {/* Center Arch Frame + Couple Photo + Swaying Flowers */}
+      <div className="absolute left-[49px] top-[239.5px] w-[292px] h-[376px] z-20">
+        {/* Arched Couple Photo */}
+        <div className="absolute left-[31px] top-0 w-[230px] h-[346px] rounded-t-[200px] border border-[#2d312b] overflow-hidden shadow-[0px_4px_4px_rgba(0,0,0,0.25)] bg-[#e8e6df]">
+          <img
+            src={heroImage}
+            alt={coupleTitle}
+            className="w-full h-full object-cover object-top"
+          />
+        </div>
+
+        {/* Left Floral Stem */}
+        <div
+          className="absolute flex items-center justify-center pointer-events-none"
+          style={{
+            left: "7.38px",
+            top: "145.65px",
+            width: "127.243px",
+            height: "205.847px",
+          }}
+        >
+          <div className="rotate-[14.23deg] lavicia-wind-stem-left">
+            <img
+              src="/templates/lavicia/floral-left.png"
+              alt=""
+              className="w-[84px] h-[191px] object-cover"
+            />
+          </div>
+        </div>
+
+        {/* Right Floral Stem */}
+        <div
+          className="absolute flex items-center justify-center pointer-events-none"
+          style={{
+            left: "163px",
+            top: "139px",
+            width: "146.979px",
+            height: "212.199px",
+          }}
+        >
+          <div className="-scale-y-100 rotate-[160.15deg] lavicia-wind-stem-right">
+            <img
+              src="/templates/lavicia/floral-right.png"
+              alt=""
+              className="w-[86.993px] h-[193.757px] object-cover"
+            />
+          </div>
+        </div>
+
+        {/* Bottom Floral Garland */}
+        <div className="absolute left-[11px] top-[242px] w-[270px] h-[135px] pointer-events-none">
+          <img
+            src="/templates/lavicia/floral-bottom.png"
+            alt=""
+            className="w-full h-full object-cover lavicia-wind-garland"
+          />
+        </div>
+      </div>
+
+      {/* Nadine & Dimas + Date */}
+      <div className="absolute left-0 right-0 top-[631.5px] flex flex-col items-center text-center z-20">
+        <h2
+          className="text-[48px] font-bold text-[#2d312b] leading-[48px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {coupleTitle}
+        </h2>
+        <p
+          className="text-[14px] font-semibold text-[#2d312b] leading-[18.2px] mt-[8px]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {eventDate}
+        </p>
+      </div>
+
+      {/* Buka Undangan Button */}
+      <div className="absolute left-1/2 -translate-x-1/2 top-[733.7px] z-20">
+        <div
+          className="bg-[#f5f5f5] border border-[#2d312b] rounded-full px-[24px] py-[8px] text-[12px] font-semibold text-[#2d312b]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {openButtonText}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaCoverSection.craft = {
+  displayName: "Lavicia Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 2. Lavicia Greeting - Opening Section (171:1761)
+export const CraftLaviciaOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "[Nama Tamu]";
+  const salamTitle =
+    data.salamTitle ??
+    props.salamTitle ??
+    "Assalamu’alaikum Warahmatullahi Wabarakatuh";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "By the grace and blessing of Allah SWT, we warmly invite you to attend and share in the joyous celebration of our wedding.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[300px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Paper Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Top Olive Header Bar */}
+      <div className="relative z-10 w-full h-[35px] bg-[#4a5146] flex items-center justify-center gap-[3px] text-[12px] text-[#f5f5f5]">
+        <span>Dear,</span>
+        <span className="font-bold">{inviteeName}</span>
+      </div>
+
+      {/* Greeting Body */}
+      <div className="relative z-10 px-[28px] pt-[33px] flex flex-col items-center text-center">
+        <h2
+          className="text-[40px] font-bold text-[#2d312b] leading-[40px] max-w-[334px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {salamTitle}
+        </h2>
+        <p
+          className="text-[12px] font-normal text-[#2d312b] leading-[15.6px] max-w-[334px] mt-[24px]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {salamBody}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaOpeningSection.craft = {
+  displayName: "Lavicia Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 3. Lavicia Event Introduction - The Wedding Of / Couple Section (171:1767)
+export const CraftLaviciaCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "The Wedding Of";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "With the blessing of Allah SWT and the prayers of our beloved parents, we joyfully unite in marriage:";
+  const brideFullName = data.brideFullName ?? props.brideFullName ?? "Nadine Aurellia";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri Pertama dari\nBapak Mempelai & Ibu Mempelai";
+  const brideInstagram = data.brideInstagram ?? props.brideInstagram ?? "@instagram";
+  const brideImage = data.brideImage || props.brideImage || "/templates/lavicia/profile-nadine.png";
+  const groomFullName = data.groomFullName ?? props.groomFullName ?? "Dimas Anggara";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra Pertama dari\nBapak Mempelai & Ibu Mempelai";
+  const groomInstagram = data.groomInstagram ?? props.groomInstagram ?? "@instagram";
+  const groomImage = data.groomImage || props.groomImage || "/templates/lavicia/profile-dimas.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[1200.57px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Paper Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Left Decorative Branch (Groom Side) */}
+      <div
+        className="absolute flex items-center justify-center pointer-events-none z-10"
+        style={{
+          left: "-125px",
+          top: "596.95px",
+          width: "306.87px",
+          height: "603.757px",
+        }}
+      >
+        <div className="rotate-[10.42deg] lavicia-wind-stem-left">
+          <img
+            src="/templates/lavicia/groom-leaf.png"
+            alt=""
+            className="w-[205px] h-[576px] object-cover opacity-50"
+          />
+        </div>
+      </div>
+
+      {/* Right Decorative Branch (Bride Side) */}
+      <div
+        className="absolute flex items-center justify-center pointer-events-none z-10"
+        style={{
+          left: "166px",
+          top: "30.95px",
+          width: "391.471px",
+          height: "623.956px",
+        }}
+      >
+        <div className="-scale-y-100 rotate-[150.7deg] lavicia-wind-stem-right">
+          <img
+            src="/templates/lavicia/bride-leaf.png"
+            alt=""
+            className="w-[144.324px] h-[576px] object-cover opacity-50"
+          />
+        </div>
+      </div>
+
+      {/* Heading & Intro */}
+      <div className="relative z-20 pt-[63px] px-[28px] flex flex-col items-center text-center">
+        <h2
+          className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {title}
+        </h2>
+        <p
+          className="text-[12px] text-[#2d312b] leading-[15.6px] max-w-[334px] mt-[16px]"
+          style={{ fontFamily: "'EB Garamond', serif" }}
+        >
+          {introText}
+        </p>
+
+        {/* Bride Block */}
+        <div className="mt-[28px] flex flex-col items-center">
+          <div className="w-[197px] h-[277.684px] relative flex items-center justify-center">
+            <img
+              src={brideImage}
+              alt={brideFullName}
+              className="w-full h-full object-contain lavicia-wind-wreath"
+            />
+          </div>
+          <h3
+            className="text-[40px] font-bold text-[#2d312b] leading-[40px] mt-[14px]"
+            style={{ fontFamily: "'Tangerine', cursive" }}
+          >
+            {brideFullName}
+          </h3>
+          <p
+            className="text-[12px] text-[#2d312b] leading-[15.6px] whitespace-pre-line mt-[10px]"
+            style={{ fontFamily: "'EB Garamond', serif" }}
+          >
+            {brideParents}
+          </p>
+          <span
+            className="mt-[10px] px-[12px] py-[4px] rounded-full bg-[#f5f5f5] border border-[#2d312b] text-[12px] text-[#2d312b] leading-[15.6px]"
+            style={{ fontFamily: "'EB Garamond', serif" }}
+          >
+            {brideInstagram}
+          </span>
+        </div>
+
+        {/* Ampersand */}
+        <p
+          className="text-[48px] font-bold text-[#2d312b] leading-[48px] my-[26px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          &amp;
+        </p>
+
+        {/* Groom Block */}
+        <div className="flex flex-col items-center">
+          <div className="w-[197px] h-[277.684px] relative flex items-center justify-center">
+            <img
+              src={groomImage}
+              alt={groomFullName}
+              className="w-full h-full object-contain lavicia-wind-wreath"
+            />
+          </div>
+          <h3
+            className="text-[40px] font-bold text-[#2d312b] leading-[40px] mt-[14px]"
+            style={{ fontFamily: "'Tangerine', cursive" }}
+          >
+            {groomFullName}
+          </h3>
+          <p
+            className="text-[12px] text-[#2d312b] leading-[15.6px] whitespace-pre-line mt-[10px]"
+            style={{ fontFamily: "'EB Garamond', serif" }}
+          >
+            {groomParents}
+          </p>
+          <span
+            className="mt-[10px] px-[12px] py-[4px] rounded-full bg-[#f5f5f5] border border-[#2d312b] text-[12px] text-[#2d312b] leading-[15.6px]"
+            style={{ fontFamily: "'EB Garamond', serif" }}
+          >
+            {groomInstagram}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaCoupleSection.craft = {
+  displayName: "Lavicia Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 4. Lavicia Event Details - Save The Date, Akad, Resepsi Section (171:1785)
+export const CraftLaviciaEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "Save The Date";
+  const saveTheDateLabel = data.saveTheDateLabel ?? props.saveTheDateLabel ?? "December 31st, 2025";
+  const countDays = data.countDays ?? props.countDays ?? "30";
+  const countHours = data.countHours ?? props.countHours ?? "19";
+  const countMinutes = data.countMinutes ?? props.countMinutes ?? "56";
+  const countSeconds = data.countSeconds ?? props.countSeconds ?? "21";
+
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadDate = data.akadDate ?? props.akadDate ?? "Sabtu, 30 Desember 2024";
+  const akadTime = data.akadTime ?? props.akadTime ?? "09.00 - 12.00";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Ballroom Hotel Grand Dafam Q";
+  const akadAddress = data.akadAddress ?? props.akadAddress ?? "Jln. Gatot Subroto";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiDate = data.resepsiDate ?? props.resepsiDate ?? "Sabtu, 30 Desember 2024";
+  const resepsiTime = data.resepsiTime ?? props.resepsiTime ?? "09.00 - 12.00";
+  const resepsiVenue = data.resepsiVenue ?? props.resepsiVenue ?? "Ballroom Hotel Grand Dafam Q";
+  const resepsiAddress = data.resepsiAddress ?? props.resepsiAddress ?? "Jln. Gatot Subroto";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[1160.77px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/event-bg.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Top Hanging Foliage */}
+      <div className="absolute left-0 top-[4px] w-[390px] h-[390px] pointer-events-none z-10 overflow-hidden">
+        <img
+          src="/templates/lavicia/cover-top-foliage.png"
+          alt=""
+          className="w-full h-full object-cover lavicia-wind-canopy"
+        />
+      </div>
+
+      {/* Save The Date Oval Floral Frame */}
+      <div className="relative z-20 pt-[63px] flex flex-col items-center text-center">
+        <div className="relative w-[334px] h-[495.524px] flex flex-col items-center justify-center">
+          <img
+            src="/templates/lavicia/save-date-frame.png"
+            alt="Save The Date Frame"
+            className="absolute inset-0 w-full h-full object-contain pointer-events-none lavicia-wind-wreath"
+          />
+
+          <div className="relative z-10 w-[198px] flex flex-col items-center text-center">
+            <h2
+              className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+              style={{ fontFamily: "'Tangerine', cursive" }}
+            >
+              {title}
+            </h2>
+            <p
+              className="text-[16px] font-semibold text-[#2d312b] leading-[20.8px] mt-[8px]"
+              style={{ fontFamily: "'EB Garamond', serif" }}
+            >
+              {saveTheDateLabel}
+            </p>
+
+            {/* 2x2 Countdown Grid */}
+            <div className="grid grid-cols-2 gap-x-[24px] gap-y-[12px] mt-[16px] w-[140px]">
+              <div className="flex flex-col items-center">
+                <span className="text-[28px] font-medium text-[#2d312b] leading-[36.4px]">
+                  {countDays}
+                </span>
+                <span className="text-[12px] font-medium text-[#2d312b] leading-[15.6px]">
+                  Day
+                </span>
+              </div>
+              <div className="flex flex-col items-center">
+                <span className="text-[28px] font-medium text-[#2d312b] leading-[36.4px]">
+                  {countHours}
+                </span>
+                <span className="text-[12px] font-medium text-[#2d312b] leading-[15.6px]">
+                  Hour
+                </span>
+              </div>
+              <div className="flex flex-col items-center">
+                <span className="text-[28px] font-medium text-[#2d312b] leading-[36.4px]">
+                  {countMinutes}
+                </span>
+                <span className="text-[12px] font-medium text-[#2d312b] leading-[15.6px]">
+                  Minute
+                </span>
+              </div>
+              <div className="flex flex-col items-center">
+                <span className="text-[28px] font-medium text-[#2d312b] leading-[36.4px]">
+                  {countSeconds}
+                </span>
+                <span className="text-[12px] font-medium text-[#2d312b] leading-[15.6px]">
+                  Second
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-[18px] bg-[#f5f5f5] border border-[#2d312b] rounded-full px-[16px] py-[6px] text-[12px] text-[#2d312b] leading-[15.6px]">
+              Simpan di Kalender
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Akad Nikah & Resepsi Side Foliage + Content */}
+      <div className="relative z-20 mt-[40px] px-[28px] flex flex-col items-center text-center">
+        {/* Left Leaf */}
+        <div
+          className="absolute flex items-center justify-center pointer-events-none"
+          style={{
+            left: "-125px",
+            top: "-18px",
+            width: "306.87px",
+            height: "603.757px",
+          }}
+        >
+          <div className="rotate-[10.42deg] lavicia-wind-stem-left">
+            <img
+              src="/templates/lavicia/groom-leaf.png"
+              alt=""
+              className="w-[205px] h-[576px] object-cover opacity-50"
+            />
+          </div>
+        </div>
+
+        {/* Right Leaf */}
+        <div
+          className="absolute flex items-center justify-center pointer-events-none"
+          style={{
+            left: "208.13px",
+            top: "-18px",
+            width: "306.87px",
+            height: "603.757px",
+          }}
+        >
+          <div className="-scale-y-100 rotate-[169.58deg] lavicia-wind-stem-right">
+            <img
+              src="/templates/lavicia/groom-leaf.png"
+              alt=""
+              className="w-[205px] h-[576px] object-cover opacity-50"
+            />
+          </div>
+        </div>
+
+        {/* Akad Nikah Block */}
+        <div className="relative z-10 w-[238px] flex flex-col items-center text-center">
+          <h3
+            className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+            style={{ fontFamily: "'Tangerine', cursive" }}
+          >
+            {akadTitle}
+          </h3>
+          <div className="mt-[16px] space-y-[4px] text-[14px] font-medium text-[#2d312b] leading-[18.2px]">
+            <p>{akadDate}</p>
+            <p>{akadTime}</p>
+          </div>
+          <div className="mt-[12px] space-y-[4px] text-[#2d312b]">
+            <p className="text-[14px] font-semibold leading-[18.2px]">{akadVenue}</p>
+            <p className="text-[12px] font-normal leading-[15.6px]">{akadAddress}</p>
+          </div>
+          <span className="mt-[16px] bg-[#f5f5f5] border border-[#2d312b] rounded-full px-[16px] py-[6px] text-[12px] text-[#2d312b] leading-[15.6px]">
+            Show Location
+          </span>
+        </div>
+
+        {/* Resepsi Block */}
+        <div className="relative z-10 w-[238px] flex flex-col items-center text-center mt-[48px]">
+          <h3
+            className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+            style={{ fontFamily: "'Tangerine', cursive" }}
+          >
+            {resepsiTitle}
+          </h3>
+          <div className="mt-[16px] space-y-[4px] text-[14px] font-medium text-[#2d312b] leading-[18.2px]">
+            <p>{resepsiDate}</p>
+            <p>{resepsiTime}</p>
+          </div>
+          <div className="mt-[12px] space-y-[4px] text-[#2d312b]">
+            <p className="text-[14px] font-semibold leading-[18.2px]">{resepsiVenue}</p>
+            <p className="text-[12px] font-normal leading-[15.6px]">{resepsiAddress}</p>
+          </div>
+          <span className="mt-[16px] bg-[#f5f5f5] border border-[#2d312b] rounded-full px-[16px] py-[6px] text-[12px] text-[#2d312b] leading-[15.6px]">
+            Show Location
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaEventDetailsSection.craft = {
+  displayName: "Lavicia Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 5. Lavicia Event Agenda / Rundown Section (175:1745)
+export const CraftLaviciaRundownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rundown || props;
+  const title = data.title ?? props.title ?? "Rundown";
+  const tagline = data.tagline ?? props.tagline ?? "The flow of our special day";
+  const items = data.items ??
+    props.items ?? [
+      { time: "08.30", title: "Guest Arrival", desc: "Welcome drink & registration" },
+      { time: "09.00", title: "Akad Nikah", desc: "Sacred marriage ceremony" },
+      { time: "10.30", title: "Family Photo Session", desc: "Blessings & group portraits" },
+      { time: "11.00", title: "Reception Begins", desc: "Grand entrance & luncheon" },
+      { time: "12.00", title: "Closing", desc: "Farewell & thank you" },
+    ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rundown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto min-h-[640px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Right Swaying Foliage */}
+      <div
+        className="absolute flex items-center justify-center pointer-events-none z-10"
+        style={{
+          left: "215px",
+          top: "120px",
+          width: "260px",
+          height: "460px",
+        }}
+      >
+        <div className="-scale-y-100 rotate-[158deg] lavicia-wind-stem-right">
+          <img
+            src="/templates/lavicia/bride-leaf.png"
+            alt=""
+            className="w-[120px] h-[420px] object-cover opacity-40"
+          />
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="relative z-20 pt-[56px] pb-[48px] px-[28px]">
+        <div className="text-center">
+          <h2
+            className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+            style={{ fontFamily: "'Tangerine', cursive" }}
+          >
+            {title}
+          </h2>
+          <p className="text-[12px] text-[#2d312b]/80 leading-[15.6px] mt-[8px]">
+            {tagline}
+          </p>
+        </div>
+
+        {/* Vertical Timeline */}
+        <div className="relative mt-[36px] pl-[18px]">
+          <div className="absolute left-[22.5px] top-[8px] bottom-[24px] w-[1px] bg-[#4a5146]/45" />
+          <div className="space-y-[26px]">
+            {items.map((item: any, idx: number) => (
+              <div key={idx} className="relative flex items-start gap-[20px]">
+                <div className="relative z-10 mt-[3px] w-[10px] h-[10px] shrink-0 flex items-center justify-center">
+                  <img
+                    src={
+                      idx === 0
+                        ? "/templates/lavicia/timeline-dot-active.svg"
+                        : "/templates/lavicia/timeline-dot.svg"
+                    }
+                    alt=""
+                    className="w-[10px] h-[10px]"
+                  />
+                </div>
+                <div className="flex-1 text-left">
+                  <span className="inline-block px-[10px] py-[2px] rounded-full border border-[#4a5146]/60 text-[11px] font-semibold text-[#2d312b] leading-[14px]">
+                    {item.time}
+                  </span>
+                  <h4 className="text-[15px] font-semibold text-[#2d312b] leading-[19.5px] mt-[4px]">
+                    {item.title}
+                  </h4>
+                  <p className="text-[12px] text-[#2d312b]/75 leading-[15.6px]">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaRundownSection.craft = {
+  displayName: "Lavicia Rundown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 6. Lavicia Location - Map Section (175:1769)
+export const CraftLaviciaLocationSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.location || props;
+  const title = data.title ?? props.title ?? "Location";
+  const venueName = data.venueName ?? props.venueName ?? "Ballroom Hotel Grand Dafam Q";
+  const address = data.address ?? props.address ?? "Jln. Gatot Subroto";
+  const tagline =
+    data.tagline ??
+    props.tagline ??
+    "Akad Nikah and Resepsi are held at the same venue";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-location"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[660px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Left Swaying Foliage */}
+      <div
+        className="absolute flex items-center justify-center pointer-events-none z-10"
+        style={{
+          left: "-115px",
+          top: "120px",
+          width: "260px",
+          height: "460px",
+        }}
+      >
+        <div className="rotate-[12deg] lavicia-wind-stem-left">
+          <img
+            src="/templates/lavicia/groom-leaf.png"
+            alt=""
+            className="w-[170px] h-[440px] object-cover opacity-40"
+          />
+        </div>
+      </div>
+
+      <div className="relative z-20 pt-[52px] px-[28px] flex flex-col items-center text-center">
+        <h2
+          className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {title}
+        </h2>
+
+        {/* Map Card */}
+        <div className="mt-[20px] w-[334px] h-[220px] rounded-[12px] border border-[#4a5146] overflow-hidden shadow-xs bg-[#ece9df]">
+          <img
+            src="/templates/lavicia/map-placeholder.svg"
+            alt="Map Preview"
+            className="w-full h-full object-cover"
+          />
+        </div>
+
+        {/* Venue Info */}
+        <h3 className="mt-[20px] text-[16px] font-semibold text-[#2d312b] leading-[20.8px]">
+          {venueName}
+        </h3>
+        <p className="mt-[4px] text-[12px] text-[#2d312b] leading-[15.6px]">
+          {address}
+        </p>
+        <p className="mt-[8px] text-[11px] italic text-[#2d312b]/75 leading-[14.3px]">
+          {tagline}
+        </p>
+
+        <span className="mt-[20px] px-[20px] py-[8px] rounded-full bg-[#f5f5f5] border border-[#2d312b] text-[12px] font-medium text-[#2d312b]">
+          Open Google Maps
+        </span>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaLocationSection.craft = {
+  displayName: "Lavicia Location",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 7. Lavicia Gallery Section - Portraits of Us (175:1791)
+export const CraftLaviciaGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Portraits of Us";
+  const defaultPhotos = [
+    "/templates/lavicia/foto-1.png",
+    "/templates/lavicia/foto-2.png",
+    "/templates/lavicia/foto-3.png",
+    "/templates/lavicia/foto-4.png",
+    "/templates/lavicia/foto-5.png",
+    "/templates/lavicia/foto-6.png",
+    "/templates/lavicia/foto-7.png",
+    "/templates/lavicia/foto-8.png",
+  ];
+  const customImages = Array.isArray(data.images) ? data.images : [];
+  const photos = defaultPhotos.map((fallback, idx) =>
+    customImages[idx] && customImages[idx].trim() !== "" ? customImages[idx] : fallback
+  );
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[1460px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/event-bg.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Heading */}
+      <h2
+        className="relative z-20 pt-[63px] text-center text-[40px] font-bold text-[#2d312b] leading-[40px]"
+        style={{ fontFamily: "'Tangerine', cursive" }}
+      >
+        {title}
+      </h2>
+
+      {/* Video Player Card */}
+      <div className="relative z-20 mx-auto mt-[24px] w-[334px] h-[196px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+        <img
+          src="/templates/lavicia/video-thumb.png"
+          alt="Wedding Film"
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-black/25 flex flex-col items-center justify-center">
+          <div className="relative w-[48px] h-[48px] flex items-center justify-center">
+            <img
+              src="/templates/lavicia/play-circle.svg"
+              alt=""
+              className="absolute inset-0 w-full h-full"
+            />
+            <img
+              src="/templates/lavicia/play-triangle.svg"
+              alt=""
+              className="relative w-[16px] h-[18px] ml-[3px]"
+            />
+          </div>
+          <span className="mt-[6px] text-[11px] text-[#f5f5f5] tracking-[1px]">
+            Our Wedding Film
+          </span>
+        </div>
+      </div>
+
+      {/* 8 Polaroid Photos (Staggered 2-Column Layout matching Figma) */}
+      <div className="relative z-20 mx-auto mt-[20px] w-[334px] h-[1082px]">
+        {/* Left Column */}
+        <div className="absolute left-0 top-0 w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[0]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-0 top-[266px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[2]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-0 top-[532px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[4]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-0 top-[798px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[6]} alt="" className="w-full h-full object-cover" />
+        </div>
+
+        {/* Right Column (Staggered +34px) */}
+        <div className="absolute left-[172px] top-[34px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[1]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-[172px] top-[300px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[3]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-[172px] top-[566px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[5]} alt="" className="w-full h-full object-cover" />
+        </div>
+        <div className="absolute left-[172px] top-[832px] w-[162px] h-[250px] border-[8px] border-[#f5f5f5] shadow-[0px_0px_4px_rgba(0,0,0,0.35)] overflow-hidden">
+          <img src={photos[7]} alt="" className="w-full h-full object-cover" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaGallerySection.craft = {
+  displayName: "Lavicia Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 8. Lavicia RSVP Section (175:1805)
+export const CraftLaviciaRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "RSVP";
+  const deadline = data.deadline ?? props.deadline ?? "Kindly confirm your attendance";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[600px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      <div className="relative z-20 pt-[48px] px-[28px] flex flex-col items-center text-center">
+        <h2
+          className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {title}
+        </h2>
+        <p className="mt-[6px] text-[12px] text-[#2d312b]/80 leading-[15.6px]">
+          {deadline}
+        </p>
+
+        {/* Form Card */}
+        <div className="mt-[22px] w-[334px] text-left space-y-[16px]">
+          <div>
+            <label className="block text-[12px] font-semibold text-[#2d312b] mb-[6px]">
+              Full Name
+            </label>
+            <div className="w-full h-[40px] px-[14px] rounded-[8px] bg-[#faf8f1] border border-[#4a5146]/60 flex items-center text-[12px] text-[#2d312b]/60">
+              Enter your name
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#2d312b] mb-[6px]">
+              Will you attend?
+            </label>
+            <div className="grid grid-cols-2 gap-[10px]">
+              <div className="h-[38px] rounded-full border border-[#4a5146] bg-[#4a5146] text-[#f5f5f5] text-[12px] font-medium flex items-center justify-center">
+                Excited to Attend
+              </div>
+              <div className="h-[38px] rounded-full border border-[#4a5146]/60 bg-[#faf8f1] text-[#2d312b] text-[12px] font-medium flex items-center justify-center">
+                Unable to Attend
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#2d312b] mb-[6px]">
+              Number of Guests
+            </label>
+            <div className="flex items-center justify-between w-[140px] h-[38px] px-[10px] rounded-full bg-[#faf8f1] border border-[#4a5146]/60">
+              <span className="w-[24px] h-[24px] rounded-full flex items-center justify-center text-[#2d312b] font-bold">
+                −
+              </span>
+              <span className="text-[13px] font-semibold text-[#2d312b]">2</span>
+              <span className="w-[24px] h-[24px] rounded-full flex items-center justify-center text-[#2d312b] font-bold">
+                +
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full h-[40px] mt-[8px] rounded-full bg-[#4a5146] text-[#f5f5f5] text-[12px] font-semibold tracking-[0.5px] flex items-center justify-center">
+            Send
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaRsvpSection.craft = {
+  displayName: "Lavicia RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 9. Lavicia Personal Message / Voice Note Section (175:1821)
+export const CraftLaviciaVoiceNoteSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.voiceNote || props;
+  const title = data.title ?? props.title ?? "Personal Message";
+  const desc =
+    data.desc ??
+    props.desc ??
+    "Send a short voice or video note (max 10s) to share your warm wishes for the bride & groom";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  const waveHeights = [
+    10, 18, 14, 24, 30, 16, 22, 28, 12, 20, 26, 15, 19, 25, 14, 18, 12, 22, 16, 10,
+  ];
+
+  return (
+    <div
+      id="section-voice-note"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[880px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Background Texture */}
+      <img
+        src="/templates/lavicia/bg-texture.png"
+        alt=""
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Right Swaying Foliage */}
+      <div
+        className="absolute flex items-center justify-center pointer-events-none z-10"
+        style={{
+          left: "225px",
+          top: "180px",
+          width: "250px",
+          height: "460px",
+        }}
+      >
+        <div className="-scale-y-100 rotate-[160deg] lavicia-wind-stem-right">
+          <img
+            src="/templates/lavicia/bride-leaf.png"
+            alt=""
+            className="w-[120px] h-[420px] object-cover opacity-35"
+          />
+        </div>
+      </div>
+
+      <div className="relative z-20 pt-[48px] px-[28px] flex flex-col items-center text-center">
+        <h2
+          className="text-[40px] font-bold text-[#2d312b] leading-[40px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {title}
+        </h2>
+        <p className="mt-[6px] text-[12px] text-[#2d312b]/80 leading-[15.6px] max-w-[290px]">
+          {desc}
+        </p>
+
+        {/* Voice / Video Toggle Pill */}
+        <div className="mt-[20px] w-[220px] h-[36px] p-[3px] rounded-full bg-[#e8e5dc] border border-[#4a5146]/50 grid grid-cols-2">
+          <div className="rounded-full text-[12px] font-medium bg-[#4a5146] text-[#f5f5f5] flex items-center justify-center">
+            Voice
+          </div>
+          <div className="rounded-full text-[12px] font-medium text-[#2d312b] flex items-center justify-center">
+            Video
+          </div>
+        </div>
+
+        {/* Recorder Card */}
+        <div className="mt-[20px] w-[334px] rounded-[16px] bg-[#faf8f1] border border-[#4a5146]/60 p-[20px] flex flex-col items-center shadow-xs">
+          {/* Waveform Bars */}
+          <div className="h-[48px] flex items-center justify-center gap-[4px] my-[8px]">
+            {waveHeights.map((h, i) => (
+              <span
+                key={i}
+                style={{ height: `${h}px` }}
+                className={`w-[3px] rounded-full ${
+                  i < 13 ? "bg-[#4a5146]" : "bg-[#4a5146]/30"
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Timer */}
+          <p className="text-[13px] font-semibold text-[#2d312b] mt-[6px]">
+            00:07 / 00:10
+          </p>
+
+          {/* Mic Record Button */}
+          <div className="mt-[16px] w-[66px] h-[66px] rounded-full flex items-center justify-center">
+            <img
+              src="/templates/lavicia/btn-rekam.svg"
+              alt="Record"
+              className="w-[66px] h-[66px]"
+            />
+          </div>
+          <span className="mt-[8px] text-[11px] text-[#2d312b]/75">
+            Tap to record
+          </span>
+
+          {/* Re-record & Play Controls */}
+          <div className="mt-[16px] flex items-center gap-[12px]">
+            <span className="px-[16px] py-[6px] rounded-full border border-[#4a5146]/60 text-[11px] font-medium text-[#2d312b]">
+              Re-record
+            </span>
+            <span className="px-[16px] py-[6px] rounded-full border border-[#4a5146]/60 text-[11px] font-medium text-[#2d312b]">
+              Play
+            </span>
+          </div>
+        </div>
+
+        {/* Caption & Sender Input */}
+        <div className="mt-[18px] w-[334px] text-left space-y-[12px]">
+          <div>
+            <label className="block text-[12px] font-semibold text-[#2d312b] mb-[4px]">
+              Your Name
+            </label>
+            <div className="w-full h-[38px] px-[14px] rounded-[8px] bg-[#faf8f1] border border-[#4a5146]/60 flex items-center text-[12px] text-[#2d312b]/60">
+              Your name
+            </div>
+          </div>
+          <div>
+            <label className="block text-[12px] font-semibold text-[#2d312b] mb-[4px]">
+              Short Written Wish (Optional)
+            </label>
+            <div className="w-full h-[64px] p-[12px] rounded-[8px] bg-[#faf8f1] border border-[#4a5146]/60 text-[12px] text-[#2d312b]/60">
+              Write your sweet wishes...
+            </div>
+          </div>
+
+          <div className="w-full h-[40px] rounded-full bg-[#4a5146] text-[#f5f5f5] text-[12px] font-semibold flex items-center justify-center">
+            Send with RSVP
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaVoiceNoteSection.craft = {
+  displayName: "Lavicia Voice Note",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 10. Lavicia Closing - Footer Section (175:1879)
+export const CraftLaviciaClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Thank You";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Nadine & Dimas";
+  const message =
+    data.message ??
+    props.message ??
+    "Wassalamu’alaikum Warahmatullahi Wabarakatuh";
+  const contactPerson =
+    data.contactPerson ??
+    props.contactPerson ??
+    "For more information: [Organizer contact]";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[617.35px] bg-[#f5f5f5] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a5146] ring-offset-2 ring-offset-[#f5f5f5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a5146]/60"
+      }`}
+    >
+      {/* Swaying Botanical Frame */}
+      <div className="absolute left-0 top-[9px] w-[390px] h-[585px] pointer-events-none z-10 overflow-hidden">
+        <img
+          src="/templates/lavicia/closing-foliage.png"
+          alt=""
+          className="w-full h-full object-cover lavicia-wind-canopy"
+        />
+      </div>
+
+      {/* Content */}
+      <div className="relative z-20 pt-[63px] px-[28px] flex flex-col items-center text-center">
+        <p className="text-[15px] font-medium text-[#2d312b] leading-[19.5px]">
+          {title}
+        </p>
+        <h2
+          className="text-[48px] font-bold text-[#2d312b] leading-[48px] mt-[8px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {coupleName}
+        </h2>
+
+        {/* Arched Couple Photo + Swaying Flowers */}
+        <div className="relative w-[292px] h-[310px] mt-[16px]">
+          <div className="absolute left-[49px] top-0 w-[193.562px] h-[258.083px] rounded-t-[200px] border border-[#2d312b] overflow-hidden shadow-[0px_4px_4px_rgba(0,0,0,0.25)] bg-[#e8e6df]">
+            <img
+              src="/templates/lavicia/closing-couple.jpg"
+              alt={coupleName}
+              className="w-full h-full object-cover object-top"
+            />
+          </div>
+
+          {/* Left Floral Stem */}
+          <div
+            className="absolute flex items-center justify-center pointer-events-none"
+            style={{
+              left: "30.72px",
+              top: "123.62px",
+              width: "96.265px",
+              height: "155.733px",
+            }}
+          >
+            <div className="rotate-[14.23deg] lavicia-wind-stem-left">
+              <img
+                src="/templates/lavicia/floral-left.png"
+                alt=""
+                className="w-[63.55px] h-[144.5px] object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Right Floral Stem */}
+          <div
+            className="absolute flex items-center justify-center pointer-events-none"
+            style={{
+              left: "148.46px",
+              top: "118.59px",
+              width: "111.196px",
+              height: "160.538px",
+            }}
+          >
+            <div className="-scale-y-100 rotate-[160.15deg] lavicia-wind-stem-right">
+              <img
+                src="/templates/lavicia/floral-right.png"
+                alt=""
+                className="w-[65.814px] h-[146.586px] object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Bottom Floral Garland */}
+          <div className="absolute left-[33.46px] top-[196.51px] w-[204.267px] h-[102.134px] pointer-events-none">
+            <img
+              src="/templates/lavicia/floral-bottom.png"
+              alt=""
+              className="w-full h-full object-cover lavicia-wind-garland"
+            />
+          </div>
+        </div>
+
+        {/* Closing Salam */}
+        <h3
+          className="mt-[10px] text-[36px] font-bold text-[#2d312b] leading-[36px] max-w-[292px]"
+          style={{ fontFamily: "'Tangerine', cursive" }}
+        >
+          {message}
+        </h3>
+        <p className="mt-[10px] text-[11px] text-[#2d312b]/80 leading-[14.3px]">
+          {contactPerson}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftLaviciaClosingSection.craft = {
+  displayName: "Lavicia Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// 11. SOFT PASTEL FLORAL (MEDIUM TIER) CRAFT.JS COMPONENTS
+// ============================================================================
+
+export const CraftSoftPastelContainer: UserComponent<{ children?: React.ReactNode }> = ({
+  children,
+}) => {
+  const {
+    connectors: { connect, drag },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className="w-full max-w-[390px] mx-auto bg-[#fff8f2] text-[#4a3550] relative overflow-x-hidden select-none"
+    >
+      <SoftPastelWindStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftSoftPastelContainer.craft = {
+  displayName: "Soft Pastel Container",
+  rules: {
+    canMoveIn: () => true,
+  },
+};
+
+// 11.1 Cover Section (46:5928 - 390 x 780)
+export const CraftSoftPastelCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const tagline = data.tagline ?? props.tagline ?? "THE WEDDING OF";
+  const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Nara & Dimas";
+  const weddingDate = data.weddingDate ?? props.weddingDate ?? "Sabtu, 20 Maret 2027";
+  const locationText =
+    data.locationText ?? props.locationText ?? "Taman Bunga Cibodas, Cianjur";
+  const guestLabel =
+    data.guestLabel ?? props.guestLabel ?? "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const guestPlaceholder = data.guestPlaceholder ?? props.guestPlaceholder ?? "Nama Tamu";
+  const buttonText = data.buttonText ?? props.buttonText ?? "Buka Undangan";
+  const heroImage = data.heroImage ?? props.heroImage ?? "";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#fff8f2] to-[#f9dfe0] relative w-full max-w-[390px] mx-auto h-[780px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      {/* bg-blob-1 (46:5929) */}
+      <div className="absolute left-[-80px] size-[280px] top-[300px] pointer-events-none">
+        <div className="absolute inset-[-21.43%] pastel-blob-a">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/bg-blob-1.svg"
+          />
+        </div>
+      </div>
+
+      {/* bg-blob-2 (46:5930) */}
+      <div className="absolute left-[190px] size-[260px] top-[360px] pointer-events-none">
+        <div className="absolute inset-[-23.08%] pastel-blob-b">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/bg-blob-2.svg"
+          />
+        </div>
+      </div>
+
+      {/* bg-blob-3 (46:5931) */}
+      <div className="absolute left-[60px] size-[220px] top-[560px] pointer-events-none">
+        <div className="absolute inset-[-27.27%] pastel-blob-a">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/bg-blob-3.svg"
+          />
+        </div>
+      </div>
+
+      {/* label (46:5932) */}
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[10px] text-[#7d6585] text-center top-[112px] tracking-[4px] w-[390px]"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {tagline}
+      </p>
+
+      {/* photo (46:5933) */}
+      <div className="absolute h-[268px] left-[95px] top-[140px] w-[200px]">
+        <div className="absolute inset-[-8.96%_-17%_-16.42%_-17%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/cover-photo-end.svg"
+          />
+        </div>
+        {heroImage && (
+          <div className="absolute left-[6px] top-[6px] w-[188px] h-[256px] rounded-[50%] overflow-hidden">
+            <img src={heroImage} alt={coupleTitle} className="w-full h-full object-cover" />
+          </div>
+        )}
+      </div>
+
+      {/* orn-tl (46:5934) */}
+      <div className="absolute h-[220px] left-[-44px] top-[-36px] w-[240px] pointer-events-none">
+        <div className="absolute inset-[-3.79%_0_0_0] pastel-wind-corner-tl">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/floral-corner-cluster.svg"
+          />
+        </div>
+      </div>
+
+      {/* orn-br (46:5935) */}
+      <div className="absolute flex h-[183px] items-center justify-center left-[220px] top-[631px] w-[200px] pointer-events-none">
+        <div className="flex-none rotate-180">
+          <div className="h-[183px] relative w-[200px]">
+            <div className="absolute inset-[-3.79%_0_0_0] pastel-wind-corner-br">
+              <img
+                alt=""
+                className="block max-w-none size-full"
+                src="/templates/soft_pastel_floral/floral-corner-cluster.svg"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* names (46:5936) */}
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[56px] text-[#4a3550] text-center top-[418px] w-[390px]"
+        style={{ fontFamily: "'Allura', cursive" }}
+      >
+        {coupleTitle}
+      </p>
+
+      {/* date (46:5937) */}
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[14px] text-[#4a3550] text-center top-[500px] tracking-[1.2px] w-[390px]"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {weddingDate}
+      </p>
+
+      {/* place (46:5938) */}
+      <p
+        className="-translate-x-1/2 absolute font-medium italic leading-[normal] left-[195px] text-[16px] text-[#7d6585] text-center top-[526px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {locationText}
+      </p>
+
+      {/* guest-card (46:5939) */}
+      <div className="absolute bg-white content-stretch drop-shadow-[0px_4px_7px_rgba(74,54,79,0.08)] flex flex-col h-[56px] items-center justify-center leading-[normal] left-[75px] rounded-[28px] top-[566px] w-[240px] whitespace-nowrap">
+        <p
+          className="font-normal relative shrink-0 text-[10px] text-[#7d6585]"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {guestLabel}
+        </p>
+        <p
+          className="font-semibold relative shrink-0 text-[20px] text-[#4a3550]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {guestPlaceholder}
+        </p>
+      </div>
+
+      {/* btn-buka (46:5942) */}
+      <div className="absolute bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch drop-shadow-[0px_6px_8px_rgba(74,54,79,0.18)] flex h-[46px] items-center justify-center left-[100px] rounded-[23px] top-[642px] w-[190px]">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[12px] text-white tracking-[1px] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {buttonText}
+        </p>
+      </div>
+
+      {/* btn-musik (46:5944) */}
+      <div className="absolute bg-white content-stretch flex items-center justify-center left-[338px] rounded-[18px] size-[36px] top-[24px]">
+        <p
+          className="font-normal leading-[normal] relative shrink-0 text-[15px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          ♪
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelCoverSection.craft = {
+  displayName: "Soft Pastel Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.2 Pembuka Section (46:5953 - 390 x 408)
+export const CraftSoftPastelOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const title = data.title ?? props.title ?? "Kami Mengundang";
+  const message =
+    data.message ??
+    props.message ??
+    "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada hari bahagia kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff8f2] content-stretch flex flex-col gap-[14px] items-center pb-[72px] pt-[120px] px-[24px] relative w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[56px] text-[#4a3550] whitespace-nowrap"
+        style={{ fontFamily: "'Allura', cursive" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+      <p
+        className="font-normal leading-[23px] relative shrink-0 text-[14px] text-[#7d6585] text-center w-[300px]"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {message}
+      </p>
+      <div className="absolute h-[156px] left-[-30px] top-[-24px] w-[170px] pointer-events-none">
+        <div className="absolute inset-[-5.35%_-24.85%_-13.04%_0] pastel-wind-corner-tl">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/pembuka-orn.svg"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelOpeningSection.craft = {
+  displayName: "Soft Pastel Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.3 Mempelai Section (46:5958 - 390 x 1116)
+export const CraftSoftPastelCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.["bride-groom"] || props;
+  const sectionTitle = data.sectionTitle ?? props.sectionTitle ?? "Mempelai";
+  const brideNick = data.brideNick ?? props.brideNick ?? "Nara";
+  const brideName = data.brideName ?? props.brideName ?? "NARA AYU PRAMESTI";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri kedua Bapak Hartono\n& Ibu Wulandari";
+  const bridePhoto = data.bridePhoto ?? props.bridePhoto ?? "";
+
+  const groomNick = data.groomNick ?? props.groomNick ?? "Dimas";
+  const groomName = data.groomName ?? props.groomName ?? "DIMAS ADI PRATAMA";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu";
+  const groomPhoto = data.groomPhoto ?? props.groomPhoto ?? "";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  const brideLines = String(brideParents).split("\n");
+  const groomLines = String(groomParents).split("\n");
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbeaea] content-stretch flex flex-col gap-[18px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fbeaea]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {sectionTitle}
+      </p>
+      <SoftPastelFloralDivider />
+
+      {/* couple-Nara (46:5961) */}
+      <div className="content-stretch flex flex-col gap-[8px] items-center relative shrink-0 w-[300px]">
+        <div className="h-[268px] relative shrink-0 w-[200px]">
+          <div className="absolute inset-[-5.22%_-11%_-11.19%_-11%]">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/soft_pastel_floral/photo-nara-oval.svg"
+            />
+          </div>
+          {bridePhoto && (
+            <div className="absolute left-[6px] top-[6px] w-[188px] h-[256px] rounded-[50%] overflow-hidden">
+              <img src={bridePhoto} alt={brideName} className="w-full h-full object-cover" />
+            </div>
+          )}
+          <div className="absolute left-[-26px] top-[-14px] w-[130px] h-[110px] pointer-events-none pastel-wind-mini-tl">
+            <img
+              alt=""
+              className="absolute block inset-0 max-w-none size-full"
+              src="/templates/soft_pastel_floral/floral-mini-cluster.svg"
+            />
+          </div>
+        </div>
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[48px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Allura', cursive" }}
+        >
+          {brideNick}
+        </p>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[12px] text-[#7d6585] tracking-[2px] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {brideName}
+        </p>
+        <div
+          className="font-normal relative shrink-0 text-[13px] text-[#7d6585] text-center whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {brideLines.map((line, i) => (
+            <p key={i} className="leading-[19px] mb-0">
+              {line}
+            </p>
+          ))}
+        </div>
+      </div>
+
+      {/* & (46:5968) */}
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[44px] text-[#e3939f] whitespace-nowrap"
+        style={{ fontFamily: "'Allura', cursive" }}
+      >
+        &amp;
+      </p>
+
+      {/* couple-Dimas (46:5969) */}
+      <div className="content-stretch flex flex-col gap-[8px] items-center relative shrink-0 w-[300px]">
+        <div className="h-[268px] relative shrink-0 w-[200px]">
+          <div className="absolute inset-[-5.22%_-11%_-11.19%_-11%]">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/soft_pastel_floral/photo-dimas-oval.svg"
+            />
+          </div>
+          {groomPhoto && (
+            <div className="absolute left-[6px] top-[6px] w-[188px] h-[256px] rounded-[50%] overflow-hidden">
+              <img src={groomPhoto} alt={groomName} className="w-full h-full object-cover" />
+            </div>
+          )}
+          <div className="absolute left-[96px] top-[172px] w-[130px] h-[110px] flex items-center justify-center pointer-events-none">
+            <div className="flex-none rotate-180">
+              <div className="w-[130px] h-[110px] relative pastel-wind-mini-br">
+                <img
+                  alt=""
+                  className="absolute block inset-0 max-w-none size-full"
+                  src="/templates/soft_pastel_floral/floral-mini-cluster.svg"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[48px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Allura', cursive" }}
+        >
+          {groomNick}
+        </p>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[12px] text-[#7d6585] tracking-[2px] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {groomName}
+        </p>
+        <div
+          className="font-normal relative shrink-0 text-[13px] text-[#7d6585] text-center whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {groomLines.map((line, i) => (
+            <p key={i} className="leading-[19px] mb-0">
+              {line}
+            </p>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelCoupleSection.craft = {
+  displayName: "Soft Pastel Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.4 Acara Section (46:5976 - 390 x 733)
+export const CraftSoftPastelEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.["event-details"] || props;
+  const title = data.title ?? props.title ?? "Rangkaian Acara";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadDate = data.akadDate ?? props.akadDate ?? "Sabtu, 20 Maret 2027";
+  const akadTime = data.akadTime ?? props.akadTime ?? "08.00 – 10.00 WIB";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Taman Bunga Cibodas";
+  const akadAddress =
+    data.akadAddress ?? props.akadAddress ?? "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiDate = data.resepsiDate ?? props.resepsiDate ?? "Sabtu, 20 Maret 2027";
+  const resepsiTime = data.resepsiTime ?? props.resepsiTime ?? "11.00 – 14.00 WIB";
+  const resepsiVenue = data.resepsiVenue ?? props.resepsiVenue ?? "Taman Bunga Cibodas";
+  const resepsiAddress =
+    data.resepsiAddress ?? props.resepsiAddress ?? "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff8f2] content-stretch flex flex-col gap-[18px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+
+      {/* Card 1: Akad Nikah */}
+      <div className="bg-gradient-to-b from-white to-[#fbeaea] content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col gap-[10px] items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[40px] text-[#e3939f] whitespace-nowrap"
+          style={{ fontFamily: "'Allura', cursive" }}
+        >
+          {akadTitle}
+        </p>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[14px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {akadDate}
+        </p>
+        <p
+          className="font-normal leading-[normal] relative shrink-0 text-[13px] text-[#7d6585] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {akadTime}
+        </p>
+        <div
+          className="font-medium italic relative shrink-0 text-[13px] text-[#7d6585] text-center whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          <p className="leading-[19px] mb-0">{akadVenue}</p>
+          <p className="leading-[19px]">{akadAddress}</p>
+        </div>
+        <div className="content-stretch flex gap-[8px] h-[38px] items-center justify-center relative shrink-0 w-[290px]">
+          <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[116px]">
+            <span
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white tracking-[0.6px] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Buka Peta
+            </span>
+          </div>
+          <div className="border border-[#9c86c4] border-solid content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[158px]">
+            <span
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] tracking-[0.6px] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Simpan Kalender
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Card 2: Resepsi */}
+      <div className="bg-gradient-to-b from-white to-[#fbeaea] content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col gap-[10px] items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[40px] text-[#e3939f] whitespace-nowrap"
+          style={{ fontFamily: "'Allura', cursive" }}
+        >
+          {resepsiTitle}
+        </p>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[14px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {resepsiDate}
+        </p>
+        <p
+          className="font-normal leading-[normal] relative shrink-0 text-[13px] text-[#7d6585] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {resepsiTime}
+        </p>
+        <div
+          className="font-medium italic relative shrink-0 text-[13px] text-[#7d6585] text-center whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          <p className="leading-[19px] mb-0">{resepsiVenue}</p>
+          <p className="leading-[19px]">{resepsiAddress}</p>
+        </div>
+        <div className="content-stretch flex gap-[8px] h-[38px] items-center justify-center relative shrink-0 w-[290px]">
+          <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[116px]">
+            <span
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white tracking-[0.6px] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Buka Peta
+            </span>
+          </div>
+          <div className="border border-[#9c86c4] border-solid content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[158px]">
+            <span
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] tracking-[0.6px] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Simpan Kalender
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelEventDetailsSection.craft = {
+  displayName: "Soft Pastel Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.5 Countdown Section (46:5999 - 390 x 263)
+export const CraftSoftPastelCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const title = data.title ?? props.title ?? "Menuju Hari Bahagia";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f1ecf8] content-stretch flex flex-col gap-[20px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9c86c4] ring-offset-2 ring-offset-[#f1ecf8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9c86c4]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <div className="content-stretch flex gap-[10px] h-[92px] items-center justify-center leading-[normal] relative shrink-0 w-[342px] whitespace-nowrap">
+        {[
+          { val: "151", label: "Hari" },
+          { val: "20", label: "Jam" },
+          { val: "15", label: "Menit" },
+          { val: "39", label: "Detik" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="bg-white content-stretch drop-shadow-[0px_6px_8px_rgba(74,54,79,0.1)] flex flex-col h-[92px] items-center justify-center relative rounded-[24px] shrink-0 w-[76px]"
+          >
+            <p
+              className="font-semibold relative shrink-0 text-[32px] text-[#4a3550]"
+              style={{ fontFamily: "'Cormorant Garamond', serif" }}
+            >
+              {item.val}
+            </p>
+            <p
+              className="font-normal relative shrink-0 text-[11px] text-[#7d6585]"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              {item.label}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelCountdownSection.craft = {
+  displayName: "Soft Pastel Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.6 Kisah Kami Section (46:6014 - 390 x 381)
+export const CraftSoftPastelStorySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.story || props;
+  const title = data.title ?? props.title ?? "Kisah Kami";
+  const story1Text =
+    data.story1Text ??
+    props.story1Text ??
+    "Kami bertemu di sebuah kelas melukis cat air di akhir pekan. Dari goresan warna yang saling bertumpuk, tumbuhlah cerita yang kini kami bawa ke pelaminan.";
+
+  const [activeTab, setActiveTab] = useState<"Bertemu" | "Dekat" | "Melamar">("Bertemu");
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-story"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff8f2] content-stretch flex flex-col gap-[16px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+      <div className="content-stretch flex gap-[8px] h-[36px] items-center justify-center relative shrink-0 w-[342px]">
+        {(["Bertemu", "Dekat", "Melamar"] as const).map((tab) => {
+          const isActive = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`content-stretch flex h-[36px] items-center justify-center relative rounded-[18px] shrink-0 w-[96px] cursor-pointer ${
+                isActive
+                  ? "bg-gradient-to-r from-[#e79aae] to-[#b9a2da] text-white"
+                  : "bg-[#f1ecf8] text-[#4a3550]"
+              }`}
+            >
+              <span
+                className="font-semibold leading-[normal] relative shrink-0 text-[12px] whitespace-nowrap"
+                style={{ fontFamily: "'Nunito', sans-serif" }}
+              >
+                {tab}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="bg-[#fbeaea] content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="font-medium italic leading-[24px] relative shrink-0 text-[15px] text-[#4a3550] text-center w-[290px]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {story1Text}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelStorySection.craft = {
+  displayName: "Soft Pastel Story",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.7 Galeri Section (46:6026 - 390 x 839)
+export const CraftSoftPastelGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Galeri";
+  const images: string[] = data.images ?? props.images ?? [];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbeaea] content-stretch flex flex-col gap-[16px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fbeaea]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+
+      {/* Exact Figma coordinates inside 342x630 gallery-grid (46:6029) */}
+      <div className="relative shrink-0 w-[342px] h-[630px]">
+        <div className="absolute left-0 top-0 bg-gradient-to-b from-[#fbd9c3] to-[#e3939f] h-[220px] rounded-bl-[26px] rounded-br-[26px] rounded-tl-[83px] rounded-tr-[83px] shadow-[0px_6px_16px_0px_rgba(74,54,79,0.1)] w-[166px] overflow-hidden">
+          {images[0] && <img src={images[0]} alt="" className="w-full h-full object-cover" />}
+        </div>
+        <div className="absolute left-[176px] top-0 bg-gradient-to-b from-[#d9cceb] to-[#9c86c4] h-[170px] rounded-[26px] shadow-[0px_6px_16px_0px_rgba(74,54,79,0.1)] w-[166px] overflow-hidden">
+          {images[1] && <img src={images[1]} alt="" className="w-full h-full object-cover" />}
+        </div>
+        <div className="absolute left-0 top-[230px] h-[220px] w-[166px]">
+          <div className="absolute inset-[-4.55%_-9.64%_-10%_-9.64%]">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/soft_pastel_floral/gallery-photo-3.svg"
+            />
+          </div>
+          {images[2] && (
+            <div className="absolute inset-0 rounded-[50%] overflow-hidden">
+              <img src={images[2]} alt="" className="w-full h-full object-cover" />
+            </div>
+          )}
+        </div>
+        <div className="absolute left-[176px] top-[230px] bg-gradient-to-b from-[#fbd9c3] to-[#e3939f] h-[170px] rounded-[26px] shadow-[0px_6px_16px_0px_rgba(74,54,79,0.1)] w-[166px] overflow-hidden">
+          {images[3] && <img src={images[3]} alt="" className="w-full h-full object-cover" />}
+        </div>
+        <div className="absolute left-0 top-[460px] bg-gradient-to-b from-[#d9cceb] to-[#9c86c4] h-[170px] rounded-[26px] shadow-[0px_6px_16px_0px_rgba(74,54,79,0.1)] w-[342px] overflow-hidden">
+          {images[4] && <img src={images[4]} alt="" className="w-full h-full object-cover" />}
+        </div>
+      </div>
+
+      {/* Top-right floral ornament at exact Figma position left=250 top=-6 w=130 h=110 (46:6035) */}
+      <div className="absolute h-[110px] left-[250px] top-[-6px] w-[130px] pointer-events-none pastel-wind-mini-tr">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/soft_pastel_floral/gallery-orn.svg"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelGallerySection.craft = {
+  displayName: "Soft Pastel Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.8 RSVP Section (46:6036 - 390 x 489)
+export const CraftSoftPastelRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "Konfirmasi Kehadiran";
+  const subtitle =
+    data.subtitle ?? props.subtitle ?? "Mohon konfirmasi sebelum 10 Maret 2027";
+  const buttonText = data.buttonText ?? props.buttonText ?? "Kirim Konfirmasi";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff8f2] content-stretch flex flex-col gap-[14px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[13px] text-[#7d6585] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="bg-white content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col gap-[10px] items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Nama
+        </p>
+        <div className="bg-white border border-[#d9cceb] border-solid content-stretch flex h-[44px] items-center px-[14px] relative rounded-[16px] shrink-0 w-[298px]">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[12px] text-[#7d6585] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            Nama lengkap
+          </p>
+        </div>
+        <div className="content-stretch flex gap-[8px] h-[44px] items-start relative shrink-0 w-[298px]">
+          <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[44px] items-center justify-center relative rounded-[22px] shrink-0 w-[145px]">
+            <p
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Hadir
+            </p>
+          </div>
+          <div className="border border-[#9c86c4] border-solid content-stretch flex h-[44px] items-center justify-center relative rounded-[22px] shrink-0 w-[145px]">
+            <p
+              className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              Tidak Hadir
+            </p>
+          </div>
+        </div>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Jumlah tamu
+        </p>
+        <div className="content-stretch flex gap-[14px] h-[30px] items-center justify-center relative shrink-0 w-[110px]">
+          <div className="bg-[#f1ecf8] content-stretch flex items-center justify-center relative rounded-[15px] shrink-0 size-[30px]">
+            <p
+              className="font-semibold leading-[normal] relative shrink-0 text-[14px] text-[#4a3550] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              −
+            </p>
+          </div>
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[18px] text-[#4a3550] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            2
+          </p>
+          <div className="bg-[#f1ecf8] content-stretch flex items-center justify-center relative rounded-[15px] shrink-0 size-[30px]">
+            <p
+              className="font-semibold leading-[normal] relative shrink-0 text-[14px] text-[#4a3550] whitespace-nowrap"
+              style={{ fontFamily: "'Nunito', sans-serif" }}
+            >
+              +
+            </p>
+          </div>
+        </div>
+        <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[46px] items-center justify-center relative rounded-[23px] shrink-0 w-[298px]">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white tracking-[0.6px] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            {buttonText}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelRsvpSection.craft = {
+  displayName: "Soft Pastel RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.9 Ucapan & Doa Section (46:6057 - 390 x 692)
+export const CraftSoftPastelWishesSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.wishes || props;
+  const title = data.title ?? props.title ?? "Ucapan & Doa";
+  const buttonText = data.buttonText ?? props.buttonText ?? "Kirim Ucapan";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-wishes"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f1ecf8] content-stretch flex flex-col gap-[14px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9c86c4] ring-offset-2 ring-offset-[#f1ecf8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9c86c4]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+      <div className="bg-white content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col gap-[10px] items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Nama
+        </p>
+        <div className="bg-white border border-[#d9cceb] border-solid content-stretch flex h-[44px] items-center px-[14px] relative rounded-[16px] shrink-0 w-[298px]">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[12px] text-[#7d6585] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            Nama
+          </p>
+        </div>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Ucapan
+        </p>
+        <div className="bg-white border border-[#d9cceb] border-solid content-stretch flex flex-col h-[96px] items-start px-[14px] py-[12px] relative rounded-[16px] shrink-0 w-[298px]">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[12px] text-[#7d6585] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            Tulis ucapan untuk kedua mempelai
+          </p>
+        </div>
+        <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[46px] items-center justify-center relative rounded-[23px] shrink-0 w-[298px]">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white tracking-[0.6px] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            {buttonText}
+          </p>
+        </div>
+      </div>
+      <div className="bg-white content-stretch drop-shadow-[0px_3px_5px_rgba(74,54,79,0.06)] flex flex-col gap-[3px] items-start px-[18px] py-[14px] relative rounded-[20px] shrink-0 text-[13px] w-[342px]">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[#e3939f] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Bu Retno
+        </p>
+        <p
+          className="font-normal leading-[19px] relative shrink-0 text-[#7d6585] w-[306px]"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Selamat menempuh hidup baru, semoga sakinah mawaddah warahmah.
+        </p>
+      </div>
+      <div className="bg-white content-stretch drop-shadow-[0px_3px_5px_rgba(74,54,79,0.06)] flex flex-col gap-[3px] items-start px-[18px] py-[14px] relative rounded-[20px] shrink-0 text-[13px] w-[342px]">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[#e3939f] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Mas Dimas
+        </p>
+        <p
+          className="font-normal leading-[19px] relative shrink-0 text-[#7d6585] w-[306px]"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          Semoga langgeng sampai kakek nenek ya!
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelWishesSection.craft = {
+  displayName: "Soft Pastel Wishes",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.10 Kirim Hadiah Section (46:6075 - 390 x 450)
+export const CraftSoftPastelGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.["digital-gift"] || props;
+  const title = data.title ?? props.title ?? "Kirim Hadiah";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Kehadiran Bapak/Ibu/Saudara/i sudah menjadi hadiah terindah. Bila berkenan berbagi kebahagiaan, dapat melalui:";
+  const bank1Name = data.bank1Name ?? props.bank1Name ?? "BCA";
+  const bank1Holder = data.bank1Holder ?? props.bank1Holder ?? "Dimas Adi Pratama";
+  const bank1Account = data.bank1Account ?? props.bank1Account ?? "1234 5678 90";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff8f2] content-stretch flex flex-col gap-[14px] items-center px-[24px] py-[56px] relative w-full max-w-[390px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#fff8f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="font-medium italic leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] text-center whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+      <p
+        className="font-normal leading-[22px] relative shrink-0 text-[14px] text-[#7d6585] text-center w-[300px]"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="bg-gradient-to-b from-[#fbd9c3] to-[#f4b6c2] content-stretch drop-shadow-[0px_8px_12px_rgba(74,54,79,0.12)] flex flex-col gap-[10px] items-center px-[22px] py-[24px] relative rounded-[26px] shrink-0 w-[342px]">
+        <p
+          className="font-normal leading-[normal] relative shrink-0 text-[13px] text-[#4a3550] whitespace-nowrap"
+          style={{ fontFamily: "'Nunito', sans-serif" }}
+        >
+          {`${bank1Name} a.n ${bank1Holder}`}
+        </p>
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[32px] text-[#4a3550] tracking-[1.5px] whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {bank1Account}
+        </p>
+        <div className="bg-gradient-to-r from-[#e79aae] to-[#b9a2da] content-stretch flex h-[40px] items-center justify-center relative rounded-[20px] shrink-0 w-[190px]">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[11px] text-white tracking-[0.6px] whitespace-nowrap"
+            style={{ fontFamily: "'Nunito', sans-serif" }}
+          >
+            Salin Nomor Rekening
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelGiftSection.craft = {
+  displayName: "Soft Pastel Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 11.11 Penutup Section (46:6084 - 390 x 460)
+export const CraftSoftPastelClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Nara & Dimas";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6d5d5] content-stretch flex flex-col gap-[12px] items-center pb-[140px] pt-[64px] px-[24px] relative w-full max-w-[390px] mx-auto h-[460px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#e3939f] ring-offset-2 ring-offset-[#f6d5d5]"
+          : "hover:outline hover:outline-dashed hover:outline-[#e3939f]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[62px] text-[#4a3550] whitespace-nowrap"
+        style={{ fontFamily: "'Allura', cursive" }}
+      >
+        {title}
+      </p>
+      <SoftPastelFloralDivider />
+      <p
+        className="font-normal leading-[22px] relative shrink-0 text-[14px] text-[#7d6585] text-center w-[300px]"
+        style={{ fontFamily: "'Nunito', sans-serif" }}
+      >
+        {message}
+      </p>
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[40px] text-[#e3939f] whitespace-nowrap"
+        style={{ fontFamily: "'Allura', cursive" }}
+      >
+        {coupleName}
+      </p>
+      <div className="absolute h-[120px] left-0 top-[310px] w-[390px] pointer-events-none">
+        <div className="absolute inset-[0_-1.73%_-3.43%_0] pastel-wind-garland">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/soft_pastel_floral/penutup-garland.svg"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftPastelClosingSection.craft = {
+  displayName: "Soft Pastel Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// ENVELOPE BURGUNDY (ELYANA & SYAHRIL - MEDIUM TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import {
+  EnvelopeBurgundyMotionStyles,
+  ENVELOPE_BURGUNDY_WAVE_BARS,
+} from "@/app/(partner)/templates/components/EnvelopeBurgundyInvitation";
+
+export const CraftEnvelopeBurgundyContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-[#fff1f1] text-[#212529] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: "'DM Sans', sans-serif" }}
+    >
+      <EnvelopeBurgundyMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyContainer.craft = {
+  displayName: "Envelope Burgundy Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 12.1 Envelope Burgundy Cover Section (244:1783 - 390 x 800)
+export const CraftEnvelopeBurgundyCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? props.theWeddingOf ?? "The Wedding of";
+  const coupleTitle =
+    data.coupleTitle ?? props.coupleTitle ?? "Elyana & Syahril";
+  const inviteeBadge =
+    data.inviteeBadge ?? props.inviteeBadge ?? "Kepada Yth:";
+  const inviteeName =
+    data.inviteeName ?? props.inviteeName ?? "Tamu Undangan";
+  const inviteMessage =
+    data.inviteMessage ??
+    props.inviteMessage ??
+    "Tanpa mengurangi rasa hormat, kami mengundang Anda untuk hadir di acara pernikahan kami.";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "Buka Undangan";
+  const heroImage =
+    data.heroImage ||
+    props.heroImage ||
+    "/templates/envelope-burgundy/couple-photo.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[800px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <div className="absolute bg-[#fff1f1] h-[1170px] left-0 right-0 top-[-150px]">
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-medium h-[21.45px] justify-center leading-[0] left-[128.19px] right-[127.9px] text-[#202020] text-[21.45px] text-center top-[calc(50%-360.7px)]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          <p className="leading-[21.45px]">{theWeddingOf}</p>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute flex flex-col h-[32.175px] justify-center leading-[0] left-[91.24px] not-italic right-[90.89px] text-[#9e5252] text-[32.175px] text-center top-[calc(50%-324.14px)]"
+          style={{ fontFamily: "'Alex Brush', cursive" }}
+        >
+          <p className="leading-[32.175px]">{coupleTitle}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute aspect-[376/399.5] left-[11.7px] right-[11.7px] top-[calc(50%-84.05px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/envelope1.png"
+            />
+          </div>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute aspect-[250.60964840555425/301.5964248270966] flex items-center justify-center left-[69.69px] right-[69.7px] top-[calc(50%-118.15px)]"
+          style={{ containerType: "size" }}
+        >
+          <div className="-rotate-18 flex-none h-[hypot(31.9145cqw,81.6176cqh)] w-[hypot(68.0855cqw,-18.3824cqh)]">
+            <div className="border-b-[41.925px] border-l-[4.875px] border-r-[4.875px] border-solid border-t-[4.875px] border-white relative size-full">
+              <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                <img
+                  alt={coupleTitle}
+                  className="absolute left-0 max-w-none size-full top-0 object-cover"
+                  src={heroImage}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="-translate-y-1/2 absolute aspect-[376/201.58999633789062] left-[11.7px] right-[11.7px] top-[calc(50%+12.43px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/envelope2.png"
+            />
+          </div>
+        </div>
+        <div className="eb-flower-right absolute aspect-[132/165.1300048828125] left-[267.15px] right-[-5.85px] top-[calc(50%-61.39px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/flower.png"
+            />
+          </div>
+        </div>
+        <div className="eb-flower-left absolute aspect-[132/165.1300048828125] left-[-33.15px] right-[294.45px] top-[calc(50%+83.84px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/flower.png"
+            />
+          </div>
+        </div>
+        <div className="eb-butterfly-a absolute aspect-[80/53.61000061035156] left-[35.1px] right-[276.9px] top-[calc(50%-6.1px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/butterfly.png"
+            />
+          </div>
+        </div>
+        <div className="eb-butterfly-b absolute aspect-[80/53.61000061035156] left-[245.7px] right-[66.3px] top-[calc(50%-35.96px)]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/envelope-burgundy/butterfly.png"
+            />
+          </div>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-normal h-[13.65px] justify-center leading-[0] left-[157.83px] right-[157.53px] text-[#212529] text-[13.65px] text-center top-[calc(50%+146.79px)]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          <p className="leading-[13.65px]">{inviteeBadge}</p>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-bold h-[25.35px] justify-center leading-[0] left-[90px] right-[90px] text-[#2c2c2c] text-[21.45px] text-center top-[calc(50%+177.01px)] tracking-[0.2925px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          <p className="leading-[27.885px]">{inviteeName}</p>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-normal h-[35.295px] justify-center leading-[0] left-[35.86px] right-[35.67px] text-[#212529] text-[13.65px] text-center top-[calc(50%+218.63px)]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          <p className="leading-[17.745px]">{inviteMessage}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute bg-[#9e5252] block h-[33.15px] leading-[0] left-[99.72px] right-[99.74px] rounded-[19.5px] text-[13.65px] text-center text-white top-[calc(50%+272.56px)] tracking-[0.4875px]">
+          <div className="-translate-x-1/2 -translate-y-1/2 absolute flex items-center justify-center h-[13.65px] left-[calc(50%-58.77px)] top-1/2 w-[14.497px]">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z" />
+              <path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10" />
+            </svg>
+          </div>
+          <div
+            className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-semibold h-[13.65px] justify-center left-[calc(50%+12.12px)] top-1/2 w-[108.509px]"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            <p className="leading-[13.65px]">{openButtonText}</p>
+          </div>
+        </div>
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-normal h-[15.6px] italic justify-center leading-[0] left-[38.97px] right-[38.66px] text-[#212529] text-[11.7px] text-center top-[calc(50%+315.46px)]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          <p className="leading-[14.04px]">
+            Mohon maaf apabila ada kesalahan penulisan nama/gelar.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyCoverSection.craft = {
+  displayName: "Envelope Burgundy Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.2 Envelope Burgundy Greeting - Opening Section (244:1823 - 390 x 440)
+export const CraftEnvelopeBurgundyOpeningSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const salamTitle =
+    data.salamTitle ?? props.salamTitle ?? "Assalamualaikum Wr. Wb.";
+  const inviteeName =
+    data.inviteeName ?? props.inviteeName ?? "[Nama Tamu]";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan ridho Allah Subhanahu Wa Ta’ala, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri resepsi pernikahan kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[440px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <div className="eb-butterfly-plain absolute h-[52px] left-[14px] top-[40px] w-[78px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/butterfly.png"
+        />
+      </div>
+      <div className="eb-flower-float absolute h-[160px] left-[262px] top-[30px] w-[128px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/flower.png"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[28px] text-center top-[100px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {salamTitle}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[#212529] text-[14px] text-center top-[170px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        Kepada Yth:
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[#2c2c2c] text-[24px] text-center top-[192px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {inviteeName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.5] left-[195px] text-[#212529] text-[15px] text-center top-[250px] w-[300px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {salamBody}
+      </p>
+      <div className="absolute bg-[rgba(158,82,82,0.5)] h-px left-[155px] top-[380px] w-[80px]" />
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyOpeningSection.craft = {
+  displayName: "Envelope Burgundy Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.3 Envelope Burgundy Event Introduction / Couple Section (244:1831 - 390 x 1490)
+export const CraftEnvelopeBurgundyCoupleSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "The Wedding of";
+  const coupleHeadline =
+    data.coupleHeadline ?? props.coupleHeadline ?? "Elyana & Syahril";
+  const dateSubtitle =
+    data.dateSubtitle ?? props.dateSubtitle ?? "Kamis, 31 Desember 2026";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "“Dan di antara tanda-tanda (kebesaran)-Nya adalah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya.”";
+  const verseSource =
+    data.verseSource ?? props.verseSource ?? "( Ar-Rum ayat 21 )";
+
+  const brideShortName = data.brideShortName ?? props.brideShortName ?? "Elyana";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "Elyana Azkiya Nur";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri dari\nBapak Nasrudin Hatta & Ibu Elma Muna";
+  const brideImage =
+    data.brideImage ||
+    props.brideImage ||
+    "/templates/envelope-burgundy/foto-elyana.png";
+
+  const groomShortName =
+    data.groomShortName ?? props.groomShortName ?? "Syahril";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "Syahril Rendra Backhtiar";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra dari\nBapak Sufian Jadin & Ibu Elmira Ghendis";
+  const groomImage =
+    data.groomImage ||
+    props.groomImage ||
+    "/templates/envelope-burgundy/foto-syahril.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[1490px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#212529] text-[22px] text-center top-[50px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[#9e5252] text-[46px] text-center top-[84px] w-[390px]"
+        style={{ fontFamily: "'Alex Brush', cursive" }}
+      >
+        {coupleHeadline}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#212529] text-[15px] text-center top-[150px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {dateSubtitle}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.5] left-[195px] text-[#212529] text-[14px] text-center top-[196px] w-[300px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {introText}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#9e5252] text-[16px] text-center top-[292px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {verseSource}
+      </p>
+
+      {/* Foto Elyana */}
+      <div className="absolute border-[#9e5252] border-[1.5px] border-solid h-[300px] left-[95px] rounded-bl-[8px] rounded-br-[8px] rounded-tl-[100px] rounded-tr-[100px] top-[350px] w-[200px]">
+        <img
+          alt={brideFullName}
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-bl-[8px] rounded-br-[8px] rounded-tl-[100px] rounded-tr-[100px] size-full"
+          src={brideImage}
+        />
+      </div>
+      <div className="eb-butterfly-plain absolute h-[34px] left-[60px] top-[600px] w-[50px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/butterfly-small.png"
+        />
+      </div>
+      <div className="eb-butterfly-plain absolute h-[34px] left-[285px] top-[410px] w-[50px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/butterfly-small.png"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[#252525] text-[54px] text-center top-[666px] w-[390px]"
+        style={{ fontFamily: "'Alex Brush', cursive" }}
+      >
+        {brideShortName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#252525] text-[22px] text-center top-[742px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {brideFullName}
+      </p>
+      <div
+        className="-translate-x-1/2 absolute font-normal leading-[1.4] left-[195px] text-[#212529] text-[14px] text-center top-[774px] w-[250px] whitespace-pre-line"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {brideParents}
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[#9e5252] text-[60px] text-center top-[822px] w-[390px]"
+        style={{ fontFamily: "'Alex Brush', cursive" }}
+      >{`&`}</p>
+
+      {/* Foto Syahril */}
+      <div className="absolute border-[#9e5252] border-[1.5px] border-solid h-[300px] left-[95px] rounded-bl-[8px] rounded-br-[8px] rounded-tl-[100px] rounded-tr-[100px] top-[940px] w-[200px]">
+        <img
+          alt={groomFullName}
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-bl-[8px] rounded-br-[8px] rounded-tl-[100px] rounded-tr-[100px] size-full"
+          src={groomImage}
+        />
+      </div>
+      <div className="eb-butterfly-plain absolute h-[34px] left-[60px] top-[1190px] w-[50px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/butterfly-small.png"
+        />
+      </div>
+      <div className="eb-butterfly-plain absolute h-[34px] left-[285px] top-[1000px] w-[50px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/envelope-burgundy/butterfly-small.png"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[#252525] text-[54px] text-center top-[1256px] w-[390px]"
+        style={{ fontFamily: "'Alex Brush', cursive" }}
+      >
+        {groomShortName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#252525] text-[22px] text-center top-[1332px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {groomFullName}
+      </p>
+      <div
+        className="-translate-x-1/2 absolute font-normal leading-[1.4] left-[195px] text-[#212529] text-[14px] text-center top-[1364px] w-[250px] whitespace-pre-line"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {groomParents}
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyCoupleSection.craft = {
+  displayName: "Envelope Burgundy Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.4 Envelope Burgundy Event Details Section (244:1850 - 390 x 1340)
+export const CraftEnvelopeBurgundyEventDetailsSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "Save The Date";
+  const saveTheDateLabel =
+    data.saveTheDateLabel ?? props.saveTheDateLabel ?? "Kamis, 31 Desember 2026";
+  const countDays = data.countDays ?? props.countDays ?? "60";
+  const countHours = data.countHours ?? props.countHours ?? "03";
+  const countMinutes = data.countMinutes ?? props.countMinutes ?? "35";
+  const countSeconds = data.countSeconds ?? props.countSeconds ?? "27";
+
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadDate =
+    data.akadDate ?? props.akadDate ?? "Kamis, 31 Desember 2026";
+  const akadTime =
+    data.akadTime ?? props.akadTime ?? "Pukul 09:00 - 10.00 WIB";
+  const akadVenue =
+    data.akadVenue ?? props.akadVenue ?? "Kediaman Mempelai Wanita";
+  const akadAddress =
+    data.akadAddress ??
+    props.akadAddress ??
+    "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiDate =
+    data.resepsiDate ?? props.resepsiDate ?? "Kamis, 31 Desember 2026";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "Pukul 10:00 WIB - Selesai";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Kediaman Mempelai Wanita";
+  const resepsiAddress =
+    data.resepsiAddress ??
+    props.resepsiAddress ??
+    "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara";
+
+  const ngunduhTitle =
+    data.ngunduhTitle ?? props.ngunduhTitle ?? "Ngunduh Mantu";
+  const ngunduhDate =
+    data.ngunduhDate ?? props.ngunduhDate ?? "Jumat, 1 Januari 2027";
+  const ngunduhTime =
+    data.ngunduhTime ?? props.ngunduhTime ?? "Pukul 15:00 WIB - Selesai";
+  const ngunduhVenue =
+    data.ngunduhVenue ?? props.ngunduhVenue ?? "Kediaman Mempelai Pria";
+  const ngunduhAddress =
+    data.ngunduhAddress ??
+    props.ngunduhAddress ??
+    "Jl. Raden Wijaya, Kedung Solo, Kec. Porong, Kab. Sidoarjo";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[1340px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[34px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#212529] text-[16px] text-center top-[106px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {saveTheDateLabel}
+      </p>
+
+      {[
+        { left: 38, val: countDays, label: "Hari" },
+        { left: 122, val: countHours, label: "Jam" },
+        { left: 206, val: countMinutes, label: "Menit" },
+        { left: 290, val: countSeconds, label: "Detik" },
+      ].map((item) => (
+        <div
+          key={item.label}
+          className="absolute bg-[#9e5252] h-[84px] leading-[normal] rounded-[14px] text-center text-white top-[150px] w-[74px]"
+          style={{ left: item.left }}
+        >
+          <p
+            className="-translate-x-1/2 absolute font-medium left-[37px] text-[30px] top-[14px] w-[74px]"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            {item.val}
+          </p>
+          <p
+            className="-translate-x-1/2 absolute font-normal left-[37px] text-[13px] top-[56px] w-[74px]"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            {item.label}
+          </p>
+        </div>
+      ))}
+
+      <div className="absolute bg-[#9e5252] block h-[44px] left-[95px] rounded-[22px] top-[256px] w-[200px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[100px] text-[15px] text-center text-white top-[13px] w-[200px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Simpan di Kalender
+        </p>
+      </div>
+
+      {/* Kartu Akad Nikah */}
+      <div className="absolute bg-[#fff9f9] border-[#9e5252] border-[1.5px] border-solid h-[212px] left-[24px] rounded-[16px] text-center top-[336px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#9e5252] text-[30px] top-[16.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {akadTitle}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[64.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {akadDate}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[88.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {akadTime}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#2c2c2c] text-[19px] top-[120.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {akadVenue}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[1.35] left-[169.5px] text-[13px] text-[rgba(33,37,41,0.85)] top-[148.5px] w-[282px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {akadAddress}
+        </p>
+      </div>
+
+      {/* Kartu Resepsi */}
+      <div className="absolute bg-[#fff9f9] border-[#9e5252] border-[1.5px] border-solid h-[212px] left-[24px] rounded-[16px] text-center top-[568px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#9e5252] text-[30px] top-[16.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {resepsiTitle}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[64.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {resepsiDate}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[88.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {resepsiTime}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#2c2c2c] text-[19px] top-[120.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {resepsiVenue}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[1.35] left-[169.5px] text-[13px] text-[rgba(33,37,41,0.85)] top-[148.5px] w-[282px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {resepsiAddress}
+        </p>
+      </div>
+
+      {/* Kartu Ngunduh Mantu */}
+      <div className="absolute bg-[#fff9f9] border-[#9e5252] border-[1.5px] border-solid h-[212px] left-[24px] rounded-[16px] text-center top-[800px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#9e5252] text-[30px] top-[16.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {ngunduhTitle}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[64.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {ngunduhDate}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[169.5px] text-[#212529] text-[15px] top-[88.5px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {ngunduhTime}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#2c2c2c] text-[19px] top-[120.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          {ngunduhVenue}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[1.35] left-[169.5px] text-[13px] text-[rgba(33,37,41,0.85)] top-[148.5px] w-[282px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {ngunduhAddress}
+        </p>
+      </div>
+
+      {/* Dress Code */}
+      <div className="absolute bg-[#fff9f9] border-[#9e5252] border-[1.5px] border-solid h-[250px] left-[24px] rounded-[16px] top-[1050px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[169.5px] text-[#9e5252] text-[28px] text-center top-[16.5px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Infant', serif" }}
+        >
+          Dress Code
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[1.4] left-[169.5px] text-[#212529] text-[14px] text-center top-[64.5px] w-[282px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Kami menantikan kehadiran Anda dengan busana berwarna:
+        </p>
+        <div className="absolute left-[91.5px] size-[56px] top-[120.5px]">
+          <img
+            alt="Burgundy"
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/envelope-burgundy/dresscode-burgundy.svg"
+          />
+        </div>
+        <div className="absolute left-[191.5px] size-[56px] top-[120.5px]">
+          <img
+            alt="Dusty Pink"
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/envelope-burgundy/dresscode-dustypink.svg"
+          />
+        </div>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[119.5px] text-[#212529] text-[13px] text-center top-[184.5px] w-[100px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Burgundy
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[219.5px] text-[#212529] text-[13px] text-center top-[184.5px] w-[100px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Dusty Pink
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyEventDetailsSection.craft = {
+  displayName: "Envelope Burgundy Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.5 Envelope Burgundy Rundown Section (244:1892 - 390 x 640)
+export const CraftEnvelopeBurgundyRundownSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rundown || props;
+  const title = data.title ?? props.title ?? "Rundown Acara";
+  const tagline =
+    data.tagline ??
+    props.tagline ??
+    "Susunan kegiatan di hari bahagia kami";
+  const items = data.items ??
+    props.items ?? [
+      {
+        time: "08.30",
+        title: "Registrasi tamu",
+        desc: "Penyambutan dan pengisian buku tamu",
+      },
+      {
+        time: "09.00",
+        title: "Akad Nikah",
+        desc: "Kediaman Mempelai Wanita",
+      },
+      {
+        time: "10.00",
+        title: "Resepsi dimulai",
+        desc: "Ramah tamah bersama keluarga",
+      },
+      {
+        time: "12.00",
+        title: "Santap bersama",
+        desc: "Hidangan untuk seluruh tamu",
+      },
+      {
+        time: "13.30",
+        title: "Penutup",
+        desc: "Doa dan ucapan terima kasih",
+      },
+    ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  const rowY = [168, 252, 336, 420, 504];
+
+  return (
+    <div
+      id="section-rundown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[640px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[34px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[14px] text-[rgba(33,37,41,0.8)] text-center top-[104px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {tagline}
+      </p>
+      <div className="absolute h-[336px] left-[132px] top-[184px] w-0">
+        <div className="absolute inset-[-0.15%_-0.5px]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/envelope-burgundy/rundown-line.svg"
+          />
+        </div>
+      </div>
+
+      {items.slice(0, 5).map((item: any, idx: number) => {
+        const baseTop = rowY[idx] ?? 168 + idx * 84;
+        return (
+          <React.Fragment key={idx}>
+            <p
+              className="-translate-x-full absolute font-medium leading-[normal] left-[116px] text-[#9e5252] text-[18px] text-right w-[92px]"
+              style={{
+                fontFamily: "'DM Sans', sans-serif",
+                top: baseTop + 2,
+              }}
+            >
+              {item.time}
+            </p>
+            <div
+              className="absolute left-[126px] size-[12px]"
+              style={{ top: baseTop + 10 }}
+            >
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src={
+                  idx === 0
+                    ? "/templates/envelope-burgundy/rundown-dot-1.svg"
+                    : "/templates/envelope-burgundy/rundown-dot-2.svg"
+                }
+              />
+            </div>
+            <p
+              className="absolute font-semibold leading-[normal] left-[154px] text-[#212529] text-[22px] w-[220px]"
+              style={{
+                fontFamily: "'Cormorant Infant', serif",
+                top: baseTop,
+              }}
+            >
+              {item.title}
+            </p>
+            <p
+              className="absolute font-normal leading-[normal] left-[154px] text-[13px] text-[rgba(33,37,41,0.8)] w-[220px]"
+              style={{
+                fontFamily: "'DM Sans', sans-serif",
+                top: baseTop + 30,
+              }}
+            >
+              {item.desc}
+            </p>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyRundownSection.craft = {
+  displayName: "Envelope Burgundy Rundown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.6 Envelope Burgundy Location Section (244:1916 - 390 x 1000)
+export const CraftEnvelopeBurgundyLocationSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.location || props;
+  const title = data.title ?? props.title ?? "Lokasi Acara";
+  const venueName =
+    data.venueName ?? props.venueName ?? "Kediaman Mempelai Wanita";
+  const address =
+    data.address ??
+    props.address ??
+    "Gg. Arjuna. Ngeling, Kec. Pecangaan, Kab. Jepara";
+  const venue2Name =
+    data.venue2Name ?? props.venue2Name ?? "Kediaman Mempelai Pria";
+  const address2 =
+    data.address2 ??
+    props.address2 ??
+    "Jl. Raden Wijaya, Kedung Solo, Kec. Porong, Kab. Sidoarjo";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-location"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[1000px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[34px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[12px] text-center top-[130px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >{`AKAD NIKAH & RESEPSI`}</p>
+      <div className="absolute h-[200px] left-[24px] top-[156px] w-[342px]">
+        <div className="absolute inset-[-4.5%_-4.09%_-9.5%_-4.09%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/envelope-burgundy/map-placeholder.svg"
+          />
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#2c2c2c] text-[22px] text-center top-[374px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {venueName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.35] left-[195px] text-[13px] text-[rgba(33,37,41,0.85)] text-center top-[404px] w-[300px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {address}
+      </p>
+      <div className="absolute bg-[#9e5252] block h-[44px] left-[95px] rounded-[22px] top-[468px] w-[200px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[100px] text-[15px] text-center text-white top-[13px] w-[200px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Buka Google Maps
+        </p>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[12px] text-center top-[560px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        NGUNDUH MANTU
+      </p>
+      <div className="absolute h-[200px] left-[24px] top-[586px] w-[342px]">
+        <div className="absolute inset-[-4.5%_-4.09%_-9.5%_-4.09%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/envelope-burgundy/map-placeholder.svg"
+          />
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#2c2c2c] text-[22px] text-center top-[804px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {venue2Name}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.35] left-[195px] text-[13px] text-[rgba(33,37,41,0.85)] text-center top-[834px] w-[300px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {address2}
+      </p>
+      <div className="absolute bg-[#9e5252] block h-[44px] left-[95px] rounded-[22px] top-[898px] w-[200px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[100px] text-[15px] text-center text-white top-[13px] w-[200px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Buka Google Maps
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyLocationSection.craft = {
+  displayName: "Envelope Burgundy Location",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.7 Envelope Burgundy Gallery Section (244:1958 - 390 x 1010)
+export const CraftEnvelopeBurgundyGallerySection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Gallery";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[1010px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[34px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[192px] left-[24px] overflow-clip rounded-[16px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[112px] w-[342px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/envelope-burgundy/gallery-video.png"
+        />
+        <div className="absolute bg-[rgba(0,0,0,0.22)] h-[192px] left-0 top-0 w-[342px]" />
+        <div className="absolute left-[141px] size-[60px] top-[66px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/envelope-burgundy/play-circle.svg"
+          />
+        </div>
+        <div className="absolute h-[24px] left-[165px] top-[84px] w-[20px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/envelope-burgundy/play-icon.svg"
+          />
+        </div>
+      </div>
+      <div className="absolute h-[204px] left-[24px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[324px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-1.png"
+        />
+      </div>
+      <div className="absolute h-[204px] left-[140.5px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[324px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-2.png"
+        />
+      </div>
+      <div className="absolute h-[204px] left-[257px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[324px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-3.png"
+        />
+      </div>
+      <div className="absolute h-[204px] left-[24px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-4.png"
+        />
+      </div>
+      <div className="absolute h-[204px] left-[140.5px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-video.png"
+        />
+      </div>
+      <div className="absolute h-[204px] left-[257px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
+          src="/templates/envelope-burgundy/gallery-6.png"
+        />
+      </div>
+      <div className="absolute h-[200px] left-[24px] rounded-[16px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[760px] w-[342px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/envelope-burgundy/gallery-7.png"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyGallerySection.craft = {
+  displayName: "Envelope Burgundy Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.8 Envelope Burgundy RSVP Section (244:1971 - 390 x 640)
+export const CraftEnvelopeBurgundyRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "RSVP";
+  const subtitle =
+    data.subtitle ?? props.subtitle ?? "Mohon konfirmasi kehadiran Anda";
+  const submitButtonText =
+    data.submitButtonText ?? props.submitButtonText ?? "Kirim";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[640px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[38px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[14px] text-[rgba(33,37,41,0.85)] text-center top-[112px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="absolute bg-white border border-[rgba(158,82,82,0.35)] border-solid h-[48px] left-[24px] rounded-[10px] top-[160px] w-[342px]">
+        <p
+          className="absolute font-normal leading-[normal] left-[15px] text-[15px] text-[rgba(33,37,41,0.5)] top-[13px] w-[300px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Nama Anda
+        </p>
+      </div>
+      <p
+        className="absolute font-medium leading-[normal] left-[24px] text-[#212529] text-[14px] top-[232px] w-[342px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        Konfirmasi Kehadiran
+      </p>
+      <div className="absolute bg-[#9e5252] border border-[rgba(158,82,82,0.6)] border-solid h-[42px] left-[24px] rounded-[21px] top-[258px] w-[104px]">
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[51px] text-[14px] text-center text-white top-[10px] w-[104px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Hadir
+        </p>
+      </div>
+      <div className="absolute border border-[rgba(158,82,82,0.6)] border-solid h-[42px] left-[136px] rounded-[21px] top-[258px] w-[114px]">
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[56px] text-[#9e5252] text-[14px] text-center top-[10px] w-[114px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Tidak Hadir
+        </p>
+      </div>
+      <div className="absolute border border-[rgba(158,82,82,0.6)] border-solid h-[42px] left-[258px] rounded-[21px] top-[258px] w-[108px]">
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[53px] text-[#9e5252] text-[14px] text-center top-[10px] w-[108px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Ragu
+        </p>
+      </div>
+      <p
+        className="absolute font-medium leading-[normal] left-[24px] text-[#212529] text-[14px] top-[328px] w-[342px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        Jumlah Tamu
+      </p>
+      <div className="absolute bg-white border border-[rgba(158,82,82,0.35)] border-solid h-[48px] left-[24px] rounded-[10px] top-[354px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[170px] text-[#212529] text-[20px] text-center top-[11px] w-[342px] whitespace-pre-wrap"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >{`−      2      +`}</p>
+      </div>
+      <div className="absolute bg-[#9e5252] h-[50px] left-[24px] rounded-[25px] top-[432px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[171px] text-[15px] text-center text-white top-[16px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {submitButtonText}
+        </p>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[13px] text-[rgba(33,37,41,0.8)] text-center top-[508px] w-[290px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        Anda juga dapat meninggalkan pesan suara atau video singkat di bagian
+        berikutnya.
+      </p>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyRsvpSection.craft = {
+  displayName: "Envelope Burgundy RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.9 Envelope Burgundy Personal Message / Voice Note Section (244:1989 - 390 x 900)
+export const CraftEnvelopeBurgundyVoiceNoteSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.voiceNote || props;
+  const title = data.title ?? props.title ?? "Pesan Pribadi";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Rekam pesan suara atau video singkat untuk kedua mempelai (maksimal 10 detik).";
+  const submitButtonText =
+    data.submitButtonText ?? props.submitButtonText ?? "Kirim Bersama RSVP";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-voice-note"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[900px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[34px] text-center top-[52px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.4] left-[195px] text-[#212529] text-[14px] text-center top-[112px] w-[290px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="absolute border border-[rgba(158,82,82,0.7)] border-solid h-[40px] left-[95px] rounded-[20px] top-[190px] w-[200px]">
+        <div className="absolute bg-[#9e5252] h-[36px] left-px rounded-[18px] top-px w-[98px]" />
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[49px] text-[14px] text-center text-white top-[9px] w-[100px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Suara
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[149px] text-[#9e5252] text-[14px] text-center top-[9px] w-[100px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Video
+        </p>
+      </div>
+      <div className="absolute bg-[rgba(255,255,255,0.7)] border border-[rgba(158,82,82,0.35)] border-solid drop-shadow-[0px_5px_7px_rgba(102,38,38,0.18)] h-[430px] left-[24px] rounded-[22px] top-[256px] w-[342px]">
+        {ENVELOPE_BURGUNDY_WAVE_BARS.map((bar, idx) => (
+          <div
+            key={idx}
+            className={`absolute rounded-[2px] w-[3.5px] ${
+              bar.active ? "bg-[#9e5252]" : "bg-[rgba(158,82,82,0.28)]"
+            }`}
+            style={{
+              left: bar.left,
+              top: bar.top,
+              height: bar.height,
+            }}
+          />
+        ))}
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-[normal] left-[170px] text-[#2c2c2c] text-[32px] text-center top-[117px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          00:07 / 00:10
+        </p>
+        <div className="absolute bg-[rgba(158,82,82,0.2)] h-[3px] left-[23px] rounded-[2px] top-[183px] w-[294px]" />
+        <div className="absolute bg-[#9e5252] h-[3px] left-[23px] rounded-[2px] top-[183px] w-[200px]" />
+        <div className="absolute left-[130px] size-[80px] top-[207px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/envelope-burgundy/btn-rekam.svg"
+          />
+        </div>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-[normal] left-[170px] text-[14px] text-[rgba(33,37,41,0.8)] text-center top-[303px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          Ketuk untuk merekam atau berhenti
+        </p>
+        <div className="absolute border border-[rgba(158,82,82,0.7)] border-solid h-[44px] left-[23px] rounded-[22px] top-[351px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[69px] text-[#9e5252] text-[15px] text-center top-[12px] w-[140px]"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            Rekam Ulang
+          </p>
+        </div>
+        <div className="absolute border border-[rgba(158,82,82,0.7)] border-solid h-[44px] left-[177px] rounded-[22px] top-[351px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[69px] text-[#9e5252] text-[15px] text-center top-[12px] w-[140px]"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            Putar
+          </p>
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[13px] text-[rgba(33,37,41,0.85)] text-center top-[708px] w-[290px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        Terhubung dengan RSVP: pesan dikirim bersama konfirmasi kehadiran Anda.
+      </p>
+      <div className="absolute bg-[#9e5252] h-[50px] left-[24px] rounded-[25px] top-[776px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[171px] text-[15px] text-center text-white top-[16px] w-[342px]"
+          style={{ fontFamily: "'DM Sans', sans-serif" }}
+        >
+          {submitButtonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyVoiceNoteSection.craft = {
+  displayName: "Envelope Burgundy Voice Note",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 12.10 Envelope Burgundy Closing - Footer Section (244:2047 - 390 x 944)
+export const CraftEnvelopeBurgundyClosingSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Suatu kebahagiaan dan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.";
+  const salamClosing =
+    data.salamClosing ?? props.salamClosing ?? "Wassalamualaikum Wr. Wb.";
+  const coupleName =
+    data.coupleName ?? props.coupleName ?? "Elyana & Syahril";
+  const familyCredit =
+    data.familyCredit ??
+    props.familyCredit ??
+    "Kami yang berbahagia, Keluarga Besar Mempelai";
+  const contactInfo =
+    data.contactInfo ??
+    props.contactInfo ??
+    "Informasi lebih lanjut: [Kontak penyelenggara]";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fff1f1] relative w-full max-w-[390px] mx-auto h-[944px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#9e5252] ring-offset-2 ring-offset-[#fff1f1]"
+          : "hover:outline hover:outline-dashed hover:outline-[#9e5252]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[195px] text-[#9e5252] text-[30px] text-center top-[56px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.5] left-[195px] text-[#212529] text-[15px] text-center top-[108px] w-[300px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {message}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[195px] text-[#2c2c2c] text-[20px] text-center top-[206px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Infant', serif" }}
+      >
+        {salamClosing}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[195px] not-italic text-[#9e5252] text-[52px] text-center top-[246px] w-[390px]"
+        style={{ fontFamily: "'Alex Brush', cursive" }}
+      >
+        {coupleName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[14px] text-[rgba(33,37,41,0.85)] text-center top-[330px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {familyCredit}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] text-[13px] text-[rgba(33,37,41,0.8)] text-center top-[380px] w-[390px]"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        {contactInfo}
+      </p>
+      <div className="absolute h-[424px] left-0 overflow-clip top-[520px] w-[390px]">
+        <div className="absolute bg-[#fff1f1] h-[1170px] left-0 right-0 top-[-300px]">
+          <div className="-translate-y-1/2 absolute aspect-[376/399.5] left-[11.7px] right-[11.7px] top-[calc(50%-84.05px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/envelope1.png"
+              />
+            </div>
+          </div>
+          <div
+            className="-translate-y-1/2 absolute aspect-[250.60964840555425/301.5964248270966] flex items-center justify-center left-[69.69px] right-[69.7px] top-[calc(50%-118.15px)]"
+            style={{ containerType: "size" }}
+          >
+            <div className="-rotate-18 flex-none h-[hypot(31.9145cqw,81.6176cqh)] w-[hypot(68.0855cqw,-18.3824cqh)]">
+              <div className="border-b-[41.925px] border-l-[4.875px] border-r-[4.875px] border-solid border-t-[4.875px] border-white relative size-full">
+                <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                  <img
+                    alt={coupleName}
+                    className="absolute left-0 max-w-none size-full top-0 object-cover"
+                    src="/templates/envelope-burgundy/couple-photo.png"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="-translate-y-1/2 absolute aspect-[376/201.58999633789062] left-[11.7px] right-[11.7px] top-[calc(50%+12.43px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/envelope2.png"
+              />
+            </div>
+          </div>
+          <div className="eb-flower-right absolute aspect-[132/165.1300048828125] left-[267.15px] right-[-5.85px] top-[calc(50%-61.39px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/flower.png"
+              />
+            </div>
+          </div>
+          <div className="eb-flower-left absolute aspect-[132/165.1300048828125] left-[-33.15px] right-[294.45px] top-[calc(50%+83.84px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/flower.png"
+              />
+            </div>
+          </div>
+          <div className="eb-butterfly-a absolute aspect-[80/53.61000061035156] left-[35.1px] right-[276.9px] top-[calc(50%-6.1px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/butterfly.png"
+              />
+            </div>
+          </div>
+          <div className="eb-butterfly-b absolute aspect-[80/53.61000061035156] left-[245.7px] right-[66.3px] top-[calc(50%-35.96px)]">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <img
+                alt=""
+                className="absolute left-0 max-w-none size-full top-0"
+                src="/templates/envelope-burgundy/butterfly.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftEnvelopeBurgundyClosingSection.craft = {
+  displayName: "Envelope Burgundy Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// RUSTIC GARDEN (NARA & DIMAS - MEDIUM TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import {
+  RusticGardenMotionStyles,
+  RUSTIC_GARDEN_VIGNETTE_STYLE,
+  RUSTIC_GARDEN_WAVE_BARS,
+} from "@/app/(partner)/templates/components/RusticGardenInvitation";
+
+export const CraftRusticGardenContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-[#efe6d8] text-[#4a2a10] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+    >
+      <RusticGardenMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftRusticGardenContainer.craft = {
+  displayName: "Rustic Garden Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 13.1 Rustic Garden Cover Section (95:1980 - 390 x 780)
+export const CraftRusticGardenCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ??
+    props.theWeddingOf ??
+    "Dengan penuh sukacita, kami mengundang\nAnda ke hari bahagia kami";
+  const brideName = data.brideName ?? props.brideName ?? "Nara";
+  const groomName = data.groomName ?? props.groomName ?? "Dimas";
+  const inviteSubtext =
+    data.inviteSubtext ??
+    props.inviteSubtext ??
+    "bersama keluarga ingin Anda hadir\nmerayakan hari istimewa kami";
+  const eventDate =
+    data.eventDate ?? props.eventDate ?? "Sabtu, 20 Maret 2027  |  16.00 WIB";
+  const venue =
+    data.venue ?? props.venue ?? "Taman Bunga Cibodas, Cianjur";
+  const inviteeBadge =
+    data.inviteeBadge ??
+    props.inviteeBadge ??
+    "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Nama Tamu";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "Buka Undangan";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#d9ccb9] relative w-full max-w-[390px] mx-auto h-[780px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#d9ccb9]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <div
+        className="absolute h-[780px] left-0 top-0 w-[390px] pointer-events-none"
+        style={RUSTIC_GARDEN_VIGNETTE_STYLE}
+      />
+      <div className="absolute h-[780px] left-0 top-0 w-[390px] pointer-events-none">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/kraft-speckles.svg"
+        />
+        <div className="absolute flex h-[147px] items-center justify-center left-[-7px] top-[-17px] w-[220px]">
+          <div className="rg-peony-top flex-none">
+            <div className="h-[220px] relative w-[147px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/cover-peony-top.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[220px] items-center justify-center left-[-34px] top-[592px] w-[147px] pointer-events-none">
+        <div className="rg-peony-left flex-none">
+          <div className="h-[220px] relative w-[147px]">
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/rustic-garden/watercolor-peony.png"
+            />
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[220px] items-center justify-center left-[277px] top-[592px] w-[147px] pointer-events-none">
+        <div className="rg-peony-right flex-none">
+          <div className="h-[220px] relative w-[147px]">
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/rustic-garden/watercolor-peony.png"
+            />
+          </div>
+        </div>
+      </div>
+      <div
+        className="-translate-x-1/2 absolute font-normal italic leading-[23px] left-[195px] text-[15px] text-[#4a2a10] text-center top-[160px] tracking-[0.6px] w-[390px] whitespace-pre-line"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {theWeddingOf}
+      </div>
+      <p
+        className="-translate-x-1/2 absolute leading-[78px] left-[195px] not-italic text-[84px] text-[#4a2a10] text-center top-[212px] w-[390px]"
+        style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+      >
+        {brideName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[20px] text-[#4a2a10] text-center top-[296px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >{`&`}</p>
+      <p
+        className="-translate-x-1/2 absolute leading-[78px] left-[195px] not-italic text-[84px] text-[#4a2a10] text-center top-[322px] w-[390px]"
+        style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+      >
+        {groomName}
+      </p>
+      <div
+        className="-translate-x-1/2 absolute font-normal italic leading-[22px] left-[195px] text-[15px] text-[#4a2a10] text-center top-[424px] tracking-[0.5px] w-[390px] whitespace-pre-line"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {inviteSubtext}
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[17px] text-[#4a2a10] text-center top-[468px] tracking-[0.8px] w-[390px] whitespace-pre-wrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {eventDate}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[15px] text-[#7a5a3a] text-center top-[494px] tracking-[0.5px] w-[390px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {venue}
+      </p>
+      <div className="absolute border border-[#7a5a3a] border-solid content-stretch flex flex-col gap-[2px] h-[62px] items-center justify-center leading-[normal] left-[75px] rounded-[4px] top-[540px] w-[240px] whitespace-nowrap">
+        <p
+          className="font-normal not-italic relative shrink-0 text-[10px] text-[#7a5a3a]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="font-bold relative shrink-0 text-[20px] text-[#4a2a10]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+      <div className="absolute bg-[#4a2a10] content-stretch flex h-[44px] items-center justify-center left-[105px] rounded-[22px] top-[622px] w-[180px]">
+        <p
+          className="font-semibold leading-[normal] not-italic relative shrink-0 text-[12px] text-[#efe6d8] text-left tracking-[0.8px] whitespace-nowrap"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          {openButtonText}
+        </p>
+      </div>
+      <div className="absolute bg-[#efe6d8] border border-[#7a5a3a] border-solid content-stretch flex items-center justify-center left-[336px] rounded-[19px] size-[38px] top-[24px]">
+        <p
+          className="font-normal leading-[normal] not-italic relative shrink-0 text-[17px] text-[#4a2a10] whitespace-nowrap"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          ♪
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenCoverSection.craft = {
+  displayName: "Rustic Garden Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.2 Rustic Garden Greeting - Opening Section (95:2091 - 390 x 470)
+export const CraftRusticGardenOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const salamTitle =
+    data.salamTitle ?? props.salamTitle ?? "Kami Mengundang";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada pernikahan kami.";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Nama Tamu";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] relative w-full max-w-[390px] mx-auto h-[470px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <div className="rg-leaf-shadow absolute h-[453px] left-[-2px] top-[3px] w-[395px] pointer-events-none">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-bottom pointer-events-none size-full"
+          src="/templates/rustic-garden/bayangan-daun.png"
+        />
+      </div>
+      <p
+        className="absolute leading-[normal] left-[29.5px] not-italic text-[60px] text-[#4a2a10] top-[96px] whitespace-nowrap"
+        style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+      >
+        {salamTitle}
+      </p>
+      <div className="absolute h-[24px] left-[95px] top-[205px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[25px] left-[195px] text-[16px] text-[#4a2a10] text-center top-[246px] w-[310px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {salamBody}
+      </p>
+      <div className="absolute border border-[#7a5a3a] border-solid content-stretch flex flex-col gap-[2px] h-[62px] items-center justify-center leading-[normal] left-[75px] rounded-[4px] top-[372px] w-[240px] whitespace-nowrap">
+        <p
+          className="font-normal not-italic relative shrink-0 text-[10px] text-[#7a5a3a]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          Kepada Yth. Bapak/Ibu/Saudara/i
+        </p>
+        <p
+          className="font-bold relative shrink-0 text-[20px] text-[#4a2a10]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenOpeningSection.craft = {
+  displayName: "Rustic Garden Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.3 Rustic Garden Event Introduction / Couple Section (96:2048 - 390 x 1260)
+export const CraftRusticGardenCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "TENTANG ACARA";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Dengan penuh rasa syukur, kami mengundang Anda untuk hadir dalam acara akad nikah dan resepsi di tengah taman, bersama keluarga dan sahabat tercinta.";
+  const brideShortName =
+    data.brideShortName ?? props.brideShortName ?? "Putri";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "PUTRI AYU PRAMESTI";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri kedua Bapak Hartono\n& Ibu Wulandari";
+  const brideImage =
+    data.brideImage ||
+    props.brideImage ||
+    "/templates/rustic-garden/foto-putri.png";
+
+  const groomShortName =
+    data.groomShortName ?? props.groomShortName ?? "Dimas";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "DIMAS ADI PRATAMA";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu";
+  const groomImage =
+    data.groomImage ||
+    props.groomImage ||
+    "/templates/rustic-garden/foto-dimas.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] relative w-full max-w-[390px] mx-auto h-[1260px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <div className="absolute h-[1040px] left-[45px] top-[60px] w-[300px]">
+        <p
+          className="-translate-x-1/2 absolute font-bold leading-[normal] left-[150px] text-[24px] text-[#4a2a10] text-center top-0 tracking-[4px] whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {title}
+        </p>
+        <p
+          className="absolute leading-[normal] left-[109px] not-italic text-[58px] text-[#4a2a10] top-[493px] whitespace-nowrap"
+          style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+        >
+          {brideShortName}
+        </p>
+        <p
+          className="absolute font-bold leading-[normal] left-[62.5px] text-[14px] text-[#4a2a10] top-[597px] tracking-[2px] whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {brideFullName}
+        </p>
+        <div
+          className="-translate-x-1/2 absolute font-normal italic leading-[20px] left-[150px] text-[14px] text-[#7a5a3a] text-center top-[630px] whitespace-pre-line"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {brideParents}
+        </div>
+        <div className="-translate-x-1/2 absolute contents left-1/2 top-[224px]">
+          <div className="-translate-x-1/2 absolute bg-[#8c6b4c] h-[245px] left-[calc(50%+0.5px)] overflow-clip rounded-[999px] top-[232px] w-[187px]">
+            <div className="absolute h-[260px] left-[-10px] top-[-7px] w-[208px]">
+              <img
+                alt={brideFullName}
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src={brideImage}
+              />
+            </div>
+          </div>
+          <div className="-translate-x-1/2 absolute bg-transparent border border-[#816142] border-solid h-[262px] left-1/2 rounded-[9999px] top-[224px] w-[200px]" />
+        </div>
+        <div className="-translate-x-1/2 absolute contents left-1/2 top-[727px]">
+          <div className="-translate-x-1/2 absolute bg-[#8c6b4c] h-[245px] left-[calc(50%+0.5px)] overflow-clip rounded-[999px] top-[735px] w-[187px]">
+            <div className="absolute h-[254px] left-[-27px] top-0 w-[224px]">
+              <img
+                alt={groomFullName}
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src={groomImage}
+              />
+            </div>
+          </div>
+          <div className="-translate-x-1/2 absolute bg-transparent border border-[#816142] border-solid h-[262px] left-1/2 rounded-[9999px] top-[727px] w-[200px]" />
+        </div>
+        <p
+          className="absolute font-bold leading-[normal] left-[140.5px] text-[26px] text-[#c97f7a] top-[686px] whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >{`&`}</p>
+        <div className="absolute contents left-[56.5px] top-[999px] whitespace-nowrap">
+          <p
+            className="absolute leading-[normal] left-[93.5px] not-italic text-[58px] text-[#4a2a10] top-[999px]"
+            style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+          >
+            {groomShortName}
+          </p>
+          <p
+            className="absolute font-bold leading-[normal] left-[63px] text-[14px] text-[#4a2a10] top-[1103px] tracking-[2px]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {groomFullName}
+          </p>
+          <div
+            className="-translate-x-1/2 absolute font-normal italic leading-[20px] left-[150px] text-[14px] text-[#7a5a3a] text-center top-[1136px] whitespace-pre-line"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {groomParents}
+          </div>
+        </div>
+        <div className="absolute flex h-[278.028px] items-center justify-center left-[-146px] top-[282px] w-[230.812px] pointer-events-none">
+          <div className="rg-couple-branch flex-none">
+            <div className="h-[238px] relative w-[159px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/couple-leaf-branch.png"
+              />
+            </div>
+          </div>
+        </div>
+        <p
+          className="-translate-x-1/2 absolute font-normal italic leading-[25px] left-[150px] text-[16px] text-[#4a2a10] text-center top-[96px] w-[300px]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {introText}
+        </p>
+      </div>
+      <div className="absolute h-[24px] left-[95px] top-[105px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenCoupleSection.craft = {
+  displayName: "Rustic Garden Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.4 Rustic Garden Countdown Section (96:2098 - 390 x 275)
+export const CraftRusticGardenCountdownSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const tagline =
+    data.tagline ?? props.tagline ?? "MENUJU HARI BAHAGIA";
+  const days = data.days ?? props.days ?? "151";
+  const hours = data.hours ?? props.hours ?? "20";
+  const minutes = data.minutes ?? props.minutes ?? "15";
+  const seconds = data.seconds ?? props.seconds ?? "39";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#4a2a10] leading-[normal] relative w-full max-w-[390px] mx-auto h-[275px] whitespace-nowrap overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#efe6d8] ring-offset-2 ring-offset-[#4a2a10]"
+          : "hover:outline hover:outline-dashed hover:outline-[#efe6d8]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-bold left-[195.5px] text-[24px] text-[#efe6d8] text-center top-[52px] tracking-[4px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {tagline}
+      </p>
+      {[
+        { left: 37, val: days, label: "Hari" },
+        { left: 119, val: hours, label: "Jam" },
+        { left: 201, val: minutes, label: "Menit" },
+        { left: 283, val: seconds, label: "Detik" },
+      ].map((item) => (
+        <div
+          key={item.label}
+          className="absolute border border-[#efe6d8] border-solid content-stretch flex flex-col gap-[2px] h-[88px] items-center justify-center rounded-[12px] top-[99px] w-[72px]"
+          style={{ left: item.left }}
+        >
+          <p
+            className="font-bold relative shrink-0 text-[36px] text-[#efe6d8]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {item.val}
+          </p>
+          <p
+            className="font-normal italic relative shrink-0 text-[11px] text-[#d9ccb9]"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {item.label}
+          </p>
+        </div>
+      ))}
+      <p
+        className="absolute font-normal italic left-[139px] text-[15px] text-[#d9ccb9] top-[205px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        Sabtu, 20 Maret 2027
+      </p>
+    </div>
+  );
+};
+
+CraftRusticGardenCountdownSection.craft = {
+  displayName: "Rustic Garden Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.5 Rustic Garden Event Details Section (96:2114 - 390 x 700)
+export const CraftRusticGardenEventDetailsSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "DETAIL ACARA";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadDate = data.akadDate ?? props.akadDate ?? "Sabtu, 20 Maret 2027";
+  const akadTime = data.akadTime ?? props.akadTime ?? "08.00 – 10.00 WIB";
+  const akadVenue =
+    data.akadVenue ?? props.akadVenue ?? "Taman Bunga Cibodas";
+  const akadAddress =
+    data.akadAddress ??
+    props.akadAddress ??
+    "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiDate =
+    data.resepsiDate ?? props.resepsiDate ?? "Sabtu, 20 Maret 2027";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "11.00 – 14.00 WIB";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Taman Bunga Cibodas";
+  const resepsiAddress =
+    data.resepsiAddress ??
+    props.resepsiAddress ??
+    "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#d9ccb9] relative w-full max-w-[390px] mx-auto h-[700px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#d9ccb9]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <div className="absolute h-[579px] left-[24px] top-[60px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-bold leading-[normal] left-[171px] text-[24px] text-[#4a2a10] text-center top-0 tracking-[4px] whitespace-nowrap"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {title}
+        </p>
+        <div className="absolute bg-[#efe6d8] border border-[#7a5a3a] border-solid content-stretch flex flex-col gap-[8px] items-center left-0 px-[20px] py-[26px] rounded-[18px] top-[91px] w-[342px]">
+          <p
+            className="font-normal italic leading-[normal] relative shrink-0 text-[30px] text-[#4a2a10] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {akadTitle}
+          </p>
+          <p
+            className="font-bold leading-[normal] relative shrink-0 text-[16px] text-[#4a2a10] tracking-[0.6px] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {akadDate}
+          </p>
+          <p
+            className="font-bold leading-[normal] relative shrink-0 text-[14px] text-[#7a5a3a] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {akadTime}
+          </p>
+          <div
+            className="font-normal italic leading-[20px] relative shrink-0 text-[14px] text-[#4a2a10] text-center"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            <p className="mb-0">{akadVenue}</p>
+            <p>{akadAddress}</p>
+          </div>
+          <div className="content-stretch flex gap-[10px] h-[38px] items-start justify-center relative shrink-0 w-[300px]">
+            <div className="bg-[#4a2a10] content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[120px]">
+              <p
+                className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#efe6d8] tracking-[0.4px] whitespace-nowrap"
+                style={{ fontFamily: "'Inter', sans-serif" }}
+              >
+                Buka Peta
+              </p>
+            </div>
+            <div className="border border-[#4a2a10] border-solid content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[160px]">
+              <p
+                className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#4a2a10] tracking-[0.4px] whitespace-nowrap"
+                style={{ fontFamily: "'Inter', sans-serif" }}
+              >
+                Simpan ke Kalender
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute bg-[#efe6d8] border border-[#7a5a3a] border-solid content-stretch flex flex-col gap-[8px] items-center left-0 px-[20px] py-[26px] rounded-[18px] top-[343px] w-[342px]">
+          <p
+            className="font-normal italic leading-[normal] relative shrink-0 text-[30px] text-[#4a2a10] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {resepsiTitle}
+          </p>
+          <p
+            className="font-bold leading-[normal] relative shrink-0 text-[16px] text-[#4a2a10] tracking-[0.6px] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {resepsiDate}
+          </p>
+          <p
+            className="font-bold leading-[normal] relative shrink-0 text-[14px] text-[#7a5a3a] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            {resepsiTime}
+          </p>
+          <div
+            className="font-normal italic leading-[20px] relative shrink-0 text-[14px] text-[#4a2a10] text-center"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            <p className="mb-0">{resepsiVenue}</p>
+            <p>{resepsiAddress}</p>
+          </div>
+          <div className="content-stretch flex gap-[10px] h-[38px] items-start justify-center relative shrink-0 w-[300px]">
+            <div className="bg-[#4a2a10] content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[120px]">
+              <p
+                className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#efe6d8] tracking-[0.4px] whitespace-nowrap"
+                style={{ fontFamily: "'Inter', sans-serif" }}
+              >
+                Buka Peta
+              </p>
+            </div>
+            <div className="border border-[#4a2a10] border-solid content-stretch flex h-[38px] items-center justify-center relative rounded-[19px] shrink-0 w-[160px]">
+              <p
+                className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#4a2a10] tracking-[0.4px] whitespace-nowrap"
+                style={{ fontFamily: "'Inter', sans-serif" }}
+              >
+                Simpan ke Kalender
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute h-[24px] left-[95px] top-[105px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenEventDetailsSection.craft = {
+  displayName: "Rustic Garden Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.6 Rustic Garden Rundown Section (96:2166 - 390 x 700)
+export const CraftRusticGardenRundownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rundown || props;
+  const title = data.title ?? props.title ?? "SUSUNAN ACARA";
+  const items = data.items ??
+    props.items ?? [
+      {
+        time: "08.30",
+        title: "Registrasi tamu",
+        desc: "Penyambutan di area taman",
+      },
+      {
+        time: "09.00",
+        title: "Akad nikah",
+        desc: "Di bawah pohon rindang",
+      },
+      {
+        time: "10.00",
+        title: "Sesi foto bersama",
+        desc: "Bersama keluarga dan kerabat",
+      },
+      {
+        time: "11.00",
+        title: "Resepsi dimulai",
+        desc: "Taman Bunga Cibodas",
+      },
+      {
+        time: "12.30",
+        title: "Santap bersama",
+        desc: "Hidangan untuk seluruh tamu",
+      },
+      {
+        time: "14.00",
+        title: "Penutup",
+        desc: "Doa dan ucapan terima kasih",
+      },
+    ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  const rowY = [168, 250, 332, 414, 496, 578];
+
+  return (
+    <div
+      id="section-rundown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] relative w-full max-w-[390px] mx-auto h-[700px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[24px] text-[#4a2a10] text-center top-[52px] tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[24px] left-[95px] top-[97px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <div className="absolute bg-[rgba(122,90,58,0.5)] h-[410px] left-[141px] top-[184px] w-px" />
+
+      {items.slice(0, 6).map((item: any, idx: number) => {
+        const baseTop = rowY[idx] ?? 168 + idx * 82;
+        return (
+          <React.Fragment key={idx}>
+            <p
+              className="-translate-x-full absolute font-bold leading-[normal] left-[124px] text-[#4a2a10] text-[16px] text-right w-[100px]"
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                top: baseTop + 4,
+              }}
+            >
+              {item.time}
+            </p>
+            <div
+              className="absolute left-[135.5px] size-[12px]"
+              style={{ top: baseTop + 10 }}
+            >
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src={
+                  idx === 0
+                    ? "/templates/rustic-garden/rundown-dot-active.svg"
+                    : "/templates/rustic-garden/rundown-dot.svg"
+                }
+              />
+            </div>
+            <p
+              className="absolute font-bold leading-[normal] left-[164px] text-[#4a2a10] text-[20px] w-[200px]"
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                top: baseTop,
+              }}
+            >
+              {item.title}
+            </p>
+            <p
+              className="absolute font-normal italic leading-[normal] left-[164px] text-[#7a5a3a] text-[14px] w-[200px]"
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                top: baseTop + 28,
+              }}
+            >
+              {item.desc}
+            </p>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+CraftRusticGardenRundownSection.craft = {
+  displayName: "Rustic Garden Rundown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.7 Rustic Garden Location Section (146:2001 - 390 x 620)
+export const CraftRusticGardenLocationSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.location || props;
+  const title = data.title ?? props.title ?? "LOKASI";
+  const venueName =
+    data.venueName ?? props.venueName ?? "Taman Bunga Cibodas";
+  const address =
+    data.address ?? props.address ?? "Jl. Raya Cibodas No. 7, Cianjur";
+  const tagline =
+    data.tagline ??
+    props.tagline ??
+    "Akad nikah dan resepsi dilangsungkan di lokasi yang sama";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-location"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#d9ccb9] relative w-full max-w-[390px] mx-auto h-[620px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#d9ccb9]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[24px] text-[#4a2a10] text-center top-[52px] tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[24px] left-[95px] top-[97px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <div className="absolute h-[230px] left-[24px] top-[150px] w-[342px]">
+        <div className="absolute inset-[-4.35%_-4.68%_-9.57%_-4.68%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/rustic-garden/map-placeholder.svg"
+          />
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[24px] text-[#4a2a10] text-center top-[404px] tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {venueName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[195px] text-[#7a5a3a] text-[16px] text-center top-[442px] w-[300px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {address}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[195px] text-[14px] text-[rgba(122,90,58,0.8)] text-center top-[474px] w-[280px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {tagline}
+      </p>
+      <div className="absolute bg-[#4a2a10] h-[44px] left-[95px] rounded-[22px] top-[522px] w-[200px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[100px] not-italic text-[#efe6d8] text-[12px] text-center top-[15px] w-[200px]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          Buka Google Maps
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenLocationSection.craft = {
+  displayName: "Rustic Garden Location",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.8 Rustic Garden Gallery Section (146:2033 - 390 x 1060)
+export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "GALERI";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] relative w-full max-w-[390px] mx-auto h-[1060px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[24px] text-[#4a2a10] text-center top-[52px] tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[24px] left-[95px] top-[97px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <div className="absolute flex h-[234.24px] items-center justify-center left-[21.02px] top-[147.88px] w-[170.964px]">
+        <div className="flex-none rotate-[-1.5deg]">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[230px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[204px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-tall.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[203.412px] items-center justify-center left-[198.92px] top-[168.29px] w-[169.152px]">
+        <div className="flex-none rotate-[1.2deg]">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[200px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[174px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-short.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[202.849px] items-center justify-center left-[22.27px] top-[402.58px] w-[168.465px]">
+        <div className="flex-none rotate-1">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[200px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[174px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-short.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[233.405px] items-center justify-center left-[198.61px] top-[392.3px] w-[169.781px]">
+        <div className="flex-none rotate-[-1.2deg]">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[230px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[204px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-tall.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[232.845px] items-center justify-center left-[22.01px] top-[634.58px] w-[168.989px]">
+        <div className="-rotate-1 flex-none">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[230px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[204px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-tall.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[204.251px] items-center justify-center left-[198.41px] top-[647.87px] w-[170.179px]">
+        <div className="flex-none rotate-[1.5deg]">
+          <div className="bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[200px] relative rounded-[3px] w-[165px]">
+            <div className="absolute h-[174px] left-[7px] top-[7px] w-[151px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/rustic-garden/gallery-short.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute bg-[#faf5ea] drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[150px] left-[24px] rounded-[3px] top-[892px] w-[342px]">
+        <div className="absolute h-[136px] left-[7px] top-[7px] w-[328px]">
+          <img
+            alt=""
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/rustic-garden/gallery-tall.png"
+          />
+        </div>
+        <div className="absolute bg-[rgba(0,0,0,0.18)] h-[136px] left-[7px] top-[7px] w-[328px]" />
+        <div className="absolute left-[143px] size-[56px] top-[47px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/rustic-garden/play-circle.svg"
+          />
+        </div>
+        <div className="absolute h-[22px] left-[165px] top-[64px] w-[18px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/rustic-garden/play-icon.svg"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenGallerySection.craft = {
+  displayName: "Rustic Garden Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.9 Rustic Garden RSVP Section (146:2062 - 390 x 458)
+export const CraftRusticGardenRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "KONFIRMASI KEHADIRAN";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Mohon konfirmasi sebelum 10 Maret 2027";
+  const submitButtonText =
+    data.submitButtonText ?? props.submitButtonText ?? "Kirim Konfirmasi";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] content-stretch flex flex-col gap-[14px] items-center px-[24px] py-[52px] relative w-full max-w-[390px] mx-auto h-[458px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <p
+        className="font-bold leading-[normal] relative shrink-0 text-[24px] text-[#4a2a10] text-center tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <p
+        className="font-normal italic leading-[normal] relative shrink-0 text-[14px] text-[#7a5a3a] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="bg-[#d9ccb9] content-stretch flex flex-col gap-[12px] items-start px-[20px] py-[22px] relative rounded-[18px] shrink-0 w-[342px]">
+        <p
+          className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#4a2a10] whitespace-nowrap"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          Nama
+        </p>
+        <div className="bg-white border border-[#7a5a3a] border-solid h-[40px] relative rounded-[10px] shrink-0 w-full" />
+        <div className="content-stretch flex gap-[10px] h-[40px] items-start relative shrink-0 w-full">
+          <div className="bg-[#4a2a10] content-stretch flex h-[40px] items-center justify-center relative rounded-[20px] shrink-0 w-[145px]">
+            <p
+              className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#efe6d8] tracking-[0.4px] whitespace-nowrap"
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
+              Hadir
+            </p>
+          </div>
+          <div className="border border-[#4a2a10] border-solid content-stretch flex h-[40px] items-center justify-center relative rounded-[20px] shrink-0 w-[145px]">
+            <p
+              className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#4a2a10] tracking-[0.4px] whitespace-nowrap"
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
+              Tidak Hadir
+            </p>
+          </div>
+        </div>
+        <p
+          className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#4a2a10] whitespace-nowrap"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          Jumlah tamu
+        </p>
+        <div className="content-stretch flex gap-[12px] h-[28px] items-center relative shrink-0">
+          <div className="border border-[#4a2a10] border-solid content-stretch flex items-center justify-center relative rounded-[14px] shrink-0 size-[28px]">
+            <p
+              className="font-normal leading-[normal] not-italic relative shrink-0 text-[14px] text-[#4a2a10] whitespace-nowrap"
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
+              −
+            </p>
+          </div>
+          <p
+            className="font-bold leading-[normal] relative shrink-0 text-[16px] text-[#4a2a10] whitespace-nowrap"
+            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          >
+            2
+          </p>
+          <div className="border border-[#4a2a10] border-solid content-stretch flex items-center justify-center relative rounded-[14px] shrink-0 size-[28px]">
+            <p
+              className="font-normal leading-[normal] not-italic relative shrink-0 text-[14px] text-[#4a2a10] whitespace-nowrap"
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
+              +
+            </p>
+          </div>
+        </div>
+        <div className="bg-[#c97f7a] content-stretch flex h-[42px] items-center justify-center relative rounded-[21px] shrink-0 w-full">
+          <p
+            className="font-semibold leading-[normal] not-italic relative shrink-0 text-[11px] text-[#efe6d8] tracking-[0.4px] whitespace-nowrap"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            {submitButtonText}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenRsvpSection.craft = {
+  displayName: "Rustic Garden RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.10 Rustic Garden Personal Message / Voice Note Section (146:2082 - 390 x 880)
+export const CraftRusticGardenVoiceNoteSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.voiceNote || props;
+  const title = data.title ?? props.title ?? "PESAN PRIBADI";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Rekam pesan suara atau video singkat untuk kedua mempelai (maksimal 10 detik).";
+  const submitButtonText =
+    data.submitButtonText ?? props.submitButtonText ?? "Kirim Bersama RSVP";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-voice-note"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#d9ccb9] relative w-full max-w-[390px] mx-auto h-[880px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#d9ccb9]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-[normal] left-[195px] text-[24px] text-[#4a2a10] text-center top-[52px] tracking-[4px] whitespace-nowrap"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[24px] left-[95px] top-[97px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[195px] text-[#4a2a10] text-[16px] text-center top-[138px] w-[280px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {subtitle}
+      </p>
+      <div className="absolute border border-[#4a2a10] border-solid h-[36px] left-[95px] rounded-[18px] top-[216px] w-[200px]">
+        <div className="absolute bg-[#4a2a10] h-[32px] left-px rounded-[16px] top-px w-[98px]" />
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[49px] not-italic text-[#efe6d8] text-[11px] text-center top-[10px] tracking-[0.88px] w-[100px]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          SUARA
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[149px] not-italic text-[#4a2a10] text-[11px] text-center top-[10px] tracking-[0.88px] w-[100px]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          VIDEO
+        </p>
+      </div>
+      <div className="absolute bg-[#efe6d8] border border-[rgba(122,90,58,0.8)] border-solid drop-shadow-[0px_6px_8px_rgba(74,41,15,0.18)] h-[430px] left-[24px] rounded-[18px] top-[276px] w-[342px]">
+        {RUSTIC_GARDEN_WAVE_BARS.map((bar, idx) => (
+          <div
+            key={idx}
+            className={`absolute rounded-[2px] w-[3.5px] ${
+              bar.active ? "bg-[#4a2a10]" : "bg-[rgba(122,90,58,0.3)]"
+            }`}
+            style={{
+              left: bar.left,
+              top: bar.top,
+              height: bar.height,
+            }}
+          />
+        ))}
+        <p
+          className="-translate-x-1/2 absolute font-bold leading-[normal] left-[170px] text-[#4a2a10] text-[30px] text-center top-[121px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          00:07 / 00:10
+        </p>
+        <div className="absolute bg-[rgba(122,90,58,0.25)] h-[3px] left-[23px] rounded-[2px] top-[179px] w-[294px]" />
+        <div className="absolute bg-[#4a2a10] h-[3px] left-[23px] rounded-[2px] top-[179px] w-[200px]" />
+        <div className="absolute left-[132px] size-[76px] top-[205px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/rustic-garden/btn-rekam.svg"
+          />
+        </div>
+        <p
+          className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[170px] text-[#7a5a3a] text-[14px] text-center top-[297px] w-[342px]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          Ketuk untuk merekam atau berhenti
+        </p>
+        <div className="absolute border border-[#4a2a10] border-solid h-[42px] left-[23px] rounded-[21px] top-[345px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[69px] not-italic text-[#4a2a10] text-[12px] text-center top-[13px] w-[140px]"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            Rekam Ulang
+          </p>
+        </div>
+        <div className="absolute border border-[#4a2a10] border-solid h-[42px] left-[177px] rounded-[21px] top-[345px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[69px] not-italic text-[#4a2a10] text-[12px] text-center top-[13px] w-[140px]"
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
+            Putar
+          </p>
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[195px] text-[#7a5a3a] text-[14px] text-center top-[730px] w-[280px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        Terhubung dengan RSVP: pesan dikirim bersama konfirmasi kehadiran Anda.
+      </p>
+      <div className="absolute bg-[#c97f7a] h-[42px] left-[44px] rounded-[21px] top-[788px] w-[302px]">
+        <p
+          className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[151px] not-italic text-[#efe6d8] text-[12px] text-center top-[14px] w-[302px]"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
+          {submitButtonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenVoiceNoteSection.craft = {
+  displayName: "Rustic Garden Voice Note",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 13.11 Rustic Garden Closing Section (146:2150 - 390 x 600)
+export const CraftRusticGardenClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.";
+  const salamClosing =
+    data.salamClosing ??
+    props.salamClosing ??
+    "Wassalamu’alaikum Warahmatullahi Wabarakatuh";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Nara & Dimas";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#efe6d8] relative w-full max-w-[390px] mx-auto h-[600px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#4a2a10] ring-offset-2 ring-offset-[#efe6d8]"
+          : "hover:outline hover:outline-dashed hover:outline-[#4a2a10]/60"
+      }`}
+    >
+      <div className="absolute h-[24px] left-[95px] top-[50px] w-[200px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/rustic-garden/line-art-divider.svg"
+        />
+      </div>
+      <p
+        className="absolute leading-[normal] left-[79px] not-italic text-[62px] text-[#4a2a10] top-[84px] whitespace-nowrap"
+        style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[24px] left-[195px] text-[16px] text-[#4a2a10] text-center top-[190px] w-[300px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {message}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[195px] text-[#7a5a3a] text-[15px] text-center top-[278px] w-[300px]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {salamClosing}
+      </p>
+      <p
+        className="absolute leading-[normal] left-[91.5px] not-italic text-[48px] text-[#c97f7a] top-[318px] whitespace-nowrap"
+        style={{ fontFamily: "'Mrs Saint Delafield', cursive" }}
+      >
+        {coupleName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[195px] not-italic text-[#7a5a3a] text-[12px] text-center top-[416px] w-[300px]"
+        style={{ fontFamily: "'Inter', sans-serif" }}
+      >
+        Informasi lebih lanjut: [Kontak penyelenggara]
+      </p>
+      <div className="absolute flex h-[220px] items-center justify-center left-[-34px] top-[392px] w-[147px] pointer-events-none">
+        <div className="rg-peony-left flex-none">
+          <div className="h-[220px] relative w-[147px]">
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/rustic-garden/watercolor-peony.png"
+            />
+          </div>
+        </div>
+      </div>
+      <div className="absolute flex h-[220px] items-center justify-center left-[277px] top-[392px] w-[147px] pointer-events-none">
+        <div className="rg-peony-right flex-none">
+          <div className="h-[220px] relative w-[147px]">
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/rustic-garden/watercolor-peony.png"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRusticGardenClosingSection.craft = {
+  displayName: "Rustic Garden Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// =========================================================================
+// 14. RETRO TEMPLATE CRAFT.JS COMPONENTS
+// =========================================================================
+import {
+  RetroMotionStyles,
+  RetroFilmEdge,
+  RetroTicketCard,
+  RETRO_FONTS,
+} from "@/app/(partner)/templates/components/RetroInvitation";
+
+export const CraftRetroContainer: UserComponent<{
+  children?: React.ReactNode;
+  className?: string;
+}> = ({ children, className = "" }) => {
+  const {
+    connectors: { connect, drag },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`w-full min-h-full flex flex-col bg-[#f3e9d6] text-[#4a3a2a] overflow-x-hidden ${className}`}
+    >
+      <RetroMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftRetroContainer.craft = {
+  displayName: "Retro Root Container",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 14.1 Retro Cover Section (46:7946 - 390 x 780)
+export const CraftRetroCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? data.tagline ?? props.theWeddingOf ?? "— THE WEDDING OF —";
+  const coupleTitle =
+    data.coupleTitle ?? props.coupleTitle ?? "NARA & DIMAS";
+  const subtitle =
+    data.subtitle ?? props.subtitle ?? "are getting married";
+  const eventDate =
+    data.eventDate ?? data.weddingDate ?? props.eventDate ?? "20 · 03 · '27";
+  const venue =
+    data.venue ?? data.locationText ?? props.venue ?? "Taman Bunga Cibodas, Cianjur";
+  const inviteeBadge =
+    data.inviteeBadge ?? data.guestLabel ?? props.inviteeBadge ?? "ADMIT :";
+  const inviteeName =
+    data.inviteeName ?? data.guestPlaceholder ?? props.inviteeName ?? "Nama Tamu";
+  const openButtonText =
+    data.openButtonText ?? data.buttonText ?? props.openButtonText ?? "BUKA UNDANGAN  →";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[780px] overflow-hidden bg-gradient-to-b from-[#f6eddb] to-[#e9d9ba] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#f3e9d6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <div className="absolute left-0 top-0 w-[390px] h-[780px] pointer-events-none">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/retro/grain.svg"
+        />
+      </div>
+
+      <RetroFilmEdge className="absolute bg-[#1c1814] h-[34px] left-0 overflow-hidden top-0 w-[390px] z-20" />
+      <RetroFilmEdge className="absolute bg-[#1c1814] h-[34px] left-0 overflow-hidden top-[746px] w-[390px] z-20" />
+
+      <div className="absolute bg-[#fbf8f0] border border-[#4a3a2a] border-solid flex items-center justify-center left-[338px] rounded-[18px] size-[36px] top-[50px] z-20">
+        <span
+          className="text-[15px] text-[#4a3a2a] leading-none inline-block retro-music-spin"
+          style={{ fontFamily: RETRO_FONTS.specialElite }}
+        >
+          ♪
+        </span>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute left-[195px] text-[11px] text-[#4a3a2a] text-center top-[62px] tracking-[3px] w-[390px] leading-normal z-10"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {theWeddingOf}
+      </p>
+
+      {/* Polaroid 1 */}
+      <div className="absolute flex h-[229.673px] items-center justify-center left-[50.27px] top-[121.16px] w-[199.465px] z-10">
+        <div className="flex-none retro-float-cover-1">
+          <div className="bg-[#fbf8f0] drop-shadow-[0px_5.88px_5.88px_rgba(51,33,18,0.28)] h-[203.84px] relative rounded-[1.96px] w-[166.6px]">
+            <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.8px] size-[147px] to-[#8c5e3c] top-[9.8px]" />
+            <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.8px] size-[147px] to-[rgba(0,0,0,0.22)] top-[9.8px]" />
+            <p
+              className="-translate-x-1/2 absolute left-[83.3px] text-[21.56px] text-[#4a3a2a] text-center top-[164.64px] w-[166.6px] leading-normal"
+              style={{ fontFamily: RETRO_FONTS.caveat }}
+            >
+              bertemu
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Polaroid 2 */}
+      <div className="absolute flex h-[227.392px] items-center justify-center left-[141.78px] top-[116.3px] w-[196.436px] z-10">
+        <div className="flex-none retro-float-cover-2">
+          <div className="bg-[#fbf8f0] drop-shadow-[0px_5.88px_5.88px_rgba(51,33,18,0.28)] h-[203.84px] relative rounded-[1.96px] w-[166.6px]">
+            <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.8px] size-[147px] to-[#8c5e3c] top-[9.8px]" />
+            <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.8px] size-[147px] to-[rgba(0,0,0,0.22)] top-[9.8px]" />
+            <p
+              className="-translate-x-1/2 absolute left-[83.3px] text-[21.56px] text-[#4a3a2a] text-center top-[164.64px] w-[166.6px] leading-normal"
+              style={{ fontFamily: RETRO_FONTS.caveat }}
+            >
+              berbagi tawa
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Polaroid 3 */}
+      <div className="absolute flex h-[209.53px] items-center justify-center left-[108.19px] top-[137.23px] w-[173.612px] z-10">
+        <div className="flex-none retro-float-cover-3">
+          <div className="bg-[#fbf8f0] drop-shadow-[0px_5.88px_5.88px_rgba(51,33,18,0.28)] h-[203.84px] relative rounded-[1.96px] w-[166.6px]">
+            <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.8px] size-[147px] to-[#8c5e3c] top-[9.8px]" />
+            <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.8px] size-[147px] to-[rgba(0,0,0,0.22)] top-[9.8px]" />
+            <p
+              className="-translate-x-1/2 absolute left-[83.3px] text-[21.56px] text-[#4a3a2a] text-center top-[164.64px] w-[166.6px] leading-normal"
+              style={{ fontFamily: RETRO_FONTS.caveat }}
+            >
+              selamanya
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Washi Tape */}
+      <div className="absolute flex h-[29.383px] items-center justify-center left-[155.26px] top-[125.31px] w-[79.484px] z-20 pointer-events-none">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/retro/washi-tape-cover.svg"
+        />
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute left-[195px] text-[34px] text-[#4a3a2a] text-center top-[372px] tracking-[3px] w-[390px] leading-normal z-10 uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {coupleTitle}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute left-[195px] text-[34px] text-[#b5472e] text-center top-[414px] w-[390px] leading-normal z-10"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {subtitle}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute left-[195px] text-[22px] font-medium text-[#f28c28] text-center top-[458px] tracking-[2px] w-[390px] leading-normal z-10 retro-led-glow"
+        style={{ fontFamily: RETRO_FONTS.dmMono }}
+      >
+        {eventDate}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute left-[195px] text-[12px] text-[#4a3a2a] text-center top-[492px] w-[390px] leading-normal z-10"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {venue}
+      </p>
+
+      {/* Guest Card */}
+      <div className="absolute bg-[#fbf8f0] drop-shadow-[0px_3px_4px_rgba(51,33,18,0.2)] flex flex-col gap-[2px] h-[72px] items-center justify-center left-[60px] top-[524px] w-[270px] z-10">
+        <div className="absolute left-[-9px] size-[18px] top-[27px] pointer-events-none">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/retro/cover-notch.svg"
+          />
+        </div>
+        <div className="absolute left-[261px] size-[18px] top-[27px] pointer-events-none">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/retro/cover-notch.svg"
+          />
+        </div>
+        <p
+          className="text-[10px] text-[#b5472e] tracking-[2px] whitespace-nowrap leading-normal"
+          style={{ fontFamily: RETRO_FONTS.specialElite }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="text-[22px] text-[#4a3a2a] whitespace-nowrap leading-normal"
+          style={{ fontFamily: RETRO_FONTS.caveat }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+
+      {/* Button Buka */}
+      <div className="absolute bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[48px] items-center justify-center left-[85px] top-[624px] w-[220px] z-20">
+        <span
+          className="font-bold text-[12px] text-[#fbf8f0] tracking-[1.5px] whitespace-pre leading-normal"
+          style={{ fontFamily: RETRO_FONTS.courierPrime }}
+        >
+          {openButtonText}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroCoverSection.craft = {
+  displayName: "Retro Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.2 Retro Pembuka / Opening Section (46:8119 - 390 x 536)
+export const CraftRetroOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const tagline =
+    data.bismillah ?? data.tagline ?? props.bismillah ?? "KAMU DIUNDANG";
+  const salamTitle =
+    data.salamTitle ?? data.title ?? props.salamTitle ?? "Hello, you!";
+  const salamBody =
+    data.salamBody ??
+    data.message ??
+    props.salamBody ??
+    "Dengan penuh sukacita kami mengundang Bapak/Ibu/Saudara/i untuk menyaksikan satu bab baru dalam cerita kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#f3e9d6] flex flex-col gap-[12px] items-center px-[24px] py-[64px] w-full max-w-[390px] mx-auto min-h-[536px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#f3e9d6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#b5472e] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {salamTitle}
+      </p>
+      <div className="h-[250px] relative shrink-0 w-[300px]">
+        <div className="absolute flex h-[213.399px] items-center justify-center left-[9.36px] top-[21.3px] w-[181.27px]">
+          <div className="flex-none retro-tilt-neg6">
+            <div className="bg-[#fbf8f0] drop-shadow-[0px_5.7px_5.7px_rgba(51,33,18,0.28)] h-[197.6px] relative rounded-[1.9px] w-[161.5px]">
+              <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.5px] size-[142.5px] to-[#8c5e3c] top-[9.5px]" />
+              <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.5px] size-[142.5px] to-[rgba(0,0,0,0.22)] top-[9.5px]" />
+              <p
+                className="-translate-x-1/2 absolute left-[80.75px] text-[20.9px] text-[#4a3a2a] text-center top-[159.6px] w-[161.5px] leading-normal"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                dulu
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[210.924px] items-center justify-center left-[110.95px] top-[16.54px] w-[178.107px]">
+          <div className="flex-none retro-tilt-pos5">
+            <div className="bg-[#fbf8f0] drop-shadow-[0px_5.7px_5.7px_rgba(51,33,18,0.28)] h-[197.6px] relative rounded-[1.9px] w-[161.5px]">
+              <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.5px] size-[142.5px] to-[#8c5e3c] top-[9.5px]" />
+              <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.5px] size-[142.5px] to-[rgba(0,0,0,0.22)] top-[9.5px]" />
+              <p
+                className="-translate-x-1/2 absolute left-[80.75px] text-[20.9px] text-[#4a3a2a] text-center top-[159.6px] w-[161.5px] leading-normal"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                sekarang
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[28.049px] items-center justify-center left-[110.43px] top-[19.98px] w-[79.149px] pointer-events-none">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/retro/washi-tape.svg"
+          />
+        </div>
+      </div>
+      <p
+        className="leading-[21px] text-[13px] text-[#4a3a2a] text-center w-[300px]"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {salamBody}
+      </p>
+    </div>
+  );
+};
+
+CraftRetroOpeningSection.craft = {
+  displayName: "Retro Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.3 Retro Mempelai / Couple Section (46:8127 - 390 x 615)
+export const CraftRetroCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const tagline = data.tagline ?? props.tagline ?? "PEMERAN UTAMA";
+  const title = data.title ?? props.title ?? "Mempelai";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "NARA AYU PRAMESTI";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri kedua Bapak Hartono & Ibu Wulandari";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "DIMAS ADI PRATAMA";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra pertama Bapak Slamet Widodo & Ibu Sri Rahayu";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#d8c3a0] flex flex-col gap-[16px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[615px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#d8c3a0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+      <div className="h-[260px] relative shrink-0 w-[342px]">
+        <div className="absolute flex h-[219.352px] items-center justify-center left-[3.95px] top-[24.32px] w-[184.095px]">
+          <div className="flex-none retro-tilt-neg4">
+            <div className="bg-[#fbf8f0] drop-shadow-[0px_6px_6px_rgba(51,33,18,0.28)] h-[208px] relative rounded-[2px] w-[170px]">
+              <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[10px] size-[150px] to-[#8c5e3c] top-[10px]" />
+              <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[10px] size-[150px] to-[rgba(0,0,0,0.22)] top-[10px]" />
+              <p
+                className="-translate-x-1/2 absolute left-[85px] text-[22px] text-[#4a3a2a] text-center top-[168px] w-[170px] leading-normal"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                Nara
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[219.352px] items-center justify-center left-[155.95px] top-[38.32px] w-[184.095px]">
+          <div className="flex-none retro-tilt-pos4">
+            <div className="bg-[#fbf8f0] drop-shadow-[0px_6px_6px_rgba(51,33,18,0.28)] h-[208px] relative rounded-[2px] w-[170px]">
+              <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[10px] size-[150px] to-[#8c5e3c] top-[10px]" />
+              <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[10px] size-[150px] to-[rgba(0,0,0,0.22)] top-[10px]" />
+              <p
+                className="-translate-x-1/2 absolute left-[85px] text-[22px] text-[#4a3a2a] text-center top-[168px] w-[170px] leading-normal"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                Dimas
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[32.022px] items-center justify-center left-[55.96px] top-[13.99px] w-[80.081px] pointer-events-none">
+          <div className="-rotate-6 flex-none">
+            <div className="h-[24px] relative w-[78px]">
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src="/templates/retro/tape-nara.svg"
+              />
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[30.707px] items-center justify-center left-[208.1px] top-[28.65px] w-[79.795px] pointer-events-none">
+          <div className="flex-none rotate-5">
+            <div className="h-[24px] relative w-[78px]">
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src="/templates/retro/tape-dimas.svg"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p
+        className="font-bold text-[15px] text-[#4a3a2a] text-center tracking-[1.5px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.courierPrime }}
+      >
+        {brideFullName}
+      </p>
+      <p
+        className="leading-[18px] opacity-80 text-[12px] text-[#4a3a2a] text-center w-[290px] whitespace-pre-line"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {brideParents}
+      </p>
+      <p
+        className="font-bold text-[15px] text-[#4a3a2a] text-center tracking-[1.5px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.courierPrime }}
+      >
+        {groomFullName}
+      </p>
+      <p
+        className="leading-[18px] opacity-80 text-[12px] text-[#4a3a2a] text-center w-[290px] whitespace-pre-line"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {groomParents}
+      </p>
+    </div>
+  );
+};
+
+CraftRetroCoupleSection.craft = {
+  displayName: "Retro Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.4 Retro Event Details / Acara Section (46:8139 - 390 x 695)
+export const CraftRetroEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const tagline = data.tagline ?? props.tagline ?? "JADWAL TAYANG";
+  const title = data.title ?? props.title ?? "Rangkaian Acara";
+
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "AKAD NIKAH";
+  const akadDate = data.akadDate ?? props.akadDate ?? "SABTU, 20 MARET 2027";
+  const akadTime = data.akadTime ?? props.akadTime ?? "08.00 – 10.00 WIB";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Taman Bunga Cibodas";
+  const akadAddress =
+    data.akadAddress ?? props.akadAddress ?? "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "RESEPSI";
+  const resepsiDate =
+    data.resepsiDate ?? props.resepsiDate ?? "SABTU, 20 MARET 2027";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "11.00 – 14.00 WIB";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Taman Bunga Cibodas";
+  const resepsiAddress =
+    data.resepsiAddress ??
+    props.resepsiAddress ??
+    "Jl. Raya Cibodas No. 7, Cianjur";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#f3e9d6] flex flex-col gap-[16px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[695px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#f3e9d6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+
+      <RetroTicketCard
+        title={akadTitle}
+        date={akadDate}
+        time={akadTime}
+        venue={akadVenue}
+        address={akadAddress}
+        ticketNumber="NO. 001"
+      />
+
+      <div className="flex gap-[10px] h-[40px] items-start justify-center relative shrink-0 w-[342px]">
+        <div className="bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[40px] items-center justify-center relative shrink-0 w-[130px]">
+          <span
+            className="font-bold text-[11px] text-[#fbf8f0] tracking-[1.2px] whitespace-nowrap leading-normal"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            BUKA PETA
+          </span>
+        </div>
+        <div className="border border-[#4a3a2a] border-solid flex h-[40px] items-center justify-center relative shrink-0 w-[170px]">
+          <span
+            className="font-bold text-[11px] text-[#4a3a2a] tracking-[1.2px] whitespace-nowrap leading-normal"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            SIMPAN KALENDER
+          </span>
+        </div>
+      </div>
+
+      <RetroTicketCard
+        title={resepsiTitle}
+        date={resepsiDate}
+        time={resepsiTime}
+        venue={resepsiVenue}
+        address={resepsiAddress}
+        ticketNumber="NO. 002"
+      />
+
+      <div className="flex gap-[10px] h-[40px] items-start justify-center relative shrink-0 w-[342px]">
+        <div className="bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[40px] items-center justify-center relative shrink-0 w-[130px]">
+          <span
+            className="font-bold text-[11px] text-[#fbf8f0] tracking-[1.2px] whitespace-nowrap leading-normal"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            BUKA PETA
+          </span>
+        </div>
+        <div className="border border-[#4a3a2a] border-solid flex h-[40px] items-center justify-center relative shrink-0 w-[170px]">
+          <span
+            className="font-bold text-[11px] text-[#4a3a2a] tracking-[1.2px] whitespace-nowrap leading-normal"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            SIMPAN KALENDER
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroEventDetailsSection.craft = {
+  displayName: "Retro Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.5 Retro Countdown Section (46:8176 - 390 x 369)
+export const CraftRetroCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const tagline = data.tagline ?? props.tagline ?? "SEGERA TAYANG";
+  const title = data.title ?? props.title ?? "Menuju Hari H";
+  const days = data.days ?? props.days ?? "151";
+  const hours = data.hours ?? props.hours ?? "20";
+  const minutes = data.minutes ?? props.minutes ?? "15";
+  const seconds = data.seconds ?? props.seconds ?? "39";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#1c1814] flex flex-col gap-[22px] items-center px-[24px] py-[64px] w-full max-w-[390px] mx-auto min-h-[369px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#f28c28] ring-offset-2 ring-offset-[#1c1814]"
+          : "hover:outline hover:outline-dashed hover:outline-[#f28c28]/60"
+      }`}
+    >
+      <RetroFilmEdge className="absolute bg-[#1c1814] h-[34px] left-0 overflow-hidden top-0 w-[390px]" />
+      <RetroFilmEdge className="absolute bg-[#1c1814] h-[34px] left-0 overflow-hidden bottom-0 w-[390px]" />
+
+      <p
+        className="text-[11px] text-[#d9a441] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#f3e9d6] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+
+      <div className="flex gap-[8px] h-[100px] items-start justify-center relative shrink-0 w-[342px] whitespace-nowrap">
+        {[
+          { val: days, label: "HARI" },
+          { val: hours, label: "JAM" },
+          { val: minutes, label: "MENIT" },
+          { val: seconds, label: "DETIK" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="border border-[#f3e9d6] border-solid flex flex-col gap-[4px] h-[100px] items-center justify-center relative shrink-0 w-[78px]"
+          >
+            <p
+              className="text-[38px] font-medium text-[#f28c28] leading-normal retro-led-glow"
+              style={{ fontFamily: RETRO_FONTS.dmMono }}
+            >
+              {item.val}
+            </p>
+            <p
+              className="text-[10px] text-[#f3e9d6] tracking-[2px] leading-normal"
+              style={{ fontFamily: RETRO_FONTS.specialElite }}
+            >
+              {item.label}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <p
+        className="text-[12px] font-medium text-[#f3e9d6] tracking-[2px] whitespace-pre leading-normal retro-rec-blink"
+        style={{ fontFamily: RETRO_FONTS.dmMono }}
+      >
+        {"▶ REC  20 · 03 · '27"}
+      </p>
+    </div>
+  );
+};
+
+CraftRetroCountdownSection.craft = {
+  displayName: "Retro Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.6 Retro Kisah Kami / Story Section (46:8195 - 390 x 413)
+export const CraftRetroStorySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.story || props;
+  const tagline = data.tagline ?? props.tagline ?? "ALUR CERITA";
+  const heading = data.heading ?? data.title ?? props.heading ?? "Kisah Kami";
+  const storyBertemu =
+    data.storyBertemu ??
+    props.storyBertemu ??
+    "Kami bertemu di bangku paling belakang bioskop kampus. Filmnya sudah lupa, tapi obrolan sepanjang pemutaran tidak pernah lupa.";
+  const storyDekat =
+    data.storyDekat ??
+    props.storyDekat ??
+    "Dari bertukar kaset lagu favorit hingga berjalan sore menyusuri kota tua, setiap langkah terasa seperti adegan film yang tak ingin usai.";
+  const storyMelamar =
+    data.storyMelamar ??
+    props.storyMelamar ??
+    "Di bawah lampu hangat kedai kopi langganan dan disaksikan kedua keluarga, kami sepakat menulis babak baru untuk selamanya.";
+
+  const [tabIdx, setTabIdx] = useState<0 | 1 | 2>(0);
+  const stories = [storyBertemu, storyDekat, storyMelamar];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-story"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#d8c3a0] flex flex-col gap-[16px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[413px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#d8c3a0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {heading}
+      </p>
+
+      <div className="flex gap-[6px] h-[34px] items-start justify-center relative shrink-0 w-[342px]">
+        {["Eps.1 Bertemu", "Eps.2 Dekat", "Eps.3 Melamar"].map((label, idx) => (
+          <button
+            key={label}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setTabIdx(idx as 0 | 1 | 2);
+            }}
+            className={`${
+              tabIdx === idx ? "bg-[#fbf8f0]" : "bg-[#bfa57e]"
+            } flex h-[34px] items-center justify-center relative rounded-tl-[6px] rounded-tr-[6px] shrink-0 w-[108px] cursor-pointer`}
+          >
+            <span
+              className="font-bold text-[11px] text-[#4a3a2a] whitespace-nowrap leading-normal"
+              style={{ fontFamily: RETRO_FONTS.courierPrime }}
+            >
+              {label}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-[#fbf8f0] drop-shadow-[0px_4px_5px_rgba(51,33,18,0.18)] flex flex-col items-start pl-[52px] pr-[20px] py-[24px] relative shrink-0 w-[342px] min-h-[160px] text-left overflow-hidden">
+        <div className="absolute h-[84px] left-0 top-0 w-[342px] pointer-events-none">
+          <div className="absolute inset-[-0.6%_0]">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/retro/notebook-ruled-lines.svg"
+            />
+          </div>
+        </div>
+        <div className="absolute h-[160px] left-[40px] top-0 w-0 pointer-events-none">
+          <div className="absolute inset-[0_-0.75px]">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/retro/notebook-margin.svg"
+            />
+          </div>
+        </div>
+        <p
+          className="leading-[28px] relative shrink-0 text-[22px] text-[#4a3a2a] w-[270px]"
+          style={{ fontFamily: RETRO_FONTS.caveat }}
+        >
+          {stories[tabIdx]}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroStorySection.craft = {
+  displayName: "Retro Story",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.7 Retro Galeri Section (46:8209 - 390 x 983)
+export const CraftRetroGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const tagline = data.tagline ?? props.tagline ?? "CUPLIKAN ADEGAN";
+  const title = data.title ?? props.title ?? "Galeri Foto";
+  const images: string[] = data.images || props.images || [];
+
+  const galleryItems = [
+    {
+      caption: "hari pertama",
+      wrapperStyle: {
+        left: "1.76px",
+        top: "7.87px",
+        width: "172.483px",
+        height: "204.263px",
+      },
+      tiltClass: "retro-tilt-neg5",
+      tapeStyle: {
+        left: "54.22px",
+        top: "-2.49px",
+        width: "67.562px",
+        height: "24.975px",
+      },
+      tapeRotate: "-rotate-4",
+      tapeSrc: "/templates/retro/tape-gallery-1.svg",
+    },
+    {
+      caption: "piknik",
+      wrapperStyle: {
+        left: "171.32px",
+        top: "49.1px",
+        width: "169.368px",
+        height: "201.804px",
+      },
+      tiltClass: "retro-tilt-pos4",
+      tapeStyle: {
+        left: "222.33px",
+        top: "37.97px",
+        width: "67.335px",
+        height: "24.069px",
+      },
+      tapeRotate: "rotate-[3.2deg]",
+      tapeSrc: "/templates/retro/tape-gallery-2.svg",
+    },
+    {
+      caption: "nonton",
+      wrapperStyle: {
+        left: "4.9px",
+        top: "255.36px",
+        width: "166.201px",
+        height: "199.283px",
+      },
+      tiltClass: "retro-tilt-pos3",
+      tapeStyle: {
+        left: "54.45px",
+        top: "243.42px",
+        width: "67.096px",
+        height: "23.158px",
+      },
+      tapeRotate: "rotate-[2.4deg]",
+      tapeSrc: "/templates/retro/tape-gallery-3.svg",
+    },
+    {
+      caption: "jalan sore",
+      wrapperStyle: {
+        left: "171.32px",
+        top: "299.1px",
+        width: "169.368px",
+        height: "201.804px",
+      },
+      tiltClass: "retro-tilt-neg4",
+      tapeStyle: {
+        left: "222.33px",
+        top: "287.97px",
+        width: "67.335px",
+        height: "24.069px",
+      },
+      tapeRotate: "rotate-[-3.2deg]",
+      tapeSrc: "/templates/retro/tape-gallery-4.svg",
+    },
+    {
+      caption: "kopi",
+      wrapperStyle: {
+        left: "4.9px",
+        top: "510.36px",
+        width: "166.201px",
+        height: "199.283px",
+      },
+      tiltClass: "retro-tilt-neg3",
+      tapeStyle: {
+        left: "54.45px",
+        top: "498.42px",
+        width: "67.096px",
+        height: "23.158px",
+      },
+      tapeRotate: "rotate-[-2.4deg]",
+      tapeSrc: "/templates/retro/tape-gallery-5.svg",
+    },
+    {
+      caption: "kita",
+      wrapperStyle: {
+        left: "169.76px",
+        top: "547.87px",
+        width: "172.483px",
+        height: "204.263px",
+      },
+      tiltClass: "retro-tilt-pos5",
+      tapeStyle: {
+        left: "222.22px",
+        top: "537.51px",
+        width: "67.562px",
+        height: "24.975px",
+      },
+      tapeRotate: "rotate-4",
+      tapeSrc: "/templates/retro/tape-gallery-6.svg",
+    },
+  ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#f3e9d6] flex flex-col gap-[16px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[983px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#f3e9d6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+      <div className="h-[780px] relative shrink-0 w-[342px]">
+        {galleryItems.map((item, idx) => (
+          <React.Fragment key={item.caption}>
+            <div
+              className="absolute flex items-center justify-center"
+              style={item.wrapperStyle}
+            >
+              <div className={`flex-none ${item.tiltClass}`}>
+                <div className="bg-[#fbf8f0] drop-shadow-[0px_5.52px_5.52px_rgba(51,33,18,0.28)] h-[191.36px] relative rounded-[1.84px] w-[156.4px]">
+                  {images[idx] ? (
+                    <img
+                      src={images[idx]}
+                      alt={item.caption}
+                      className="absolute left-[9.2px] top-[9.2px] size-[138px] object-cover"
+                    />
+                  ) : (
+                    <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[9.2px] size-[138px] to-[#8c5e3c] top-[9.2px]" />
+                  )}
+                  <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[9.2px] size-[138px] to-[rgba(0,0,0,0.22)] top-[9.2px]" />
+                  <p
+                    className="-translate-x-1/2 absolute left-[78.2px] text-[20.24px] text-[#4a3a2a] text-center top-[154.56px] w-[156.4px] leading-normal"
+                    style={{ fontFamily: RETRO_FONTS.caveat }}
+                  >
+                    {item.caption}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div
+              className="absolute flex items-center justify-center pointer-events-none"
+              style={item.tapeStyle}
+            >
+              <div className={`flex-none ${item.tapeRotate}`}>
+                <div className="h-[20.4px] relative w-[66.3px]">
+                  <img
+                    alt=""
+                    className="absolute block inset-0 max-w-none size-full"
+                    src={item.tapeSrc}
+                  />
+                </div>
+              </div>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+CraftRetroGallerySection.craft = {
+  displayName: "Retro Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.8 Retro RSVP Section (46:8225 - 390 x 509)
+export const CraftRetroRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const tagline = data.tagline ?? props.tagline ?? "RESERVASI KURSI";
+  const title = data.title ?? props.title ?? "Konfirmasi Kehadiran";
+  const deadline =
+    data.deadline ??
+    data.subtitle ??
+    props.deadline ??
+    "Mohon konfirmasi sebelum 10 Maret 2027";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#d8c3a0] flex flex-col gap-[14px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[509px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#d8c3a0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+      <p
+        className="text-[12px] text-[#4a3a2a] whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {deadline}
+      </p>
+
+      <div className="bg-[#fbf8f0] drop-shadow-[0px_4px_5px_rgba(51,33,18,0.18)] flex flex-col gap-[10px] items-start px-[20px] py-[24px] relative shrink-0 w-[342px] text-left">
+        <p
+          className="font-bold text-[10px] text-[#4a3a2a] tracking-[2px] whitespace-nowrap leading-normal"
+          style={{ fontFamily: RETRO_FONTS.courierPrime }}
+        >
+          NAMA
+        </p>
+        <div className="bg-[#fbf8f0] border border-[#4a3a2a] border-solid flex h-[44px] items-center px-[12px] rounded-[2px] w-full">
+          <p
+            className="opacity-60 text-[12px] text-[#4a3a2a]"
+            style={{ fontFamily: RETRO_FONTS.specialElite }}
+          >
+            Nama lengkap
+          </p>
+        </div>
+
+        <div className="flex gap-[10px] h-[44px] items-start relative shrink-0 w-[300px]">
+          <div className="bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[44px] items-center justify-center relative shrink-0 w-[145px]">
+            <p
+              className="font-bold text-[11px] text-[#fbf8f0] tracking-[1.2px]"
+              style={{ fontFamily: RETRO_FONTS.courierPrime }}
+            >
+              HADIR
+            </p>
+          </div>
+          <div className="border border-[#4a3a2a] border-solid flex h-[44px] items-center justify-center relative shrink-0 w-[145px]">
+            <p
+              className="font-bold text-[11px] text-[#4a3a2a] tracking-[1.2px]"
+              style={{ fontFamily: RETRO_FONTS.courierPrime }}
+            >
+              TIDAK HADIR
+            </p>
+          </div>
+        </div>
+
+        <p
+          className="font-bold text-[10px] text-[#4a3a2a] tracking-[2px]"
+          style={{ fontFamily: RETRO_FONTS.courierPrime }}
+        >
+          JUMLAH TAMU
+        </p>
+        <div className="flex gap-[14px] h-[30px] items-center relative shrink-0 w-[110px]">
+          <div className="border border-[#4a3a2a] border-solid flex items-center justify-center size-[30px]">
+            <span
+              className="text-[14px] text-[#4a3a2a]"
+              style={{ fontFamily: RETRO_FONTS.specialElite }}
+            >
+              −
+            </span>
+          </div>
+          <span
+            className="font-medium text-[20px] text-[#f28c28]"
+            style={{ fontFamily: RETRO_FONTS.dmMono }}
+          >
+            2
+          </span>
+          <div className="border border-[#4a3a2a] border-solid flex items-center justify-center size-[30px]">
+            <span
+              className="text-[14px] text-[#4a3a2a]"
+              style={{ fontFamily: RETRO_FONTS.specialElite }}
+            >
+              +
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[46px] items-center justify-center relative shrink-0 w-[300px]">
+          <p
+            className="font-bold text-[11px] text-[#fbf8f0] tracking-[1.2px]"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            KIRIM KONFIRMASI
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroRsvpSection.craft = {
+  displayName: "Retro RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.9 Retro Ucapan & Doa / Wishes Section (46:8247 - 390 x 759)
+export const CraftRetroWishesSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.wishes || props;
+  const tagline = data.tagline ?? props.tagline ?? "KOTAK SURAT";
+  const title = data.title ?? props.title ?? "Ucapan & Doa";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-wishes"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#f3e9d6] flex flex-col gap-[14px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[759px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#f3e9d6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+
+      <div className="bg-[#fbf8f0] drop-shadow-[0px_4px_5px_rgba(51,33,18,0.18)] flex flex-col gap-[10px] items-start px-[20px] py-[24px] relative shrink-0 w-[342px] text-left">
+        <p
+          className="font-bold text-[10px] text-[#4a3a2a] tracking-[2px]"
+          style={{ fontFamily: RETRO_FONTS.courierPrime }}
+        >
+          NAMA
+        </p>
+        <div className="bg-[#fbf8f0] border border-[#4a3a2a] border-solid flex h-[44px] items-center px-[12px] rounded-[2px] w-full">
+          <p
+            className="opacity-60 text-[12px] text-[#4a3a2a]"
+            style={{ fontFamily: RETRO_FONTS.specialElite }}
+          >
+            Nama
+          </p>
+        </div>
+
+        <p
+          className="font-bold text-[10px] text-[#4a3a2a] tracking-[2px]"
+          style={{ fontFamily: RETRO_FONTS.courierPrime }}
+        >
+          UCAPAN
+        </p>
+        <div className="bg-[#fbf8f0] border border-[#4a3a2a] border-solid flex h-[96px] items-start p-[12px] rounded-[2px] w-full">
+          <p
+            className="opacity-60 text-[12px] text-[#4a3a2a]"
+            style={{ fontFamily: RETRO_FONTS.specialElite }}
+          >
+            Tulis ucapan untuk kedua mempelai
+          </p>
+        </div>
+
+        <div className="bg-[#b5472e] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[46px] items-center justify-center relative shrink-0 w-[300px]">
+          <p
+            className="font-bold text-[11px] text-[#fbf8f0] tracking-[1.2px]"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            KIRIM UCAPAN
+          </p>
+        </div>
+      </div>
+
+      {/* Sticky 1 */}
+      <div className="h-[118px] relative shrink-0 w-[342px] text-left">
+        <div className="absolute flex h-[104.762px] items-center justify-center left-[14.45px] top-[4.62px] w-[313.092px]">
+          <div className="flex-none retro-sticky-1">
+            <div className="bg-[#f7e28b] drop-shadow-[0px_3px_4px_rgba(51,33,18,0.18)] flex flex-col gap-[4px] items-start p-[16px] relative w-[310px]">
+              <p
+                className="leading-[23px] text-[20px] text-[#4a3a2a] w-[278px]"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                Selamat menempuh hidup baru, semoga sakinah mawaddah warahmah.
+              </p>
+              <p
+                className="font-bold text-[11px] text-[#b5472e]"
+                style={{ fontFamily: RETRO_FONTS.courierPrime }}
+              >
+                — Bu Retno
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[19.635px] items-center justify-center left-[143.3px] top-[0.18px] w-[55.404px] pointer-events-none">
+          <div className="-rotate-3 flex-none">
+            <div className="h-[16.8px] relative w-[54.6px]">
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src="/templates/retro/tape-sticky-1.svg"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky 2 */}
+      <div className="h-[118px] relative shrink-0 w-[342px] text-left">
+        <div className="absolute flex h-[81.776px] items-center justify-center left-[14.86px] top-[4.61px] w-[312.289px]">
+          <div className="flex-none retro-sticky-2">
+            <div className="bg-[#f4b6b0] drop-shadow-[0px_3px_4px_rgba(51,33,18,0.18)] flex flex-col gap-[4px] items-start p-[16px] relative w-[310px]">
+              <p
+                className="leading-[23px] text-[20px] text-[#4a3a2a] w-[278px]"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                Semoga langgeng sampai kakek nenek ya!
+              </p>
+              <p
+                className="font-bold text-[11px] text-[#b5472e]"
+                style={{ fontFamily: RETRO_FONTS.courierPrime }}
+              >
+                — Mas Dimas
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[19.635px] items-center justify-center left-[143.3px] top-[0.18px] w-[55.404px] pointer-events-none">
+          <div className="flex-none rotate-3">
+            <div className="h-[16.8px] relative w-[54.6px]">
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src="/templates/retro/tape-sticky-2.svg"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroWishesSection.craft = {
+  displayName: "Retro Wishes",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.10 Retro Kirim Hadiah / Digital Gift Section (46:8269 - 390 x 412)
+export const CraftRetroGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gift || props;
+  const tagline = data.tagline ?? props.tagline ?? "KADO";
+  const title = data.title ?? props.title ?? "Kirim Hadiah";
+  const introText =
+    data.introText ??
+    data.subtitle ??
+    props.introText ??
+    "Kehadiran Anda sudah cukup. Bila ingin berbagi kebahagiaan, dapat melalui rekening berikut.";
+  const bankName = data.bankName ?? data.bank1Name ?? props.bankName ?? "BCA";
+  const accountHolder =
+    data.accountHolder ??
+    data.bank1Holder ??
+    props.accountHolder ??
+    "Dimas Adi Pratama";
+  const accountNumber =
+    data.accountNumber ??
+    data.bank1Account ??
+    props.accountNumber ??
+    "1234 5678 90";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#d8c3a0] flex flex-col gap-[14px] items-center px-[24px] py-[56px] w-full max-w-[390px] mx-auto min-h-[412px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#b5472e] ring-offset-2 ring-offset-[#d8c3a0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#b5472e]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#b5472e] text-center tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="text-[38px] text-[#4a3a2a] text-center whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[19px] text-[12px] text-[#4a3a2a] text-center w-[300px]"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {introText}
+      </p>
+
+      <div className="bg-[#1c1814] border-2 border-[#f3e9d6] border-solid drop-shadow-[0px_5px_6px_rgba(51,33,18,0.25)] flex flex-col gap-[8px] items-center px-[20px] py-[26px] relative shrink-0 w-[342px]">
+        <p
+          className="text-[12px] text-[#f3e9d6] whitespace-nowrap leading-normal"
+          style={{ fontFamily: RETRO_FONTS.specialElite }}
+        >
+          {bankName} a.n {accountHolder}
+        </p>
+        <p
+          className="font-medium text-[30px] text-[#f28c28] tracking-[1px] whitespace-nowrap leading-normal retro-led-glow"
+          style={{ fontFamily: RETRO_FONTS.dmMono }}
+        >
+          {accountNumber}
+        </p>
+        <div className="bg-[#d9a441] drop-shadow-[4px_4px_0px_#4a3b29] flex h-[38px] items-center justify-center relative shrink-0 w-[190px]">
+          <p
+            className="font-bold text-[11px] text-[#1c1814] tracking-[1.2px] whitespace-nowrap leading-normal"
+            style={{ fontFamily: RETRO_FONTS.courierPrime }}
+          >
+            SALIN NOMOR REKENING
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftRetroGiftSection.craft = {
+  displayName: "Retro Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 14.11 Retro Penutup / Closing Section (46:8278 - 390 x 589)
+export const CraftRetroClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kehormatan bagi kami apabila Anda berkenan hadir dan memberikan doa restu.";
+  const coupleName =
+    data.coupleName ?? props.coupleName ?? "NARA & DIMAS";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative bg-[#1c1814] flex flex-col gap-[10px] items-center pb-[84px] pt-[72px] px-[24px] w-full max-w-[390px] mx-auto min-h-[589px] cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#d9a441] ring-offset-2 ring-offset-[#1c1814]"
+          : "hover:outline hover:outline-dashed hover:outline-[#d9a441]/60"
+      }`}
+    >
+      <p
+        className="text-[11px] text-[#d9a441] text-center tracking-[3px] whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        FIN.
+      </p>
+      <p
+        className="text-[70px] text-[#f3e9d6] whitespace-nowrap leading-normal"
+        style={{ fontFamily: RETRO_FONTS.caveat }}
+      >
+        {title}
+      </p>
+
+      <div className="h-[240px] relative shrink-0 w-[200px]">
+        <div className="absolute flex h-[219.352px] items-center justify-center left-[7.95px] top-[10.32px] w-[184.095px]">
+          <div className="flex-none retro-tilt-neg4">
+            <div className="bg-[#fbf8f0] drop-shadow-[0px_6px_6px_rgba(51,33,18,0.28)] h-[208px] relative rounded-[2px] w-[170px]">
+              <div className="absolute bg-gradient-to-b from-[#d9b38c] left-[10px] size-[150px] to-[#8c5e3c] top-[10px]" />
+              <div className="absolute bg-gradient-to-b from-[rgba(0,0,0,0)] left-[10px] size-[150px] to-[rgba(0,0,0,0.22)] top-[10px]" />
+              <p
+                className="-translate-x-1/2 absolute left-[85px] text-[22px] text-[#4a3a2a] text-center top-[168px] w-[170px] leading-normal"
+                style={{ fontFamily: RETRO_FONTS.caveat }}
+              >
+                sampai jumpa!
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute flex h-[28.049px] items-center justify-center left-[60.43px] top-[-2.02px] w-[79.149px] pointer-events-none">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/retro/washi-tape.svg"
+          />
+        </div>
+      </div>
+
+      <p
+        className="leading-[19px] text-[12px] text-[#f3e9d6] text-center w-[290px]"
+        style={{ fontFamily: RETRO_FONTS.specialElite }}
+      >
+        {message}
+      </p>
+      <p
+        className="font-bold text-[14px] text-[#d9a441] tracking-[3px] whitespace-nowrap leading-normal uppercase"
+        style={{ fontFamily: RETRO_FONTS.courierPrime }}
+      >
+        — {coupleName} —
+      </p>
+
+      <RetroFilmEdge className="absolute bg-[#1c1814] h-[34px] left-0 overflow-hidden bottom-0 w-[390px]" />
+    </div>
+  );
+};
+
+CraftRetroClosingSection.craft = {
+  displayName: "Retro Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// =========================================================================
+// 15. NAVYA TEMPLATE CRAFT.JS COMPONENTS
+// =========================================================================
+import {
+  NavyaMotionStyles,
+  NAVYA_FONTS,
+  NAVYA_WAVE_BARS,
+} from "@/app/(partner)/templates/components/NavyaInvitation";
+
+export const CraftNavyaContainer: UserComponent<{
+  children?: React.ReactNode;
+  className?: string;
+}> = ({ children, className = "" }) => {
+  const {
+    connectors: { connect, drag },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`w-full min-h-full flex flex-col bg-[#fbf9f2] text-[#72705f] overflow-x-hidden ${className}`}
+    >
+      <NavyaMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftNavyaContainer.craft = {
+  displayName: "Navya Root Container",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 15.1 Navya Cover Section (165:2060 - 390 x 812.5)
+export const CraftNavyaCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? data.tagline ?? props.theWeddingOf ?? "We're Getting Married";
+  const coupleTitle =
+    data.coupleTitle ?? props.coupleTitle ?? "Navya & Arien";
+  const eventDate =
+    data.eventDate ?? data.weddingDate ?? props.eventDate ?? "Sunday, 28 December 2025";
+  const inviteeBadge =
+    data.inviteeBadge ?? data.guestLabel ?? props.inviteeBadge ?? "Kepada Yth.";
+  const inviteeName =
+    data.inviteeName ?? data.guestPlaceholder ?? props.inviteeName ?? "[Nama Tamu]";
+  const openButtonText =
+    data.openButtonText ?? data.buttonText ?? props.openButtonText ?? "Buka Undangan";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative w-full max-w-[390px] mx-auto h-[812.5px] overflow-hidden bg-top-left cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+      style={{
+        backgroundImage: `url("/templates/navya/bg-cover-base.png")`,
+        backgroundSize: "390px 693.333px",
+      }}
+    >
+      <div className="absolute h-[812.5px] left-0 overflow-hidden right-0 top-0">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt=""
+            className="absolute h-full left-[-8.59%] max-w-none top-0 w-[117.19%]"
+            src="/templates/navya/bg-cover.png"
+          />
+        </div>
+        <div
+          className="-translate-x-1/2 absolute bottom-[635.21px] flex flex-col font-normal h-[10.156px] italic justify-center leading-[0] left-1/2 text-[#72705f] text-[10.156px] text-center translate-y-1/2 w-[140px] whitespace-nowrap"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[10.156px]">{theWeddingOf}</p>
+        </div>
+        <div
+          className="-translate-x-1/2 absolute bottom-[603.05px] flex flex-col font-medium h-[40.625px] justify-center leading-[0] left-1/2 not-italic text-[#72705f] text-[38.594px] text-center tracking-[0.3385px] translate-y-1/2 w-[280px] whitespace-nowrap"
+          style={{ fontFamily: NAVYA_FONTS.inter }}
+        >
+          <p className="leading-[40.625px]">{coupleTitle}</p>
+        </div>
+        <div
+          className="-translate-x-1/2 absolute bottom-[564.12px] flex flex-col font-normal h-[10.156px] justify-center leading-[0] left-1/2 text-[#72705f] text-[10.156px] text-center translate-y-1/2 w-[160px] whitespace-nowrap"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[10.156px]">{eventDate}</p>
+        </div>
+        <div className="absolute aspect-[556/735.6599731445312] bottom-[6.77px] left-[6.77px] right-[6.77px]">
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <img
+              alt={coupleTitle}
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/navya/awal-masuk-navya.png"
+            />
+          </div>
+        </div>
+        <div className="absolute aspect-[133.27000427246094/197.52000427246094] bottom-[8.12px] left-[33.85px] right-[265.91px] pointer-events-none">
+          <div className="absolute inset-0 overflow-hidden navya-sway-left">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/navya/flowers-awal-1.png"
+            />
+          </div>
+        </div>
+        <div className="absolute aspect-[133.27000427246094/197.52000427246094] bottom-[8.12px] flex items-center justify-center left-[265.91px] right-[33.85px] pointer-events-none">
+          <div className="relative size-full navya-sway-right">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/navya/flowers-awal-1.png"
+            />
+          </div>
+        </div>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[13px] text-center top-[54px] w-[390px] z-20"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {inviteeBadge}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-normal left-[195px] text-[#72705f] text-[20px] text-center top-[74px] w-[390px] z-20"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {inviteeName}
+      </p>
+      <div className="absolute bg-[rgba(255,255,255,0.85)] border border-[rgba(114,112,95,0.45)] border-solid drop-shadow-[0px_4px_6px_rgba(77,71,51,0.16)] h-[40px] left-[115px] rounded-[20px] top-[712px] w-[160px] z-20">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[79px] text-[#72705f] text-[15px] text-center top-[9px] w-[160px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          {openButtonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaCoverSection.craft = {
+  displayName: "Navya Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.2 Navya Greeting - Opening Section (165:2090 - 390 x 330)
+export const CraftNavyaOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const salamTitle =
+    data.salamTitle ??
+    data.title ??
+    props.salamTitle ??
+    "You’re invited to our wedding ceremony";
+  const inviteeName =
+    data.inviteeName ?? props.inviteeName ?? "[Nama Tamu]";
+  const salamBody =
+    data.salamBody ??
+    data.message ??
+    props.salamBody ??
+    "It is with deepest pride and greatest pleasure that we welcome you to the marriage of";
+  const coupleSign =
+    data.coupleSign ?? props.coupleSign ?? "Navya & Arien";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[330px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[44px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {salamTitle}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-normal left-[195px] text-[#72705f] text-[22px] text-center top-[68px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {inviteeName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.5] left-[195px] text-[#72705f] text-[15px] text-center top-[122px] w-[290px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {salamBody}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[38px] text-center top-[206px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {coupleSign}
+      </p>
+      <div className="absolute bg-[rgba(114,112,95,0.4)] h-px left-[155px] top-[274px] w-[80px]" />
+    </div>
+  );
+};
+
+CraftNavyaOpeningSection.craft = {
+  displayName: "Navya Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.3 Navya Getting Started / Story Section (165:2096 - 390 x 650)
+export const CraftNavyaStorySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.story || props;
+  const heading = data.heading ?? props.heading ?? "Getting Started";
+  const storyBertemu =
+    data.storyBertemu ??
+    props.storyBertemu ??
+    "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit. Donec suscipit vehicula\nmaximus.";
+  const storyDekat =
+    data.storyDekat ??
+    props.storyDekat ??
+    "Every conversation turned into shared laughter,\nand every quiet moment brought our hearts\ncloser together.";
+  const storyMelamar =
+    data.storyMelamar ??
+    props.storyMelamar ??
+    "With the blessing of our beloved families,\nwe promised to walk hand in hand into\nforever.";
+
+  const [slideIdx, setSlideIdx] = useState(0);
+  const slides = [
+    { title: "Chapter 1 : The Begining", body: storyBertemu },
+    { title: "Chapter 2 : Growing Closer", body: storyDekat },
+    { title: "Chapter 3 : The Proposal", body: storyMelamar },
+  ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-story"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[650px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <img
+          alt=""
+          className="absolute h-[106.67%] left-0 max-w-none top-[-3.33%] w-full"
+          src="/templates/navya/bg-section.png"
+        />
+      </div>
+      <div className="-translate-y-1/2 absolute h-[272.865px] left-0 overflow-hidden right-0 top-1/2">
+        <div
+          className="-translate-y-1/2 absolute flex flex-col font-medium h-[114.427px] justify-center leading-[0] left-[80px] not-italic right-[80px] text-[#72705f] text-[48.885px] text-center top-[53.83px] tracking-[0.3385px]"
+          style={{ fontFamily: NAVYA_FONTS.inter }}
+        >
+          {heading.split(" ").map((word: string, i: number) => (
+            <p key={i} className="leading-[54.167px] mb-0">
+              {word}
+            </p>
+          ))}
+        </div>
+
+        <div className="absolute h-[144.219px] left-0 overflow-hidden right-0 top-[125.26px]">
+          <div className="absolute inset-[0_6.77px_10.83px_6.77px]">
+            <div
+              className="-translate-y-1/2 absolute flex flex-col font-medium h-[14px] justify-center leading-[0] left-[60.94px] text-[#72705f] text-[11.51px] top-[26.07px]"
+              style={{ fontFamily: NAVYA_FONTS.ibarra }}
+            >
+              <p className="leading-[11.51px]">{slides[slideIdx].title}</p>
+            </div>
+            <div className="absolute border-[0.677px] border-[rgba(114,112,95,0.3)] border-solid h-[69.74px] left-[60.94px] right-[60.94px] rounded-[6.771px] top-[52.14px]">
+              <div
+                className="-translate-y-1/2 absolute flex flex-col font-medium h-[44px] justify-center left-[13.54px] right-[20px] text-[#72705f] text-[11.51px] top-[34px] whitespace-pre-line text-left"
+                style={{ fontFamily: NAVYA_FONTS.ibarra }}
+              >
+                <p className="leading-[14px]">{slides[slideIdx].body}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSlideIdx((p) => (p - 1 + slides.length) % slides.length);
+          }}
+          className="absolute flex h-[24px] w-[24px] items-center justify-center left-[28px] top-[175px] cursor-pointer z-20"
+        >
+          <div className="-rotate-180 -scale-x-100 w-[10px] h-[13px] relative">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/navya/carousel-prev.svg"
+            />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSlideIdx((p) => (p + 1) % slides.length);
+          }}
+          className="absolute flex h-[24px] w-[24px] items-center justify-center right-[28px] top-[175px] cursor-pointer z-20"
+        >
+          <div className="-rotate-180 -scale-x-100 w-[10px] h-[13px] relative">
+            <img
+              alt=""
+              className="block max-w-none size-full"
+              src="/templates/navya/carousel-next.svg"
+            />
+          </div>
+        </button>
+
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            className={`absolute bg-black h-[4.063px] w-[4.063px] rounded-[2.031px] top-[265.42px] ${
+              slideIdx === idx ? "opacity-100" : "opacity-20"
+            }`}
+            style={{ left: `${180.78 + idx * 12.19}px` }}
+          />
+        ))}
+
+        <div className="absolute aspect-[89.58999633789062/371.1700134277344] flex items-center justify-center left-0 right-[329.34px] top-[35.09px] pointer-events-none">
+          <div className="relative size-full navya-stem-left">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/navya/flowers-navya-4.png"
+            />
+          </div>
+        </div>
+        <div className="absolute aspect-[89.58999633789062/371.1700134277344] left-[329.34px] right-0 top-[35.09px] pointer-events-none">
+          <div className="relative size-full navya-stem-right">
+            <img
+              alt=""
+              className="absolute left-0 max-w-none size-full top-0"
+              src="/templates/navya/flowers-navya-4.png"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaStorySection.craft = {
+  displayName: "Navya Story",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.4 Navya The Groom & Bride Section (165:2113 - 390 x 1250.573)
+export const CraftNavyaCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "The Groom & Bride";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "Navya Naveli";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "The Daughter Of\nMr. Luis & Mrs. Angel";
+  const brideImage =
+    data.brideImage || props.brideImage || "/templates/navya/profil-navya.png";
+
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "Arien Saputra";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "The Son Of\nMr. Luis & Mrs. Angel";
+  const groomImage =
+    data.groomImage || props.groomImage || "/templates/navya/profil-arien.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[1250.573px] w-full max-w-[390px] mx-auto overflow-hidden bg-top-left cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+      style={{
+        backgroundImage: `url("/templates/navya/bg-section.png"), linear-gradient(90deg, rgb(255, 255, 255) 0%, rgb(255, 255, 255) 100%)`,
+        backgroundSize: "36.111px 36.111px, auto auto",
+      }}
+    >
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-medium h-[33.854px] justify-center leading-[0] left-[30px] not-italic right-[30px] text-[#72705f] text-[32.5px] text-center top-[91.41px] tracking-[0.3385px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[33.854px]">{title}</p>
+      </div>
+
+      <div className="absolute aspect-[576/576] left-0 right-0 top-[155.73px]">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt={brideFullName}
+            className="absolute left-0 max-w-none size-full top-0"
+            src={brideImage}
+          />
+        </div>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-medium h-[36.563px] justify-center leading-[0] left-[40px] not-italic right-[40px] text-[#72705f] text-[29.047px] text-center top-[567.4px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[36.563px]">{brideFullName}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[30px] justify-center left-[60px] right-[60px] text-[#72705f] text-[10.156px] text-center top-[602.94px] whitespace-pre-line"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[12.188px]">{brideParents}</p>
+      </div>
+      <div className="absolute bg-[rgba(255,255,255,0.55)] border-[#c9c9c9] border-[0.677px] border-solid h-[18.281px] left-[158.14px] right-[158.15px] rounded-[6.771px] top-[632.4px]">
+        <div
+          className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[8.802px] justify-center leading-[0] left-[36.28px] text-[#72705f] text-[8.802px] text-center top-[8.46px] w-[55px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[8.802px]">@Instagram</p>
+        </div>
+      </div>
+
+      <div className="absolute aspect-[576/576] left-0 right-0 top-[654.06px]">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt={groomFullName}
+            className="absolute left-0 max-w-none size-full top-0"
+            src={groomImage}
+          />
+        </div>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-medium h-[36.563px] justify-center leading-[0] left-[40px] not-italic right-[40px] text-[#72705f] text-[28.438px] text-center top-[1065.73px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[36.563px]">{groomFullName}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[30px] justify-center left-[60px] right-[60px] text-[#72705f] text-[10.156px] text-center top-[1101.28px] whitespace-pre-line"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[12.188px]">{groomParents}</p>
+      </div>
+      <div className="absolute bg-[rgba(255,255,255,0.55)] border-[#c9c9c9] border-[0.677px] border-solid h-[18.281px] left-[158.14px] right-[158.15px] rounded-[6.771px] top-[1130.73px]">
+        <div
+          className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[8.802px] justify-center leading-[0] left-[36.28px] text-[#72705f] text-[8.802px] text-center top-[8.46px] w-[55px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[8.802px]">@Instagram</p>
+        </div>
+      </div>
+
+      <div className="absolute aspect-[289.44000244140625/350.3599853515625] left-[13.54px] right-[180.48px] top-[275.76px] pointer-events-none">
+        <div className="absolute inset-0 overflow-hidden navya-branch-left">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/flowers-profil.png"
+          />
+        </div>
+      </div>
+      <div className="absolute aspect-[289.44000244140625/350.3599853515625] flex items-center justify-center left-[180.48px] right-[13.54px] top-[779.08px] pointer-events-none">
+        <div className="relative size-full navya-branch-right">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/flowers-profil.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaCoupleSection.craft = {
+  displayName: "Navya Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.5 Navya Save The Date / Countdown Section (165:2127 - 390 x 650)
+export const CraftNavyaCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const days = data.days ?? props.days ?? "30";
+  const hours = data.hours ?? props.hours ?? "19";
+  const minutes = data.minutes ?? props.minutes ?? "56";
+  const seconds = data.seconds ?? props.seconds ?? "21";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[650px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <img
+          alt=""
+          className="absolute h-[106.67%] left-0 max-w-none top-[-3.33%] w-full"
+          src="/templates/navya/bg-section.png"
+        />
+      </div>
+      <div className="-translate-x-1/2 -translate-y-1/2 absolute h-[113.378px] left-1/2 top-[calc(50%-267.11px)] w-[390px]">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/pattern-navya-1.png"
+          />
+        </div>
+      </div>
+
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-medium h-[168.594px] justify-center leading-[0] left-1/2 not-italic text-[#72705f] text-[53.219px] text-center top-[calc(50%-95.66px)] tracking-[0.3385px] w-[140px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[54.167px] mb-0">Save</p>
+        <p className="leading-[54.167px] mb-0">The</p>
+        <p className="leading-[54.167px]">Date</p>
+      </div>
+
+      <div
+        className="-translate-y-1/2 absolute h-[37.917px] leading-[0] left-[33.85px] right-[195px] rounded-[13.542px] text-[#72705f] text-center top-[calc(50%+31.97px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <div className="-translate-y-1/2 absolute flex flex-col font-thin justify-center inset-x-0 text-[20.313px] top-[10.5px]">
+          <p className="leading-[20.313px]">{days}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute flex flex-col font-normal h-[17.604px] justify-center inset-x-0 text-[8.802px] top-[29.11px]">
+          <p className="leading-[17.604px]">Days</p>
+        </div>
+      </div>
+
+      <div
+        className="-translate-y-1/2 absolute border-[#212529] border-l-[0.677px] border-solid h-[37.917px] leading-[0] left-[195px] right-[33.85px] text-[#72705f] text-center top-[calc(50%+31.97px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <div className="-translate-y-1/2 absolute flex flex-col font-thin justify-center inset-x-0 text-[20.313px] top-[10.5px]">
+          <p className="leading-[20.313px]">{hours}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute flex flex-col font-normal h-[17.604px] justify-center inset-x-0 text-[8.802px] top-[29.11px]">
+          <p className="leading-[17.604px]">Hours</p>
+        </div>
+      </div>
+
+      <div
+        className="-translate-y-1/2 absolute h-[37.917px] leading-[0] left-[33.85px] right-[195px] rounded-[13.542px] text-[#72705f] text-center top-[calc(50%+69.89px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <div className="-translate-y-1/2 absolute flex flex-col font-thin justify-center inset-x-0 text-[20.313px] top-[10.5px]">
+          <p className="leading-[20.313px]">{minutes}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute flex flex-col font-normal h-[17.604px] justify-center inset-x-0 text-[8.802px] top-[29.11px]">
+          <p className="leading-[17.604px]">Minutes</p>
+        </div>
+      </div>
+
+      <div
+        className="-translate-y-1/2 absolute border-[#212529] border-l-[0.677px] border-solid h-[37.917px] leading-[0] left-[195px] right-[33.85px] text-[#72705f] text-center top-[calc(50%+69.89px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <div className="-translate-y-1/2 absolute flex flex-col font-thin justify-center inset-x-0 text-[20.313px] top-[10.5px]">
+          <p className="leading-[20.313px]">{seconds}</p>
+        </div>
+        <div className="-translate-y-1/2 absolute flex flex-col font-normal h-[17.604px] justify-center inset-x-0 text-[8.802px] top-[29.11px]">
+          <p className="leading-[17.604px]">Seconds</p>
+        </div>
+      </div>
+
+      <div className="-translate-x-1/2 -translate-y-1/2 absolute bg-[rgba(255,255,255,0.55)] border-[#c9c9c9] border-[0.677px] border-solid h-[18.281px] left-1/2 rounded-[6.771px] top-[calc(50%+111.53px)] w-[72.407px]">
+        <div
+          className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[8.802px] justify-center leading-[0] left-1/2 text-[#72705f] text-[8.802px] text-center top-[8.46px] w-[60px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[8.802px]">Remind Me</p>
+        </div>
+      </div>
+
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-medium h-[33.854px] justify-center leading-[0] left-1/2 not-italic text-[#72705f] text-[31.891px] text-center top-[calc(50%+205.31px)] tracking-[0.3385px] w-[200px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[33.854px]">{`It's The Day`}</p>
+      </div>
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[23.021px] justify-center leading-[0] left-1/2 text-[#72705f] text-[10.156px] text-center top-[calc(50%+239.16px)] tracking-[0.3385px] w-[320px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[10.156px] mb-0">
+          Two souls, destined to be together, joining as one in a journey of
+          love,
+        </p>
+        <p className="leading-[10.156px]">trust, and endless happines.</p>
+      </div>
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[21.667px] justify-center leading-[0] left-1/2 text-[#72705f] text-[16.927px] text-center top-[calc(50%+284.52px)] w-[90px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[16.927px]">SUNDAY,</p>
+      </div>
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex items-baseline justify-center left-1/2 text-[#72705f] text-[16.927px] text-center top-[calc(50%+301.45px)] whitespace-nowrap"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <span>29</span>
+        <sup className="text-[11px] ml-0.5">th</sup>
+        <span>, DECEMBER 2025</span>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaCountdownSection.craft = {
+  displayName: "Navya Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.6 Navya Holy Matrimony & Reception / Event Details Section (165:2150 - 390 x 812.5)
+export const CraftNavyaEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Holy Matrimony";
+  const akadTime = data.akadTime ?? props.akadTime ?? "08.00 - 10.00 WITA";
+  const akadVenue =
+    data.akadVenue ?? props.akadVenue ?? "Ballroom Hotel Grand Dafam Q";
+  const akadAddress =
+    data.akadAddress ?? props.akadAddress ?? "Jln. Lorem ipsum is a placeh";
+
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Reception";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "12.00 - 15.00 WITA";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Ballroom Hotel Grand Dafam Q";
+  const resepsiAddress =
+    data.resepsiAddress ??
+    props.resepsiAddress ??
+    "Jln. Lorem ipsum is a placeh";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[812.5px] w-full max-w-[390px] mx-auto overflow-hidden bg-top-left cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+      style={{
+        backgroundImage: `url("/templates/navya/bg-section.png")`,
+        backgroundSize: "36.111px 36.111px",
+      }}
+    >
+      <div className="absolute h-[812.5px] left-0 top-0 w-[390px]">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt=""
+            className="absolute h-full left-[-10.16%] max-w-none top-0 w-[120.32%]"
+            src="/templates/navya/event-arch-bg.png"
+          />
+        </div>
+      </div>
+
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[27.083px] justify-center leading-[0] left-[60px] not-italic right-[60px] text-[#72705f] text-[25.391px] text-center top-[calc(50%-105.69px)] tracking-[0.3385px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[27.083px]">{akadTitle}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[12.188px] justify-center leading-[0] left-[80px] right-[80px] text-[#72705f] text-[12.188px] text-center top-[calc(50%-79.28px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[12.188px]">{akadTime}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-medium h-[14.896px] justify-center leading-[0] left-[60px] right-[60px] text-[#72705f] text-[12.188px] text-center top-[calc(50%-59.64px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[14.625px]">{akadVenue}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[15.234px] italic justify-center leading-[0] left-[60px] right-[60px] text-[#72705f] text-[10.156px] text-center top-[calc(50%-44.18px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[15.234px]">{akadAddress}</p>
+      </div>
+
+      <div className="-translate-y-1/2 absolute border-black border-solid border-t-[0.677px] h-[0.677px] left-[134.77px] right-[134.77px] top-[calc(50%-19.3px)]" />
+
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[27.083px] justify-center leading-[0] left-[60px] not-italic right-[60px] text-[#72705f] text-[25.729px] text-center top-[calc(50%+11.51px)] tracking-[0.3385px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        <p className="leading-[27.083px]">{resepsiTitle}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[12.188px] justify-center leading-[0] left-[80px] right-[80px] text-[#72705f] text-[12.188px] text-center top-[calc(50%+37.92px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[12.188px]">{resepsiTime}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-medium h-[14.896px] justify-center leading-[0] left-[60px] right-[60px] text-[#72705f] text-[12.188px] text-center top-[calc(50%+57.55px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[14.625px]">{resepsiVenue}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col font-normal h-[15.234px] italic justify-center leading-[0] left-[60px] right-[60px] text-[#72705f] text-[10.156px] text-center top-[calc(50%+73.02px)]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        <p className="leading-[15.234px]">{resepsiAddress}</p>
+      </div>
+
+      <div className="-translate-y-1/2 absolute bg-[rgba(255,255,255,0.55)] border-[#c9c9c9] border-[0.677px] border-solid h-[18.281px] left-[160.26px] right-[160.25px] rounded-[6.771px] top-[calc(50%+110.09px)]">
+        <div
+          className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col font-normal h-[8.802px] justify-center leading-[0] left-1/2 text-[#72705f] text-[8.802px] text-center top-[8.46px] w-[60px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          <p className="leading-[8.802px]">View Maps</p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaEventDetailsSection.craft = {
+  displayName: "Navya Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.7 Navya Rundown Section (165:2163 - 390 x 700)
+export const CraftNavyaRundownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rundown || props;
+  const title = data.title ?? props.title ?? "Rundown";
+  const tagline =
+    data.tagline ?? props.tagline ?? "The flow of our special day";
+  const items = data.items ||
+    props.items || [
+      {
+        time: "07.30",
+        title: "Guest Arrival",
+        desc: "Welcome drinks and registration",
+      },
+      {
+        time: "08.00",
+        title: "Holy Matrimony",
+        desc: "Ballroom Hotel Grand Dafam Q",
+      },
+      {
+        time: "10.00",
+        title: "Family Photo Session",
+        desc: "With family and relatives",
+      },
+      {
+        time: "12.00",
+        title: "Reception Begins",
+        desc: "Ballroom Hotel Grand Dafam Q",
+      },
+      {
+        time: "13.00",
+        title: "Lunch Together",
+        desc: "A meal for all our guests",
+      },
+      {
+        time: "15.00",
+        title: "Closing",
+        desc: "Prayers and thank you",
+      },
+    ];
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rundown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[700px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <div className="-translate-x-1/2 -translate-y-1/2 absolute h-[113.378px] left-1/2 top-[calc(50%-293.31px)] w-[390px]">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/pattern-navya-1.png"
+          />
+        </div>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[42px] text-center top-[138px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[200px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {tagline}
+      </p>
+
+      <div className="absolute h-[330px] left-[141px] top-[274px] w-0">
+        <div className="absolute inset-[-0.15%_-0.5px]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/navya/rundown-line.svg"
+          />
+        </div>
+      </div>
+
+      {items.slice(0, 6).map((item: any, idx: number) => {
+        const topBase = 258 + idx * 66;
+        return (
+          <React.Fragment key={idx}>
+            <p
+              className="-translate-x-full absolute font-normal leading-normal left-[124px] text-[#72705f] text-[18px] text-right w-[100px]"
+              style={{ fontFamily: NAVYA_FONTS.ibarra, top: `${topBase + 2}px` }}
+            >
+              {item.time}
+            </p>
+            <div
+              className="absolute left-[135px] size-[12px]"
+              style={{ top: `${topBase + 10}px` }}
+            >
+              <img
+                alt=""
+                className="absolute block inset-0 max-w-none size-full"
+                src={
+                  idx === 0
+                    ? "/templates/navya/rundown-dot-active.svg"
+                    : "/templates/navya/rundown-dot.svg"
+                }
+              />
+            </div>
+            <p
+              className="absolute font-bold leading-normal left-[164px] text-[#72705f] text-[18px] w-[210px] text-left"
+              style={{ fontFamily: NAVYA_FONTS.ibarra, top: `${topBase}px` }}
+            >
+              {item.title}
+            </p>
+            <p
+              className="absolute font-normal italic leading-normal left-[164px] text-[14px] text-[rgba(114,112,95,0.8)] w-[210px] text-left"
+              style={{
+                fontFamily: NAVYA_FONTS.ibarra,
+                top: `${topBase + 24}px`,
+              }}
+            >
+              {item.desc}
+            </p>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+CraftNavyaRundownSection.craft = {
+  displayName: "Navya Rundown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.8 Navya Location Section (165:2192 - 390 x 680)
+export const CraftNavyaLocationSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.location || props;
+  const title = data.title ?? props.title ?? "Location";
+  const venueName =
+    data.venueName ?? props.venueName ?? "Ballroom Hotel Grand Dafam Q";
+  const address =
+    data.address ?? props.address ?? "Jln. Lorem ipsum is a placeholder";
+  const tagline =
+    data.tagline ??
+    props.tagline ??
+    "Holy Matrimony and Reception are held at the same venue";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-location"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[680px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[42px] text-center top-[56px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {title}
+      </p>
+      <div className="absolute h-[240px] left-[24px] top-[132px] w-[342px]">
+        <div className="absolute inset-[-3.33%_-3.51%_-6.67%_-3.51%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/navya/map-placeholder.svg"
+          />
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-bold leading-normal left-[195px] text-[#72705f] text-[19px] text-center top-[398px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {venueName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[430px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {address}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[14px] text-[rgba(114,112,95,0.8)] text-center top-[466px] w-[270px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {tagline}
+      </p>
+      <div className="absolute bg-[rgba(255,255,255,0.7)] border border-[rgba(114,112,95,0.4)] border-solid h-[40px] left-[100px] rounded-[20px] top-[520px] w-[190px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[94px] text-[#72705f] text-[15px] text-center top-[10px] w-[190px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Open Google Maps
+        </p>
+      </div>
+      <div className="absolute aspect-[89.58999633789062/371.1700134277344] flex items-center justify-center left-[352.37px] right-0 top-[470px] pointer-events-none">
+        <div className="relative size-full navya-stem-left">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/flowers-navya-4.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaLocationSection.craft = {
+  displayName: "Navya Location",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.9 Navya Gallery Section (165:2216 - 390 x 1080)
+export const CraftNavyaGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Snapshot of Love";
+  const tagline =
+    data.tagline ?? props.tagline ?? "Moments we cherish together";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[1080px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[38px] text-center top-[56px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[110px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {tagline}
+      </p>
+
+      <div className="absolute border-3 border-solid border-white h-[230px] left-[24px] rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[160px] w-[165px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/navya/profil-navya.png"
+        />
+      </div>
+      <div className="absolute border-3 border-solid border-white h-[230px] left-[201px] rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[184px] w-[165px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/navya/profil-arien.png"
+        />
+      </div>
+      <div className="absolute border-3 border-solid border-white h-[240px] left-[24px] rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[430px] w-[342px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/navya/foto-3.png"
+        />
+      </div>
+      <div className="absolute border-3 border-solid border-white h-[210px] left-[24px] overflow-hidden rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[694px] w-[342px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
+          src="/templates/navya/profil-navya.png"
+        />
+        <div className="absolute bg-[rgba(0,0,0,0.2)] h-[210px] left-[-3px] top-[-3px] w-[342px]" />
+        <div className="absolute left-[140px] size-[56px] top-[74px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/navya/play-circle.svg"
+          />
+        </div>
+        <div className="absolute h-[22px] left-[162px] top-[91px] w-[18px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/navya/play-icon.svg"
+          />
+        </div>
+      </div>
+      <div className="absolute border-3 border-solid border-white h-[130px] left-[24px] rounded-[12px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[928px] w-[165px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[12px] size-full"
+          src="/templates/navya/profil-arien.png"
+        />
+      </div>
+      <div className="absolute border-3 border-solid border-white h-[130px] left-[201px] rounded-[12px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[928px] w-[165px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[12px] size-full"
+          src="/templates/navya/foto-3.png"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaGallerySection.craft = {
+  displayName: "Navya Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.10 Navya RSVP Section (165:2228 - 390 x 600)
+export const CraftNavyaRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "RSVP";
+  const deadline =
+    data.deadline ?? props.deadline ?? "Kindly let us know if you can join us";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[600px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[46px] text-center top-[56px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[122px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {deadline}
+      </p>
+      <div className="absolute bg-[rgba(255,255,255,0.7)] border border-[rgba(114,112,95,0.35)] border-solid h-[44px] left-[24px] rounded-[8px] top-[172px] w-[342px]">
+        <p
+          className="absolute font-normal leading-normal left-[15px] text-[15px] text-[rgba(114,112,95,0.6)] top-[11px] w-[300px] text-left"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Your name
+        </p>
+      </div>
+      <p
+        className="absolute font-normal leading-normal left-[24px] text-[#72705f] text-[15px] top-[238px] w-[342px] text-left"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        Will you attend the wedding?
+      </p>
+      <div className="absolute bg-[#72705f] h-[40px] left-[24px] rounded-[8px] top-[266px] w-[165px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[82.5px] text-[15px] text-center text-white top-[10px] w-[165px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Excited to Attend
+        </p>
+      </div>
+      <div className="absolute border border-[rgba(114,112,95,0.5)] border-solid h-[40px] left-[201px] rounded-[8px] top-[266px] w-[165px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[81.5px] text-[#72705f] text-[15px] text-center top-[9px] w-[165px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Unable to Attend
+        </p>
+      </div>
+      <p
+        className="absolute font-normal leading-normal left-[24px] text-[#72705f] text-[15px] top-[330px] w-[342px] text-left"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        Number of guests
+      </p>
+      <div className="absolute bg-[rgba(255,255,255,0.7)] border border-[rgba(114,112,95,0.35)] border-solid h-[44px] left-[24px] rounded-[8px] top-[358px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-normal left-[170px] not-italic text-[#72705f] text-[20px] text-center top-[8px] w-[342px] whitespace-pre-wrap"
+          style={{ fontFamily: NAVYA_FONTS.inter }}
+        >{`−      2      +`}</p>
+      </div>
+      <div className="absolute bg-[#72705f] h-[46px] left-[24px] rounded-[23px] top-[430px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[171px] text-[17px] text-center text-white top-[12px] w-[342px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Send RSVP
+        </p>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[14px] text-[rgba(114,112,95,0.8)] text-center top-[498px] w-[290px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        You can also leave a short voice or video message below.
+      </p>
+    </div>
+  );
+};
+
+CraftNavyaRsvpSection.craft = {
+  displayName: "Navya RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.11 Navya Personal Message / Voice Note Section (165:2244 - 390 x 900)
+export const CraftNavyaVoiceNoteSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.voiceNote || props;
+  const title = data.title ?? props.title ?? "Personal Message";
+  const desc =
+    data.desc ??
+    props.desc ??
+    "Record a short voice or video message for the couple (maximum 10 seconds).";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-voice-note"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[900px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[36px] text-center top-[56px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[1.4] left-[195px] text-[#72705f] text-[15px] text-center top-[112px] w-[290px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {desc}
+      </p>
+      <div className="absolute border border-[rgba(114,112,95,0.6)] border-solid h-[38px] left-[95px] rounded-[19px] top-[184px] w-[200px]">
+        <div className="absolute bg-[#72705f] h-[34px] left-px rounded-[17px] top-px w-[98px]" />
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[49px] text-[15px] text-center text-white top-[8px] w-[100px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Voice
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[149px] text-[#72705f] text-[15px] text-center top-[8px] w-[100px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Video
+        </p>
+      </div>
+      <div className="absolute bg-[rgba(255,255,255,0.65)] border border-[rgba(114,112,95,0.3)] border-solid drop-shadow-[0px_4px_6px_rgba(77,71,51,0.16)] h-[440px] left-[24px] rounded-[24px] top-[246px] w-[342px]">
+        {NAVYA_WAVE_BARS.map((bar, idx) => (
+          <div
+            key={idx}
+            className={`absolute rounded-[2px] w-[3.5px] ${
+              bar.active ? "bg-[#72705f]" : "bg-[rgba(114,112,95,0.28)]"
+            }`}
+            style={{
+              left: bar.left,
+              top: bar.top,
+              height: bar.height,
+            }}
+          />
+        ))}
+        <p
+          className="-translate-x-1/2 absolute font-medium leading-normal left-[170px] not-italic text-[#72705f] text-[30px] text-center top-[119px] w-[342px]"
+          style={{ fontFamily: NAVYA_FONTS.inter }}
+        >
+          00:07 / 00:10
+        </p>
+        <div className="absolute bg-[rgba(114,112,95,0.2)] h-[3px] left-[23px] rounded-[2px] top-[183px] w-[294px]" />
+        <div className="absolute bg-[#72705f] h-[3px] left-[23px] rounded-[2px] top-[183px] w-[200px]" />
+        <div className="absolute left-[130px] size-[80px] top-[209px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/navya/btn-rekam.svg"
+          />
+        </div>
+        <p
+          className="-translate-x-1/2 absolute font-normal italic leading-normal left-[170px] text-[15px] text-[rgba(114,112,95,0.85)] text-center top-[305px] w-[342px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Tap to record or stop
+        </p>
+        <div className="absolute border border-[rgba(114,112,95,0.4)] border-solid h-[42px] left-[23px] rounded-[21px] top-[355px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-normal leading-normal left-[69px] text-[#72705f] text-[15px] text-center top-[11px] w-[140px]"
+            style={{ fontFamily: NAVYA_FONTS.ibarra }}
+          >
+            Re-record
+          </p>
+        </div>
+        <div className="absolute border border-[rgba(114,112,95,0.4)] border-solid h-[42px] left-[177px] rounded-[21px] top-[355px] w-[140px]">
+          <p
+            className="-translate-x-1/2 absolute font-normal leading-normal left-[69px] text-[#72705f] text-[15px] text-center top-[11px] w-[140px]"
+            style={{ fontFamily: NAVYA_FONTS.ibarra }}
+          >
+            Play
+          </p>
+        </div>
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[14px] text-[rgba(114,112,95,0.85)] text-center top-[712px] w-[290px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        Linked to RSVP: your message is sent together with your attendance
+        confirmation.
+      </p>
+      <div className="absolute bg-[#72705f] h-[46px] left-[24px] rounded-[23px] top-[772px] w-[342px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal leading-normal left-[171px] text-[17px] text-center text-white top-[12px] w-[342px]"
+          style={{ fontFamily: NAVYA_FONTS.ibarra }}
+        >
+          Send with RSVP
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaVoiceNoteSection.craft = {
+  displayName: "Navya Voice Note",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 15.12 Navya Closing Section (165:2302 - 390 x 660)
+export const CraftNavyaClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const message =
+    data.message ??
+    props.message ??
+    "It will be a joy for us if you are still willing to be present on this happy day. Thank you for all the words, prayers and attention given. See you on our special day!";
+  const title = data.title ?? props.title ?? "With love and gratitude,";
+  const coupleName =
+    data.coupleName ?? props.coupleName ?? "Navya & Arien";
+  const contactPerson =
+    data.contactPerson ??
+    props.contactPerson ??
+    "For more information: [Organizer contact]";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`relative h-[660px] w-full max-w-[390px] mx-auto overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#72705f] ring-offset-2 ring-offset-[#fbf9f2]"
+          : "hover:outline hover:outline-dashed hover:outline-[#72705f]/60"
+      }`}
+    >
+      <img
+        alt=""
+        className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+        src="/templates/navya/bg-section.png"
+      />
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[1.5] left-[195px] text-[#72705f] text-[15px] text-center top-[70px] w-[300px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {message}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[195px] text-[#72705f] text-[15px] text-center top-[196px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[195px] not-italic text-[#72705f] text-[42px] text-center top-[222px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.inter }}
+      >
+        {coupleName}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-normal left-[195px] text-[13px] text-[rgba(114,112,95,0.85)] text-center top-[296px] w-[390px]"
+        style={{ fontFamily: NAVYA_FONTS.ibarra }}
+      >
+        {contactPerson}
+      </p>
+
+      <div className="absolute bottom-0 h-[201.493px] left-0 w-[390px] pointer-events-none">
+        <div className="absolute inset-0 overflow-hidden">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/bunga-dasar-watercolor.png"
+          />
+        </div>
+      </div>
+      <div className="absolute aspect-[94.05000305175781/186.97999572753906] bottom-[0.02px] left-0 right-[295.95px] pointer-events-none">
+        <div className="absolute inset-0 overflow-hidden navya-sway-left">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/bunga-bawah-kiri.png"
+          />
+        </div>
+      </div>
+      <div className="absolute aspect-[94.05000305175781/186.97999572753906] bottom-[0.02px] flex items-center justify-center left-[201.95px] right-[94px] pointer-events-none">
+        <div className="relative size-full navya-sway-right">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/bunga-bawah-kiri.png"
+          />
+        </div>
+      </div>
+      <div className="absolute aspect-[68.69000244140625/107.97000122070312] bottom-[0.03px] left-[70px] right-[251.31px] pointer-events-none">
+        <div className="absolute inset-0 overflow-hidden navya-sway-left">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/bunga-kecil-kiri.png"
+          />
+        </div>
+      </div>
+      <div className="absolute aspect-[68.69000244140625/107.97000122070312] bottom-[0.03px] flex items-center justify-center left-[182.31px] right-[139px] pointer-events-none">
+        <div className="relative size-full navya-sway-right">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/navya/bunga-kecil-kiri.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyaClosingSection.craft = {
+  displayName: "Navya Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// VINA (FADLI & VINA - MEDIUM TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import {
+  VinaMotionStyles,
+  VINA_FONTS,
+} from "@/app/(partner)/templates/components/VinaInvitation";
+
+export const CraftVinaContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-[#fbf7f0] text-[#4a3d2f] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: VINA_FONTS.poppins }}
+    >
+      <VinaMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftVinaContainer.craft = {
+  displayName: "Vina Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 16.1 Vina Cover Section (31:3 - 440 x 900)
+export const CraftVinaCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? props.theWeddingOf ?? "The wedding of";
+  const groomName = data.groomName ?? props.groomName ?? "Fadli";
+  const brideName = data.brideName ?? props.brideName ?? "Vina";
+  const eventDate =
+    data.eventDate ?? props.eventDate ?? "Sabtu, 14 Agustus 2027";
+  const inviteeBadge =
+    data.inviteeBadge ??
+    props.inviteeBadge ??
+    "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Tamu Undangan";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "Buka undangan";
+
+  const initials = `${String(groomName).charAt(0).toUpperCase()}&${String(
+    brideName
+  )
+    .charAt(0)
+    .toUpperCase()}`;
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbf7f0] relative w-full max-w-[440px] mx-auto h-[900px] overflow-hidden cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#fbf7f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <div className="absolute bg-[#fbf7f0] h-[900px] left-0 top-0 w-1/2 max-w-[220px]" />
+      <div className="absolute bg-[#fbf7f0] h-[900px] left-1/2 top-0 w-1/2 max-w-[220px]" />
+      <div className="absolute flex flex-col gap-[8px] h-[900px] items-center justify-center left-0 overflow-clip top-0 w-full">
+        <div className="border border-[#cdb08a] border-solid flex flex-col items-center overflow-clip p-[9px] relative rounded-tl-[115px] rounded-tr-[115px] shrink-0 vina-arch-glow">
+          <div className="bg-[#f2eadd] flex flex-col h-[272px] items-center justify-center overflow-clip relative rounded-tl-[106px] rounded-tr-[106px] shrink-0 w-[212px]">
+            <div className="border border-[#cdb08a] border-solid flex flex-col items-center justify-center overflow-clip relative rounded-[99px] shrink-0 size-[132px] vina-seal-float">
+              <p
+                className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[44px] text-center whitespace-nowrap"
+                style={{ fontFamily: VINA_FONTS.pinyon }}
+              >
+                {initials}
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="h-[14px] relative shrink-0 w-[10px]" />
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#cdb08a] text-[11px] text-center tracking-[4.4px] uppercase"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {theWeddingOf}
+        </p>
+        <div
+          className="flex gap-[10px] items-center leading-[normal] not-italic overflow-clip relative shrink-0 text-[52px] text-center whitespace-nowrap"
+          style={{ fontFamily: VINA_FONTS.pinyon }}
+        >
+          <p className="relative shrink-0 text-[#6b5a45]">{groomName}</p>
+          <p className="relative shrink-0 text-[#cdb08a]">&amp;</p>
+          <p className="relative shrink-0 text-[#6b5a45]">{brideName}</p>
+        </div>
+        <p
+          className="font-normal italic leading-[normal] min-w-full relative shrink-0 text-[#4a3d2f] text-[18px] text-center"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {eventDate}
+        </p>
+        <div className="bg-[#cdb08a] h-px relative shrink-0 w-[56px]" />
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[12px] text-center"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="font-semibold leading-[normal] min-w-full relative shrink-0 text-[#4a3d2f] text-[24px] text-center"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {inviteeName}
+        </p>
+        <div className="h-[14px] relative shrink-0 w-[10px]" />
+        <div className="bg-[#6b5a45] flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#fbf7f0] text-[14px] text-center whitespace-nowrap"
+            style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+          >
+            {openButtonText}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaCoverSection.craft = {
+  displayName: "Vina Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.2 Vina Greeting / Opening Section (31:46 - 440 x 553)
+export const CraftVinaOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const quoteText =
+    data.quoteText ??
+    props.quoteText ??
+    "“Dan di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri.”";
+  const quoteSource = data.quoteSource ?? props.quoteSource ?? "QS. Ar-Rum: 21";
+  const bismillah =
+    data.bismillah ??
+    props.bismillah ??
+    "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم";
+  const salamTitle =
+    data.salamTitle ??
+    props.salamTitle ??
+    "Assalamu’alaikum Warahmatullahi Wabarakatuh";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Tamu Undangan";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan rida Allah SWT, kami bermaksud mengundang Anda untuk menghadiri acara pernikahan kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbf7f0] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#fbf7f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="font-normal italic leading-[28px] min-w-full relative shrink-0 text-[#4a3d2f] text-[18px] text-center"
+        style={{ fontFamily: VINA_FONTS.cormorant }}
+      >
+        {quoteText}
+      </p>
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#cdb08a] text-[11px] text-center tracking-[1px]"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {quoteSource}
+      </p>
+      <div className="bg-[#cdb08a] h-px relative shrink-0 w-[56px]" />
+      <p
+        className="font-normal leading-[normal] min-w-full relative shrink-0 text-[#6b5a45] text-[28px] text-center"
+        style={{ fontFamily: VINA_FONTS.cormorant }}
+        dir="auto"
+      >
+        {bismillah}
+      </p>
+      <p
+        className="font-semibold leading-[28px] min-w-full relative shrink-0 text-[#4a3d2f] text-[22px] text-center"
+        style={{ fontFamily: VINA_FONTS.cormorant }}
+      >
+        {salamTitle}
+      </p>
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[12px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        Kepada Yth. Bapak/Ibu/Saudara/i
+      </p>
+      <p
+        className="font-semibold leading-[normal] min-w-full relative shrink-0 text-[#4a3d2f] text-[24px] text-center"
+        style={{ fontFamily: VINA_FONTS.cormorant }}
+      >
+        {inviteeName}
+      </p>
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {salamBody}
+      </p>
+    </div>
+  );
+};
+
+CraftVinaOpeningSection.craft = {
+  displayName: "Vina Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.3 Vina Event Introduction / Couple Section (31:55 - 440 x 663)
+export const CraftVinaCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "Dua Hati, Satu Langkah";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Setelah bertahun-tahun saling menguatkan, kami memutuskan melangkah ke jenjang pernikahan. Hadirlah di hari bahagia kami dan sertakan doa terbaik Anda.";
+  const groomShortName = data.groomShortName ?? props.groomShortName ?? "Fadli";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "Muhammad Fadli, S.Kom.";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra pertama Bapak H. Ahmad Syarif & Ibu Hj. Nurlaila";
+  const brideShortName = data.brideShortName ?? props.brideShortName ?? "Vina";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "Vina Aulia Rahma, S.Psi.";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri kedua Bapak Budi Santoso & Ibu Rina Marlina";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f2eadd] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#f2eadd]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center w-full"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center w-full"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {introText}
+      </p>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col gap-[6px] items-center overflow-clip px-[22px] py-[26px] relative rounded-[14px] shrink-0 w-full">
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+          style={{ fontFamily: VINA_FONTS.pinyon }}
+        >
+          {groomShortName}
+        </p>
+        <p
+          className="font-semibold leading-[normal] min-w-full relative shrink-0 text-[#4a3d2f] text-[20px] text-center"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {groomFullName}
+        </p>
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[12px] text-center"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {groomParents}
+        </p>
+        <div className="bg-[#cdb08a] h-px relative shrink-0 w-[56px]" />
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+          style={{ fontFamily: VINA_FONTS.pinyon }}
+        >
+          {brideShortName}
+        </p>
+        <p
+          className="font-semibold leading-[normal] min-w-full relative shrink-0 text-[#4a3d2f] text-[20px] text-center"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {brideFullName}
+        </p>
+        <p
+          className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[12px] text-center"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {brideParents}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaCoupleSection.craft = {
+  displayName: "Vina Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.4 Vina Event Details Section (31:66 - 440 x 630)
+export const CraftVinaEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "Save the Date";
+  const eventDate =
+    data.eventDate ?? props.eventDate ?? "Sabtu, 14 Agustus 2027";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
+  const akadTime = data.akadTime ?? props.akadTime ?? "09:00 – 10:00 WIB";
+  const akadVenue =
+    data.akadVenue ?? props.akadVenue ?? "Masjid Raya Al-Falah";
+  const akadAddress =
+    data.akadAddress ??
+    props.akadAddress ??
+    "Jl. Merdeka No. 12, Kota Bandung";
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "Resepsi";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "11:00 – 14:00 WIB";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Gedung Serbaguna Sabuga";
+  const resepsiAddress =
+    data.resepsiAddress ??
+    props.resepsiAddress ??
+    "Jl. Tamansari No. 73, Kota Bandung";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbf7f0] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#fbf7f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {eventDate}
+      </p>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col gap-[4px] items-start leading-[normal] overflow-clip px-[22px] py-[24px] relative rounded-[14px] shrink-0 w-full">
+        <p
+          className="font-semibold relative shrink-0 text-[#4a3d2f] text-[26px] w-full"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {akadTitle}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#6b5a45] text-[13px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+        >
+          {akadTime}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#4a3d2f] text-[13px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {akadVenue}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#4a3d2f] text-[12px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {akadAddress}
+        </p>
+      </div>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col gap-[4px] items-start leading-[normal] overflow-clip px-[22px] py-[24px] relative rounded-[14px] shrink-0 w-full">
+        <p
+          className="font-semibold relative shrink-0 text-[#4a3d2f] text-[26px] w-full"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          {resepsiTitle}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#6b5a45] text-[13px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+        >
+          {resepsiTime}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#4a3d2f] text-[13px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {resepsiVenue}
+        </p>
+        <p
+          className="not-italic relative shrink-0 text-[#4a3d2f] text-[12px] w-full"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          {resepsiAddress}
+        </p>
+      </div>
+      <div className="border border-[#cdb08a] border-solid flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[#6b5a45] text-[14px] text-center whitespace-nowrap"
+          style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+        >
+          Simpan di kalender
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaEventDetailsSection.craft = {
+  displayName: "Vina Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.5 Vina Event Agenda / Rundown Section (31:81 - 440 x 499)
+export const CraftVinaRundownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rundown || props;
+  const title = data.title ?? props.title ?? "Susunan Acara";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rundown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f2eadd] flex flex-col gap-[14px] items-center leading-[normal] not-italic overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#f2eadd]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="relative shrink-0 text-[#6b5a45] text-[44px] text-center w-full"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      {[
+        { time: "08:30", label: "Tamu dan keluarga tiba" },
+        { time: "09:00", label: "Akad nikah" },
+        { time: "11:00", label: "Resepsi dibuka" },
+        { time: "12:00", label: "Makan siang bersama" },
+        { time: "14:00", label: "Acara selesai" },
+      ].map((item) => (
+        <div
+          key={item.time}
+          className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex gap-[16px] items-center overflow-clip px-[22px] py-[12px] relative rounded-[10px] shrink-0 text-[13px] w-full"
+        >
+          <p
+            className="relative shrink-0 text-[#6b5a45] text-center whitespace-nowrap"
+            style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+          >
+            {item.time}
+          </p>
+          <p
+            className="flex-1 min-w-px relative text-[#4a3d2f]"
+            style={{ fontFamily: VINA_FONTS.poppins }}
+          >
+            {item.label}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+CraftVinaRundownSection.craft = {
+  displayName: "Vina Rundown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.6 Vina Location / Map Section (31:98 - 440 x 526)
+export const CraftVinaLocationSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.location || props;
+  const title = data.title ?? props.title ?? "Lokasi";
+  const address =
+    data.address ??
+    props.address ??
+    "Gedung Serbaguna Sabuga, Jl. Tamansari No. 73, Kota Bandung";
+  const buttonText =
+    data.buttonText ?? props.buttonText ?? "Buka Google Maps";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-location"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbf7f0] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#fbf7f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {address}
+      </p>
+      <div className="bg-[#f2eadd] border border-[#cdb08a] border-solid flex flex-col items-center justify-center min-h-[190px] overflow-clip relative rounded-[14px] shrink-0 w-full">
+        <p
+          className="font-semibold leading-[normal] relative shrink-0 text-[#6b5a45] text-[20px] text-center w-full"
+          style={{ fontFamily: VINA_FONTS.cormorant }}
+        >
+          Peta lokasi
+        </p>
+      </div>
+      <div className="bg-[#6b5a45] flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[#fbf7f0] text-[14px] text-center whitespace-nowrap"
+          style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+        >
+          {buttonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaLocationSection.craft = {
+  displayName: "Vina Location",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.7 Vina Gallery Section (31:105 - 440 x 763)
+export const CraftVinaGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Galeri";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Potret perjalanan kami, dari 2021 sampai hari ini.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f2eadd] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#f2eadd]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center w-full"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center w-full"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {subtitle}
+      </p>
+      <div className="flex gap-[10px] items-center overflow-clip relative shrink-0 w-full">
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
+            style={{ fontFamily: VINA_FONTS.pinyon }}
+          >
+            F
+          </p>
+        </div>
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
+            style={{ fontFamily: VINA_FONTS.pinyon }}
+          >
+            &amp;
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-[10px] items-center overflow-clip relative shrink-0 w-full">
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
+            style={{ fontFamily: VINA_FONTS.pinyon }}
+          >
+            V
+          </p>
+        </div>
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
+            style={{ fontFamily: VINA_FONTS.pinyon }}
+          >
+            ♡
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaGallerySection.craft = {
+  displayName: "Vina Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.8 Vina RSVP Section (31:118 - 440 x 576)
+export const CraftVinaRSVPSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const title = data.title ?? props.title ?? "Konfirmasi Hadir";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Kabari kami agar persiapan berjalan lancar.";
+  const buttonText =
+    data.buttonText ?? props.buttonText ?? "Kirim konfirmasi";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#fbf7f0] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#fbf7f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {subtitle}
+      </p>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex items-center overflow-clip px-[13px] py-[11px] relative rounded-[10px] shrink-0 w-full">
+        <p
+          className="flex-1 leading-[normal] min-w-px not-italic relative text-[#9a8a76] text-[13px]"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          Nama
+        </p>
+      </div>
+      <div className="flex gap-[8px] items-center overflow-clip relative shrink-0 w-full">
+        <div className="bg-[#6b5a45] border border-[#cdb08a] border-solid flex flex-1 items-center min-w-px overflow-clip py-[11px] relative rounded-[10px]">
+          <p
+            className="flex-1 leading-[normal] min-w-px not-italic relative text-[#fbf7f0] text-[13px] text-center"
+            style={{ fontFamily: VINA_FONTS.poppins }}
+          >
+            Hadir
+          </p>
+        </div>
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-1 items-center min-w-px overflow-clip py-[11px] relative rounded-[10px]">
+          <p
+            className="flex-1 leading-[normal] min-w-px not-italic relative text-[#4a3d2f] text-[13px] text-center"
+            style={{ fontFamily: VINA_FONTS.poppins }}
+          >
+            Tidak bisa
+          </p>
+        </div>
+        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-1 items-center min-w-px overflow-clip py-[11px] relative rounded-[10px]">
+          <p
+            className="flex-1 leading-[normal] min-w-px not-italic relative text-[#4a3d2f] text-[13px] text-center"
+            style={{ fontFamily: VINA_FONTS.poppins }}
+          >
+            Belum pasti
+          </p>
+        </div>
+      </div>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex items-center overflow-clip px-[13px] py-[11px] relative rounded-[10px] shrink-0 w-full">
+        <p
+          className="flex-1 leading-[normal] min-w-px not-italic relative text-[#9a8a76] text-[13px]"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          Jumlah tamu: 1 orang
+        </p>
+      </div>
+      <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex items-start min-h-[90px] overflow-clip px-[13px] py-[11px] relative rounded-[10px] shrink-0 w-full">
+        <p
+          className="flex-1 leading-[normal] min-w-px not-italic relative text-[#9a8a76] text-[13px]"
+          style={{ fontFamily: VINA_FONTS.poppins }}
+        >
+          Tulis ucapan dan doa untuk kedua mempelai
+        </p>
+      </div>
+      <div className="bg-[#6b5a45] flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+        <p
+          className="leading-[normal] not-italic relative shrink-0 text-[#fbf7f0] text-[14px] text-center whitespace-nowrap"
+          style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+        >
+          {buttonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaRSVPSection.craft = {
+  displayName: "Vina RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.9 Vina Personal Message Section (31:136 - 440 x 324)
+export const CraftVinaVoiceNoteSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.voiceNote || props;
+  const title = data.title ?? props.title ?? "Pesan Personal";
+  const subtitle =
+    data.subtitle ??
+    props.subtitle ??
+    "Rekam suara atau video singkat untuk kami, maksimal 10 detik.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-voice-note"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f2eadd] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#6b5a45] ring-offset-2 ring-offset-[#f2eadd]"
+          : "hover:outline hover:outline-dashed hover:outline-[#6b5a45]/60"
+      }`}
+    >
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#6b5a45] text-[44px] text-center"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#4a3d2f] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {subtitle}
+      </p>
+      <div className="flex gap-[8px] items-center overflow-clip relative shrink-0">
+        <div className="border border-[#cdb08a] border-solid flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#6b5a45] text-[14px] text-center whitespace-nowrap"
+            style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+          >
+            Rekam suara
+          </p>
+        </div>
+        <div className="border border-[#cdb08a] border-solid flex items-center overflow-clip px-[28px] py-[13px] relative rounded-[99px] shrink-0">
+          <p
+            className="leading-[normal] not-italic relative shrink-0 text-[#6b5a45] text-[14px] text-center whitespace-nowrap"
+            style={{ fontFamily: VINA_FONTS.poppins, fontWeight: 500 }}
+          >
+            Rekam video
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftVinaVoiceNoteSection.craft = {
+  displayName: "Vina Voice Note",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 16.10 Vina Closing / Footer Section (31:144 - 440 x 373)
+export const CraftVinaClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kehormatan dan kebahagiaan bagi kami apabila Anda berkenan hadir dan memberikan doa restu. Terima kasih.";
+  const title = data.title ?? props.title ?? "Kami yang berbahagia";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Fadli & Vina";
+  const familyCredit =
+    data.familyCredit ??
+    props.familyCredit ??
+    "Keluarga H. Ahmad Syarif & Keluarga Budi Santoso";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#6b5a45] flex flex-col gap-[14px] items-center overflow-clip px-[28px] py-[72px] relative w-full max-w-[440px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#cdb08a] ring-offset-2 ring-offset-[#6b5a45]"
+          : "hover:outline hover:outline-dashed hover:outline-[#cdb08a]/60"
+      }`}
+    >
+      <p
+        className="leading-[24px] min-w-full not-italic relative shrink-0 text-[#fbf7f0] text-[14px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {message}
+      </p>
+      <div className="bg-[#cdb08a] h-px relative shrink-0 w-[56px]" />
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#f2eadd] text-[11px] text-center tracking-[3px] uppercase"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {title}
+      </p>
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#fbf7f0] text-[52px] text-center"
+        style={{ fontFamily: VINA_FONTS.pinyon }}
+      >
+        {coupleName}
+      </p>
+      <p
+        className="leading-[normal] min-w-full not-italic relative shrink-0 text-[#f2eadd] text-[12px] text-center"
+        style={{ fontFamily: VINA_FONTS.poppins }}
+      >
+        {familyCredit}
+      </p>
+    </div>
+  );
+};
+
+CraftVinaClosingSection.craft = {
+  displayName: "Vina Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// NAVY ELEGANT (FELICIA & JONATHAN - BASIC TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import {
+  NavyElegantMotionStyles,
+  NAVY_ELEGANT_FONTS,
+} from "@/app/(partner)/templates/components/NavyElegantInvitation";
+
+export const CraftNavyElegantContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-white text-[#222b4b] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+    >
+      <NavyElegantMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftNavyElegantContainer.craft = {
+  displayName: "Navy Elegant Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 17.1 Navy Elegant Cover Section (721:124 - 585 x 1266)
+export const CraftNavyElegantCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? props.theWeddingOf ?? "THE WEDDING OF";
+  const coupleTitle =
+    data.coupleTitle ?? props.coupleTitle ?? "Felicia & Jonathan";
+  const eventDate =
+    data.eventDate ?? props.eventDate ?? "SABTU · 20 · 03 · 2027";
+  const inviteeBadge =
+    data.inviteeBadge ??
+    props.inviteeBadge ??
+    "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Nama Tamu";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "BUKA UNDANGAN";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#1b2442] to-[#222b4b] h-[1266px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#bed0e6] ring-offset-2 ring-offset-[#1b2442]"
+          : "hover:outline hover:outline-dashed hover:outline-[#bed0e6]/60"
+      }`}
+    >
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[292.5px] text-[#cfd0d3] text-[16.5px] text-center top-[156px] tracking-[4.95px] w-[585px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {theWeddingOf}
+      </p>
+      <div className="absolute left-[45px] size-[495px] top-[207px] navy-ring-pulse pointer-events-none">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/cincin-luar.svg"
+        />
+      </div>
+      <div className="absolute left-[58.5px] size-[468px] top-[220.5px] pointer-events-none">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/cincin.svg"
+        />
+      </div>
+      <div className="absolute left-[33px] size-[4.5px] top-[300px] navy-star-twinkle-1">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang.svg"
+        />
+      </div>
+      <div className="absolute left-[525px] size-[6px] top-[375px] navy-star-twinkle-2">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang-1.svg"
+        />
+      </div>
+      <div className="absolute left-[90px] size-[3px] top-[750px] navy-star-twinkle-3">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang-2.svg"
+        />
+      </div>
+      <div className="absolute left-[495px] size-[4.5px] top-[705px] navy-star-twinkle-1">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang.svg"
+        />
+      </div>
+      <div className="absolute left-[285px] size-[3px] top-[39px] navy-star-twinkle-2">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang-2.svg"
+        />
+      </div>
+      <div className="absolute left-[450px] size-[4.5px] top-[180px] navy-star-twinkle-3">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang.svg"
+        />
+      </div>
+      <div className="absolute left-[135px] size-[3px] top-[165px] navy-star-twinkle-1">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/bintang-2.svg"
+        />
+      </div>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-1/2 text-[57px] text-center text-white top-[759px] tracking-[1.14px] w-[585px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {coupleTitle}
+      </p>
+      <div className="absolute bg-[rgba(207,208,211,0.7)] h-[1.5px] left-[256.5px] top-[849px] w-[72px]" />
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-[normal] left-[292.5px] text-[#cfd0d3] text-[18px] text-center top-[879px] tracking-[3.6px] w-[585px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {eventDate}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-[normal] left-[292.5px] text-[22.5px] text-[rgba(207,208,211,0.85)] text-center top-[1035px] w-[585px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {inviteeBadge}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-[normal] left-[292.5px] text-[33px] text-center text-white top-[1071px] w-[585px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {inviteeName}
+      </p>
+      <div className="absolute h-[10.5px] left-[280.5px] top-[1200px] w-[24px] navy-chevron-bounce">
+        <div className="absolute inset-[-8.06%_-3.09%_-14.24%_-3.09%]">
+          <img
+            alt=""
+            className="block max-w-none size-full"
+            src="/templates/navy_elegant/chevron-down.svg"
+          />
+        </div>
+      </div>
+      <div className="absolute bg-gradient-to-b from-[#353d53] to-[#222b4b] left-[78px] overflow-clip rounded-[214.5px] size-[429px] top-[235.5px]">
+        <div className="absolute h-[853.5px] left-[-127.5px] top-[-184.5px] w-[684px]">
+          <img
+            alt={coupleTitle}
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/navy_elegant/hero-photo.png"
+          />
+        </div>
+      </div>
+      <div className="absolute bg-white drop-shadow-[0px_8px_9px_rgba(0,0,0,0.35)] h-[60px] left-[158px] rounded-[30px] top-[939px] w-[270px]">
+        <p
+          className="-translate-x-1/2 absolute font-bold leading-[normal] left-[135px] text-[#222b4b] text-[16px] text-center top-[19px] tracking-[2.56px] w-[270px]"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          {openButtonText}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantCoverSection.craft = {
+  displayName: "Navy Elegant Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.2 Navy Elegant Salam / Opening Section (721:147 - 585 x 675)
+export const CraftNavyElegantOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const salamTitle =
+    data.salamTitle ?? props.salamTitle ?? "SALAM SEJAHTERA";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan restu Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir pada hari bahagia kami.";
+  const quoteText =
+    data.quoteText ??
+    props.quoteText ??
+    "“Apa yang telah dipersatukan Allah,\njanganlah diceraikan manusia.”";
+  const quoteSource = data.quoteSource ?? props.quoteSource ?? "Markus 10:9";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white flex flex-col gap-[33px] items-center overflow-clip px-[48px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#222b4b] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#222b4b]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#353d53] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {salamTitle}
+      </p>
+      <p
+        className="font-medium leading-[1.5] relative shrink-0 text-[28.5px] text-[rgba(34,43,75,0.9)] text-center w-[465px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {salamBody}
+      </p>
+      <div className="h-[9px] relative shrink-0 w-[159px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/pembatas-dark.svg"
+        />
+      </div>
+      <div
+        className="font-normal italic leading-[1.45] relative shrink-0 text-[#222b4b] text-[34.5px] text-center w-[465px] whitespace-pre-line"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {quoteText}
+      </div>
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[18px] text-[rgba(34,43,75,0.8)] text-center tracking-[4.32px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {quoteSource}
+      </p>
+    </div>
+  );
+};
+
+CraftNavyElegantOpeningSection.craft = {
+  displayName: "Navy Elegant Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.3 Navy Elegant Mempelai / Couple Section (721:156 - 585 x 868)
+export const CraftNavyElegantCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const tagline = data.tagline ?? props.tagline ?? "MEMPELAI";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "FELICIA";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Bapak Nama Ayah\n& Ibu Nama Ibu";
+  const brideImage =
+    data.brideImage ||
+    props.brideImage ||
+    "/templates/navy_elegant/bride-photo.png";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "JONATHAN";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Bapak Nama Ayah\n& Ibu Nama Ibu";
+  const groomImage =
+    data.groomImage ||
+    props.groomImage ||
+    "/templates/navy_elegant/groom-photo.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#eef1f6] flex flex-col gap-[51px] items-center overflow-clip px-[36px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#222b4b] ring-offset-2 ring-offset-[#eef1f6]"
+          : "hover:outline hover:outline-dashed hover:outline-[#222b4b]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#353d53] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="flex gap-[27px] items-center overflow-clip relative shrink-0">
+        <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[264px] overflow-clip relative rounded-[10px] shrink-0 w-[198px]">
+          <div className="absolute h-[351px] left-0 top-[-25.5px] w-[237px]">
+            <img
+              alt={brideFullName}
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={brideImage}
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-[9px] items-start overflow-clip relative shrink-0 text-left">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[#222b4b] text-[27px] tracking-[2.16px] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+          >
+            {brideFullName}
+          </p>
+          <p
+            className="font-normal italic leading-[normal] relative shrink-0 text-[22.5px] text-[rgba(53,61,83,0.8)] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            Putri dari
+          </p>
+          <div
+            className="font-semibold leading-[1.4] relative shrink-0 text-[#222b4b] text-[22.5px] w-[225px] whitespace-pre-line"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {brideParents}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-[27px] items-center overflow-clip relative shrink-0">
+        <div className="flex flex-col gap-[9px] items-end overflow-clip relative shrink-0 text-right">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[#222b4b] text-[27px] tracking-[2.16px] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+          >
+            {groomFullName}
+          </p>
+          <p
+            className="font-normal italic leading-[normal] relative shrink-0 text-[22.5px] text-[rgba(53,61,83,0.8)] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            Putra dari
+          </p>
+          <div
+            className="font-semibold leading-[1.4] relative shrink-0 text-[#222b4b] text-[22.5px] w-[225px] whitespace-pre-line"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {groomParents}
+          </div>
+        </div>
+        <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[264px] overflow-clip relative rounded-[10px] shrink-0 w-[198px]">
+          <div className="absolute h-[564px] left-[-118.5px] top-[-178.5px] w-[316.5px]">
+            <img
+              alt={groomFullName}
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={groomImage}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantCoupleSection.craft = {
+  displayName: "Navy Elegant Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.4 Navy Elegant Event Details Section (721:174 - 585 x 1082)
+export const CraftNavyElegantEventDetailsSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const tagline = data.tagline ?? props.tagline ?? "WAKTU & TEMPAT";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "PEMBERKATAN";
+  const akadDate = data.akadDate ?? props.akadDate ?? "Sabtu, 20 Maret 2027";
+  const akadTime = data.akadTime ?? props.akadTime ?? "Pukul 10.00 WIB";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Nama Tempat";
+  const akadAddress =
+    data.akadAddress ?? props.akadAddress ?? "Jl. Alamat Lengkap, Kota";
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "RESEPSI";
+  const resepsiDate =
+    data.resepsiDate ?? props.resepsiDate ?? "Sabtu, 20 Maret 2027";
+  const resepsiTime =
+    data.resepsiTime ?? props.resepsiTime ?? "Pukul 18.00 WIB";
+  const resepsiVenue =
+    data.resepsiVenue ?? props.resepsiVenue ?? "Nama Tempat";
+  const resepsiAddress =
+    data.resepsiAddress ?? props.resepsiAddress ?? "Jl. Alamat Lengkap, Kota";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white flex flex-col gap-[36px] items-center overflow-clip px-[48px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#222b4b] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#222b4b]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#353d53] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="bg-white border-[1.5px] border-[rgba(34,43,75,0.25)] border-solid flex flex-col items-start overflow-clip relative rounded-[27px] shrink-0 w-[489px]">
+        <div className="bg-gradient-to-b from-[#222b4b] to-[#1b2442] flex items-start justify-center overflow-clip py-[24px] relative shrink-0 w-full">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[22.5px] text-center text-white tracking-[4.5px] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+          >
+            {akadTitle}
+          </p>
+        </div>
+        <div className="flex flex-col gap-[12px] items-center overflow-clip px-[30px] py-[39px] relative shrink-0 w-full">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[#222b4b] text-[30px] text-center whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {akadDate}
+          </p>
+          <p
+            className="font-medium leading-[normal] relative shrink-0 text-[#353d53] text-[24px] text-center whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {akadTime}
+          </p>
+          <div
+            className="font-medium relative shrink-0 text-[22.5px] text-[rgba(53,61,83,0.85)] text-center w-[390px]"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            <p className="leading-[1.4] mb-0">{akadVenue}</p>
+            <p className="leading-[1.4]">{akadAddress}</p>
+          </div>
+          <div className="border-[1.5px] border-[rgba(34,43,75,0.6)] border-solid flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[12px] shrink-0">
+            <p
+              className="font-bold leading-[normal] relative shrink-0 text-[#222b4b] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+              style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+            >
+              LIHAT LOKASI
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="bg-white border-[1.5px] border-[rgba(34,43,75,0.25)] border-solid flex flex-col items-start overflow-clip relative rounded-[27px] shrink-0 w-[489px]">
+        <div className="bg-gradient-to-b from-[#222b4b] to-[#1b2442] flex items-start justify-center overflow-clip py-[24px] relative shrink-0 w-full">
+          <p
+            className="font-normal leading-[normal] relative shrink-0 text-[22.5px] text-center text-white tracking-[4.5px] whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+          >
+            {resepsiTitle}
+          </p>
+        </div>
+        <div className="flex flex-col gap-[12px] items-center overflow-clip px-[30px] py-[39px] relative shrink-0 w-full">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[#222b4b] text-[30px] text-center whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {resepsiDate}
+          </p>
+          <p
+            className="font-medium leading-[normal] relative shrink-0 text-[#353d53] text-[24px] text-center whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            {resepsiTime}
+          </p>
+          <div
+            className="font-medium relative shrink-0 text-[22.5px] text-[rgba(53,61,83,0.85)] text-center w-[390px]"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            <p className="leading-[1.4] mb-0">{resepsiVenue}</p>
+            <p className="leading-[1.4]">{resepsiAddress}</p>
+          </div>
+          <div className="border-[1.5px] border-[rgba(34,43,75,0.6)] border-solid flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[12px] shrink-0">
+            <p
+              className="font-bold leading-[normal] relative shrink-0 text-[#222b4b] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+              style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+            >
+              LIHAT LOKASI
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantEventDetailsSection.craft = {
+  displayName: "Navy Elegant Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.5 Navy Elegant Countdown Section (721:194 - 585 x 408)
+export const CraftNavyElegantCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const tagline =
+    data.tagline ?? props.tagline ?? "MENUJU HARI BAHAGIA";
+  const days = data.days ?? props.days ?? "145";
+  const hours = data.hours ?? props.hours ?? "08";
+  const minutes = data.minutes ?? props.minutes ?? "32";
+  const seconds = data.seconds ?? props.seconds ?? "15";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#222b4b] to-[#1b2442] flex flex-col gap-[39px] items-center overflow-clip px-[48px] py-[96px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#bed0e6] ring-offset-2 ring-offset-[#1b2442]"
+          : "hover:outline hover:outline-dashed hover:outline-[#bed0e6]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#cfd0d3] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="flex items-center overflow-clip relative shrink-0">
+        <div
+          className="flex flex-col font-normal gap-[6px] items-center leading-[normal] overflow-clip px-[27px] relative shrink-0 text-center whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          <p className="relative shrink-0 text-[45px] text-white">{days}</p>
+          <p className="relative shrink-0 text-[#cfd0d3] text-[13.5px] tracking-[2.7px]">
+            HARI
+          </p>
+        </div>
+        <div className="bg-[rgba(207,208,211,0.4)] h-[78px] relative shrink-0 w-[1.5px]" />
+        <div
+          className="flex flex-col font-normal gap-[6px] items-center leading-[normal] overflow-clip px-[27px] relative shrink-0 text-center whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          <p className="relative shrink-0 text-[45px] text-white">{hours}</p>
+          <p className="relative shrink-0 text-[#cfd0d3] text-[13.5px] tracking-[2.7px]">
+            JAM
+          </p>
+        </div>
+        <div className="bg-[rgba(207,208,211,0.4)] h-[78px] relative shrink-0 w-[1.5px]" />
+        <div
+          className="flex flex-col font-normal gap-[6px] items-center leading-[normal] overflow-clip px-[27px] relative shrink-0 text-center whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          <p className="relative shrink-0 text-[45px] text-white">{minutes}</p>
+          <p className="relative shrink-0 text-[#cfd0d3] text-[13.5px] tracking-[2.7px]">
+            MENIT
+          </p>
+        </div>
+        <div className="bg-[rgba(207,208,211,0.4)] h-[78px] relative shrink-0 w-[1.5px]" />
+        <div
+          className="flex flex-col font-normal gap-[6px] items-center leading-[normal] overflow-clip px-[27px] relative shrink-0 text-center whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          <p className="relative shrink-0 text-[45px] text-white">{seconds}</p>
+          <p className="relative shrink-0 text-[#cfd0d3] text-[13.5px] tracking-[2.7px]">
+            DETIK
+          </p>
+        </div>
+      </div>
+      <p
+        className="font-normal italic leading-[normal] relative shrink-0 text-[#cfd0d3] text-[25.5px] text-center whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        Sabtu, 20 Maret 2027
+      </p>
+    </div>
+  );
+};
+
+CraftNavyElegantCountdownSection.craft = {
+  displayName: "Navy Elegant Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.6 Navy Elegant Gallery Section (721:213 - 585 x 1363)
+export const CraftNavyElegantGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const tagline = data.tagline ?? props.tagline ?? "GALERI";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white flex flex-col gap-[33px] items-center overflow-clip px-[36px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#222b4b] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#222b4b]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#353d53] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="flex gap-[18px] items-start overflow-clip relative shrink-0">
+        <div className="flex flex-col gap-[18px] items-center overflow-clip relative shrink-0">
+          <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[375px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
+            <div className="absolute h-[441px] left-0 top-0 w-[247.5px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/navy_elegant/gallery-1.png"
+              />
+            </div>
+          </div>
+          <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[285px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
+            <div className="absolute h-[331.5px] left-[-1.5px] top-[-16.5px] w-[250.5px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/navy_elegant/gallery-2.png"
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-[18px] items-center overflow-clip pt-[66px] relative shrink-0">
+          <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[285px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
+            <div className="absolute h-[309px] left-0 top-[-24px] w-[247.5px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/navy_elegant/gallery-3.png"
+              />
+            </div>
+          </div>
+          <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[375px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
+            <div className="absolute h-[408px] left-[-48px] top-[-33px] w-[307.5px]">
+              <img
+                alt=""
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/navy_elegant/gallery-4.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[315px] overflow-clip relative rounded-[15px] shrink-0 w-[513px]">
+        <div className="absolute h-[349.5px] left-[-6px] top-0 w-[525px]">
+          <img
+            alt=""
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/navy_elegant/gallery-5.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantGallerySection.craft = {
+  displayName: "Navy Elegant Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.7 Navy Elegant Digital Gift Section (721:238 top half)
+export const CraftNavyElegantGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gift || props;
+  const tagline = data.tagline ?? props.tagline ?? "HADIAH PERNIKAHAN";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Doa restu Anda adalah hadiah terindah. Bila ingin memberi tanda kasih, dapat melalui:";
+  const bankName = data.bankName ?? props.bankName ?? "BANK NAMA";
+  const accountNumber =
+    data.accountNumber ?? props.accountNumber ?? "0000 0000 0000";
+  const accountHolder = data.accountHolder ?? props.accountHolder ?? "Felicia";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#1b2442] to-[#222b4b] flex flex-col gap-[33px] items-center overflow-clip pt-[108px] pb-[48px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#bed0e6] ring-offset-2 ring-offset-[#1b2442]"
+          : "hover:outline hover:outline-dashed hover:outline-[#bed0e6]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#cfd0d3] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="font-medium leading-[1.5] relative shrink-0 text-[27px] text-[rgba(255,255,255,0.9)] text-center w-[450px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {introText}
+      </p>
+      <div className="bg-[rgba(255,255,255,0.06)] border-[1.5px] border-[rgba(207,208,211,0.6)] border-solid flex flex-col gap-[9px] h-[225px] items-start leading-[normal] overflow-clip px-[39px] py-[36px] relative rounded-[24px] shrink-0 w-[477px] whitespace-nowrap">
+        <p
+          className="font-bold relative shrink-0 text-[#bed0e6] text-[19.5px] tracking-[3.9px]"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          {bankName}
+        </p>
+        <p
+          className="font-normal relative shrink-0 text-[33px] text-white tracking-[2.64px]"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          {accountNumber}
+        </p>
+        <p
+          className="font-semibold relative shrink-0 text-[#cfd0d3] text-[24px]"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+        >
+          a.n. {accountHolder}
+        </p>
+      </div>
+      <div className="border-[1.5px] border-[rgba(207,208,211,0.7)] border-solid flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[12px] shrink-0">
+        <p
+          className="font-bold leading-[normal] relative shrink-0 text-[16.5px] text-center text-white tracking-[2.64px] whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          SALIN NOMOR
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantGiftSection.craft = {
+  displayName: "Navy Elegant Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.8 Navy Elegant RSVP Section (721:238 bottom half)
+export const CraftNavyElegantRSVPSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const tagline = data.tagline ?? props.tagline ?? "KONFIRMASI KEHADIRAN";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#222b4b] to-[#1b2442] flex flex-col gap-[33px] items-center overflow-clip pb-[114px] pt-[36px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#bed0e6] ring-offset-2 ring-offset-[#1b2442]"
+          : "hover:outline hover:outline-dashed hover:outline-[#bed0e6]/60"
+      }`}
+    >
+      <div className="h-[9px] relative shrink-0 w-[159px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/navy_elegant/pembatas-light.svg"
+        />
+      </div>
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#cfd0d3] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="bg-[rgba(255,255,255,0.08)] border-[1.5px] border-[rgba(207,208,211,0.5)] border-solid flex h-[78px] items-center overflow-clip pl-[27px] relative rounded-[15px] shrink-0 w-full">
+        <p
+          className="font-normal italic leading-[normal] relative shrink-0 text-[24px] text-[rgba(207,208,211,0.8)] whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+        >
+          Nama lengkap Anda
+        </p>
+      </div>
+      <div className="flex gap-[15px] items-center overflow-clip relative shrink-0">
+        <div className="bg-[#bed0e6] border-[#bed0e6] border-[1.5px] border-solid flex items-start overflow-clip px-[39px] py-[18px] relative rounded-[36px] shrink-0">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[#1b2442] text-[24px] text-center whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            Hadir
+          </p>
+        </div>
+        <div className="border-[1.5px] border-[rgba(207,208,211,0.6)] border-solid flex items-start overflow-clip px-[39px] py-[18px] relative rounded-[36px] shrink-0">
+          <p
+            className="font-semibold leading-[normal] relative shrink-0 text-[24px] text-center text-white whitespace-nowrap"
+            style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+          >
+            Tidak Hadir
+          </p>
+        </div>
+      </div>
+      <div className="bg-white flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[12px] shrink-0">
+        <p
+          className="font-bold leading-[normal] relative shrink-0 text-[#222b4b] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+          style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+        >
+          KIRIM KONFIRMASI
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftNavyElegantRSVPSection.craft = {
+  displayName: "Navy Elegant RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 17.9 Navy Elegant Penutup / Closing Section (721:261 - 585 x 832)
+export const CraftNavyElegantClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kehormatan bagi kami atas kehadiran dan doa restu Anda.";
+  const coupleName =
+    data.coupleName ?? props.coupleName ?? "FELICIA & JONATHAN";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white flex flex-col gap-[30px] items-center overflow-clip px-[48px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#222b4b] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#222b4b]/60"
+      }`}
+    >
+      <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] overflow-clip relative rounded-[172.5px] shrink-0 size-[345px]">
+        <div className="absolute h-[616.5px] left-[-1.5px] top-[-195px] w-[346.5px]">
+          <img
+            alt={coupleName}
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/navy_elegant/closing-photo.png"
+          />
+        </div>
+      </div>
+      <p
+        className="font-normal italic leading-[normal] relative shrink-0 text-[#222b4b] text-[57px] text-center whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {title}
+      </p>
+      <p
+        className="font-medium leading-[1.5] relative shrink-0 text-[#353d53] text-[25.5px] text-center w-[435px]"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cormorant }}
+      >
+        {message}
+      </p>
+      <p
+        className="font-normal leading-[normal] relative shrink-0 text-[#222b4b] text-[27px] text-center tracking-[3.78px] whitespace-nowrap"
+        style={{ fontFamily: NAVY_ELEGANT_FONTS.cinzel }}
+      >
+        {coupleName}
+      </p>
+    </div>
+  );
+};
+
+CraftNavyElegantClosingSection.craft = {
+  displayName: "Navy Elegant Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// ELEGAN BROWN (LUNA & MAX - BASIC TEMPLATE) CRAFT COMPONENTS
+// ============================================================================
+import {
+  EleganBrownMotionStyles,
+  ELEGAN_BROWN_FONTS,
+} from "@/app/(partner)/templates/components/EleganBrownInvitation";
+
+export const CraftEleganBrownContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="min-h-full w-full bg-white text-[#624830] flex flex-col select-none relative overflow-hidden"
+      style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+    >
+      <EleganBrownMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftEleganBrownContainer.craft = {
+  displayName: "Elegan Brown Canvas",
+  rules: {
+    canDrag: () => false,
+  },
+};
+
+// 18.1 Elegan Brown Cover Section (721:645 - 585 x 1266)
+export const CraftEleganBrownCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf =
+    data.theWeddingOf ?? props.theWeddingOf ?? "The Wedding of";
+  const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Luna & Max";
+  const inviteeBadge =
+    data.inviteeBadge ?? props.inviteeBadge ?? "Kepada Yth.";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Nama Tamu";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "BUKA UNDANGAN";
+
+  const parts = String(coupleTitle).split("&");
+  const firstPerson = (parts[0] || "Luna").trim();
+  const secondPerson = (parts[1] || "Max").trim();
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[1266px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div className="absolute h-[1266px] left-[-114px] top-0 w-[949.823px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/elegan_brown/cover-hero.png"
+        />
+      </div>
+      <div
+        className="absolute flex flex-col font-medium h-[40.5px] justify-center left-[31.5px] text-[#f1ede0] text-[27px] top-[378px] tracking-[3px] w-[228px]"
+        style={{
+          fontFamily: ELEGAN_BROWN_FONTS.cormorant,
+          textShadow: "0px 3px 15px rgba(0,0,0,0.45)",
+        }}
+      >
+        <p className="leading-[40.5px]">{theWeddingOf}</p>
+      </div>
+      <div
+        className="absolute left-[31.5px] top-[400.5px] w-[261px] h-[130.5px]"
+        style={{
+          fontFamily: ELEGAN_BROWN_FONTS.cormorant,
+          textShadow: "0px 3px 21px rgba(0,0,0,0.45)",
+        }}
+      >
+        <div className="absolute left-0 top-0 h-[94.5px] w-[261px] flex flex-col justify-center font-medium text-[78px] text-white tracking-[4.5px] uppercase">
+          <p className="leading-[87.36px]">{firstPerson}</p>
+        </div>
+        <div className="absolute left-[9px] top-[79.5px] h-[51px] w-[55.5px] flex flex-col justify-center font-medium text-[#f1ede0] text-[54px]">
+          <p className="leading-[54.165px]">&amp;</p>
+        </div>
+        <div className="absolute left-[52.5px] top-[60px] h-[94.5px] w-[190.5px] flex flex-col justify-center font-medium text-[#f1ede0] text-[75px] tracking-[4.5px] uppercase">
+          <p className="leading-[87.36px]">{secondPerson}</p>
+        </div>
+      </div>
+      <div className="absolute backdrop-blur-[7px] bg-[rgba(255,255,255,0.14)] border-[1.2px] border-[rgba(255,255,255,0.85)] border-solid drop-shadow-[0px_6px_8px_rgba(0,0,0,0.25)] h-[62px] left-[147px] rounded-[31px] top-[1004px] w-[270px]">
+        <div className="absolute h-[22px] left-[28px] top-[20px] w-[30px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/elegan_brown/ikon-amplop.svg"
+          />
+        </div>
+        <p
+          className="absolute font-bold leading-[normal] left-[64px] text-[18px] text-white top-[18px] tracking-[2.16px] whitespace-nowrap"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+        >
+          {openButtonText}
+        </p>
+      </div>
+      <div className="absolute h-[200px] leading-[normal] left-[15px] text-center top-[1100px] w-[520px]">
+        <p
+          className="-translate-x-1/2 absolute font-normal italic left-[260px] text-[27px] text-white top-0 w-[520px]"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+        >
+          {inviteeBadge}
+        </p>
+        <p
+          className="-translate-x-1/2 absolute left-[260px] not-italic text-[21px] text-[rgba(255,255,255,0.9)] top-[38px] w-[520px]"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+        >
+          Bapak/Ibu/Saudara/i
+        </p>
+        <p
+          className="-translate-x-1/2 absolute font-bold left-1/2 text-[32px] text-white top-[72px] w-[520px]"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+        >
+          {inviteeName}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownCoverSection.craft = {
+  displayName: "Elegan Brown Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.2 Elegan Brown Opening / Quote Section (721:652 - 585 x 1266)
+export const CraftEleganBrownOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const salamTitle =
+    data.salamTitle ??
+    props.salamTitle ??
+    "“Apa yang telah dipersatukan Allah,\njanganlah diceraikan manusia.”\nMarkus 10:9";
+  const salamBody =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan penuh rasa syukur dan kebahagiaan, kami mengundang Anda untuk hadir dan berbagi sukacita di hari istimewa kami.";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[1266px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div className="absolute h-[1266px] left-[-225px] top-0 w-[999px]">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src="/templates/elegan_brown/opening-photo.png"
+        />
+      </div>
+      <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/20 to-black/55 pointer-events-none" />
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col justify-center left-[300.5px] not-italic text-[36px] text-center text-white top-[472.5px] w-[490px] whitespace-pre-line"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.niconne }}
+      >
+        <p className="leading-[36px]">{salamTitle}</p>
+      </div>
+      <div
+        className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col h-[123.75px] justify-center left-[calc(50%-0.6px)] not-italic text-[18.75px] text-center text-white top-[1180px] w-[478.8px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.nuosu }}
+      >
+        <p className="leading-[22.5px]">{salamBody}</p>
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownOpeningSection.craft = {
+  displayName: "Elegan Brown Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.3 Elegan Brown Mempelai / Couple Section (721:673 - 585 x 1210)
+export const CraftEleganBrownCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const title = data.title ?? props.title ?? "Mempelai";
+  const brideFullName =
+    data.brideFullName ?? props.brideFullName ?? "Luna Maya Sugeng S.Pd";
+  const brideParents =
+    data.brideParents ??
+    props.brideParents ??
+    "Putri Pertama dari pasangan\nUut Bambang Sugeng\n&\nDesa Maya Waltaurd Maiyer\nBr. Angseri, Desa Angseri, Kec. Baturiti, Kab. Tabanan";
+  const brideImage =
+    data.brideImage ||
+    props.brideImage ||
+    "/templates/elegan_brown/bride-photo.png";
+  const groomFullName =
+    data.groomFullName ?? props.groomFullName ?? "Maxime Bouttier S.Pd";
+  const groomParents =
+    data.groomParents ??
+    props.groomParents ??
+    "Putra Pertama dari pasangan\nPatrice Bouttier\n&\nSiti Purwanti (Alm)\nBr. Angseri, Desa Angseri, Kec. Baturiti, Kab. Tabanan";
+  const groomImage =
+    data.groomImage ||
+    props.groomImage ||
+    "/templates/elegan_brown/groom-photo.png";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[1210px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div
+        className="absolute flex flex-col inset-[47.94px_139.43px_1110px_141px] justify-center not-italic text-[36px] text-[rgba(0,0,0,0.69)] text-center"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        <p className="leading-[52.5px]">{title}</p>
+      </div>
+      <div className="absolute aspect-[150/150] bottom-[1095.79px] flex items-center justify-center left-[442.5px] right-[-0.05px] pointer-events-none">
+        <div className="-scale-x-100 size-full ebrown-leaf-sway">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/elegan_brown/daun-corner.png"
+          />
+        </div>
+      </div>
+      <div className="-translate-x-1/2 absolute bg-white h-[275.988px] left-[calc(50%+4.5px)] overflow-clip rounded-[225px] top-[110.23px] w-[270px]">
+        <div className="absolute flex h-[597.289px] items-center justify-center left-[-33px] top-[-142.5px] w-[337.423px]">
+          <div className="flex-none rotate-[-0.14deg]">
+            <div className="h-[596.473px] relative w-[335.971px]">
+              <img
+                alt={brideFullName}
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src={brideImage}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="-translate-x-1/2 absolute h-[340.385px] left-[calc(50%+10.5px)] top-[76.5px] w-[369px] pointer-events-none ebrown-wreath-float">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-bottom pointer-events-none size-full"
+          src="/templates/elegan_brown/frame-wreath-1.png"
+        />
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[30px] justify-center left-[17.18%] right-[15.82%] text-[21px] text-[rgba(0,0,0,0.69)] text-center top-[calc(50%-201.42px)]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[30px]">{brideFullName}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[162px] justify-center left-[5.38%] right-[3.82%] text-[16.5px] text-[rgba(0,0,0,0.69)] text-center top-[calc(50%-127.92px)] whitespace-pre-line"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[22.5px]">{brideParents}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[75px] justify-center left-[37.44%] not-italic right-[37.51%] text-[#8c6f55] text-[54px] text-center top-[calc(50%-9.42px)]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.lilyScript }}
+      >
+        <p className="leading-[75px]">~ &amp; ~</p>
+      </div>
+      <div className="-translate-x-1/2 absolute bg-white h-[275.988px] left-[calc(50%+1.5px)] overflow-clip rounded-[225px] top-[687.7px] w-[270px]">
+        <div className="absolute flex h-[1226.964px] items-center justify-center left-[-505.5px] top-[-466.5px] w-[1055.664px]">
+          <div className="flex-none rotate-30">
+            <div className="h-[1069.5px] relative w-[601.5px]">
+              <img
+                alt={groomFullName}
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src={groomImage}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="-translate-x-1/2 absolute h-[340.385px] left-[calc(50%+9px)] top-[655.5px] w-[366px] pointer-events-none ebrown-wreath-float">
+        <img
+          alt=""
+          className="absolute left-0 max-w-none size-full top-0"
+          src="/templates/elegan_brown/frame-wreath-2.png"
+        />
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[30.665px] justify-center left-[16.41%] right-[16.59%] text-[22.5px] text-[rgba(0,0,0,0.69)] text-center top-[calc(50%+392.91px)]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[30px]">{groomFullName}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[114.995px] justify-center left-[4.62%] right-[4.58%] text-[16.5px] text-[rgba(0,0,0,0.69)] text-center top-[calc(50%+468.81px)] whitespace-pre-line"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[22.5px]">{groomParents}</p>
+      </div>
+      <div className="absolute aspect-[150/150] bottom-[-0.66px] flex items-center justify-center left-0 right-[444px] pointer-events-none">
+        <div className="-rotate-180 -scale-x-100 size-full ebrown-leaf-sway">
+          <img
+            alt=""
+            className="absolute left-0 max-w-none size-full top-0"
+            src="/templates/elegan_brown/daun-corner.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownCoupleSection.craft = {
+  displayName: "Elegan Brown Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.4 Elegan Brown Countdown Section (721:696 - 585 x 340)
+export const CraftEleganBrownCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const title = data.title ?? props.title ?? "Menuju Hari Bahagia";
+  const days = data.days ?? props.days ?? "2";
+  const hours = data.hours ?? props.hours ?? "5";
+  const minutes = data.minutes ?? props.minutes ?? "42";
+  const seconds = data.seconds ?? props.seconds ?? "8";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[340px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[57.339px] justify-center left-[45px] not-italic right-[43.14px] text-[#8c6f55] text-[36px] text-center top-[110px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        <p className="leading-[60px]">{title}</p>
+      </div>
+      {[
+        { left: "40.5px", right: "428.73px", val: days, label: "Hari" },
+        { left: "166.8px", right: "302.43px", val: hours, label: "Jam" },
+        { left: "293.09px", right: "176.13px", val: minutes, label: "Menit" },
+        { left: "419.39px", right: "49.84px", val: seconds, label: "detik" },
+      ].map((item) => (
+        <div
+          key={item.label}
+          className="absolute bg-[rgba(255,255,255,0.8)] border-3 border-[#aa8852] border-solid h-[78.84px] text-[#aa8852] text-center top-[160px]"
+          style={{
+            left: item.left,
+            right: item.right,
+            fontFamily: ELEGAN_BROWN_FONTS.cormorantSC,
+          }}
+        >
+          <div className="-translate-y-1/2 absolute flex flex-col h-[45px] justify-center inset-x-0 text-[45px] top-[23px]">
+            <p className="leading-[45px]">{item.val}</p>
+          </div>
+          <div className="-translate-y-1/2 absolute flex flex-col h-[24px] justify-center inset-x-0 text-[24px] top-[55px]">
+            <p className="leading-[24px]">{item.label}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+CraftEleganBrownCountdownSection.craft = {
+  displayName: "Elegan Brown Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.5 Elegan Brown Event Details Section (721:715 - 585 x 820)
+export const CraftEleganBrownEventDetailsSection: UserComponent<any> = (
+  props
+) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const title = data.title ?? props.title ?? "Waktu & Tempat";
+  const akadTitle = data.akadTitle ?? props.akadTitle ?? "KAMIS";
+  const akadDate = data.akadDate ?? props.akadDate ?? "29 Oktober 2026";
+  const akadTime =
+    data.akadTime ?? props.akadTime ?? "11:00 Wita s/d Selesai";
+  const akadVenue = data.akadVenue ?? props.akadVenue ?? "Bertempat di";
+  const akadAddress =
+    data.akadAddress ??
+    props.akadAddress ??
+    "Br. Pande, Desa Abiansemal, Kab. Badung";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[820px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div className="absolute right-[-160px] top-0 w-[480px] h-[700px] opacity-80 pointer-events-none">
+        <img
+          alt=""
+          className="w-full h-full object-contain"
+          src="/templates/elegan_brown/leaf-watermark.svg"
+        />
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[57.339px] justify-center left-[105px] not-italic right-[91.8px] text-[#8c6f55] text-[36px] text-center top-[70px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        <p className="leading-[60px]">{title}</p>
+      </div>
+      <div className="-translate-y-1/2 absolute aspect-[300/19] left-[208.31px] right-[210.41px] top-[105px]">
+        <img
+          alt=""
+          className="absolute left-0 max-w-none size-full top-0"
+          src="/templates/elegan_brown/divider-ornament.png"
+        />
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[43px] justify-center inset-x-0 text-[36px] text-[rgba(0,0,0,0.69)] text-center top-[155px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[45px]">{akadTitle}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[27px] justify-center inset-x-0 text-[24px] text-[rgba(0,0,0,0.69)] text-center top-[210px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[24px]">{akadDate}</p>
+      </div>
+      <div className="-translate-y-1/2 absolute border-black border-solid border-t-[1.5px] h-[1.5px] left-[233px] right-[231px] top-[250px]" />
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[27px] justify-center inset-x-0 text-[24px] text-[rgba(0,0,0,0.69)] text-center top-[292px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[24px]">{akadTime}</p>
+      </div>
+      <div className="-translate-y-1/2 absolute border-black border-solid border-t-[1.5px] h-[1.5px] left-[233px] right-[231px] top-[332px]" />
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[27px] justify-center inset-x-0 text-[24px] text-[rgba(0,0,0,0.69)] text-center top-[370px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[24px]">{akadVenue}</p>
+      </div>
+      <div
+        className="-translate-y-1/2 absolute flex flex-col h-[25px] justify-center inset-x-4 text-[24px] text-[rgba(0,0,0,0.69)] text-center top-[412px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        <p className="leading-[25.5px]">{akadAddress}</p>
+      </div>
+      <div className="-translate-y-1/2 absolute bg-[#624830] h-[61.5px] left-[183px] right-[153px] rounded-[4.5px] top-[560px] flex items-center justify-center gap-3 text-white px-4">
+        <svg className="w-5 h-5 fill-current shrink-0" viewBox="0 0 384 512">
+          <path d="M172.268 501.67C26.97 291.031 0 269.413 0 192 0 85.961 85.961 0 192 0s192 85.961 192 192c0 77.413-26.97 99.031-172.268 309.67-9.535 13.774-29.93 13.773-39.464 0zM192 272c44.183 0 80-35.817 80-80s-35.817-80-80-80-80 35.817-80 80 35.817 80 80 80z" />
+        </svg>
+        <span
+          className="font-medium text-[22.5px] leading-[22.5px] whitespace-nowrap"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.roboto }}
+        >
+          Map Lokasi Acara
+        </span>
+      </div>
+      <div className="-translate-x-1/2 absolute h-[75px] left-[calc(50%+0.75px)] top-[710px] w-[576.977px] pointer-events-none">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-bottom pointer-events-none size-full"
+          src="/templates/elegan_brown/floral-divider-wide.png"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownEventDetailsSection.craft = {
+  displayName: "Elegan Brown Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.6 Elegan Brown Gallery Section (721:743 - 585 x 1820)
+export const CraftEleganBrownGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const title = data.title ?? props.title ?? "Galeri";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[1820px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div
+        className="absolute flex flex-col left-[129px] right-[99.43px] top-[20px] h-[60px] justify-center not-italic text-[#8c6f55] text-[36px] text-center"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        <p className="leading-[60px]">{title}</p>
+      </div>
+      <div className="absolute aspect-[171/10.8] left-[222px] right-[192px] top-[68px]">
+        <img
+          alt=""
+          className="absolute left-0 max-w-none size-full top-0"
+          src="/templates/elegan_brown/divider-ornament.png"
+        />
+      </div>
+      <div className="absolute h-[403.5px] left-[27px] top-[118px] w-[264.266px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[116.38%] left-0 max-w-none top-[-16.37%] w-full object-cover"
+          src="/templates/elegan_brown/gallery-1.png"
+        />
+      </div>
+      <div className="absolute h-[403.5px] left-[307.5px] top-[118px] w-[264.266px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[116.38%] left-0 max-w-none top-[-16.37%] w-full object-cover"
+          src="/templates/elegan_brown/gallery-1.png"
+        />
+      </div>
+      <div className="absolute h-[418.5px] left-[28.5px] top-[529px] w-[264px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[107.89%] left-[-20.47%] max-w-none top-[-7.89%] w-[128.45%] object-cover"
+          src="/templates/elegan_brown/gallery-2.png"
+        />
+      </div>
+      <div className="absolute h-[418.5px] left-[307.5px] top-[529px] w-[264px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[107.89%] left-[-20.47%] max-w-none top-[-7.89%] w-[128.45%] object-cover"
+          src="/templates/elegan_brown/gallery-2.png"
+        />
+      </div>
+      <div className="absolute h-[363px] left-[28.5px] top-[955px] w-[545.068px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src="/templates/elegan_brown/gallery-wide.png"
+        />
+      </div>
+      <div className="absolute h-[451.5px] left-[28.5px] top-[1325.5px] w-[264px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[106.06%] left-[-10.04%] max-w-none top-[-6.02%] w-[135.91%] object-cover"
+          src="/templates/elegan_brown/gallery-3.png"
+        />
+      </div>
+      <div className="absolute h-[451.5px] left-[306px] top-[1325.5px] w-[264px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[106.06%] left-[-10.04%] max-w-none top-[-6.02%] w-[135.91%] object-cover"
+          src="/templates/elegan_brown/gallery-3.png"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownGallerySection.craft = {
+  displayName: "Elegan Brown Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.7 Elegan Brown Buku Tamu / Wishes & RSVP Section (721:746 & 721:720 - 585 x 620)
+export const CraftEleganBrownWishesSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.wishes || props;
+  const title = data.title ?? props.title ?? "Buku Tamu";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-wishes"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[620px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div
+        className="absolute flex flex-col left-[128px] right-[100.43px] top-[16px] h-[60px] justify-center not-italic text-[#8c6f55] text-[36px] text-center"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        <p className="leading-[60px]">{title}</p>
+      </div>
+      <div className="absolute aspect-[171/10.8] left-[221px] right-[193px] top-[64px]">
+        <img
+          alt=""
+          className="absolute left-0 max-w-none size-full top-0"
+          src="/templates/elegan_brown/divider-ornament.png"
+        />
+      </div>
+      <div className="absolute bg-[#f5f3ee] border-[#e0dcd1] border-[1.5px] border-solid left-[29px] right-[16px] top-[100px] h-[490.5px] overflow-clip rounded-[15px]">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <span className="text-[#624830] text-[18px]">🕊️</span>
+          <p
+            className="font-bold text-[#624830] text-[21px] leading-[31.5px]"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+          >
+            Ucapan &amp; Doa
+          </p>
+        </div>
+        <div className="absolute border-[#e0dcd1] border-solid border-t-[1.5px] h-[429px] left-0 right-0 top-[49.5px]">
+          <div className="absolute h-[363px] left-[22.5px] right-[22.5px] top-[27px]">
+            <div className="absolute bg-white border-[#e0dcd1] border-[1.5px] border-solid h-[42px] left-0 right-0 top-0 flex items-center px-[18px]">
+              <p
+                className="text-[#bbb] text-[21px]"
+                style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+              >
+                Nama
+              </p>
+            </div>
+            <div className="absolute bg-white border-[#e0dcd1] border-[1.5px] border-solid h-[105px] left-0 right-0 top-[79.5px] p-[9px]">
+              <p
+                className="text-[#bbb] text-[21px]"
+                style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+              >
+                Tulis Ucapan &amp; Doa
+              </p>
+            </div>
+            <div className="absolute bg-white border-[#e0dcd1] border-[1.5px] border-solid h-[42px] left-0 right-0 top-[229.5px] flex items-center px-[7.5px]">
+              <p
+                className="text-[#625b4f] text-[21px]"
+                style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+              >
+                Konfirmasi Kehadiran
+              </p>
+            </div>
+            <div className="absolute bg-[#624830] h-[46.5px] left-0 rounded-[4.5px] top-[291px] px-6 flex items-center justify-center">
+              <p
+                className="font-bold text-[21px] text-white"
+                style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+              >
+                Kirim
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownWishesSection.craft = {
+  displayName: "Elegan Brown Wishes",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.8 Elegan Brown Amplop Digital / Gift Section (721:771 - 585 x 950)
+export const CraftEleganBrownGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gift || props;
+  const title = data.title ?? props.title ?? "Amplop Digital";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Doa restu Bapak/Ibu/Saudara/i adalah hadiah terindah bagi kami. Bila ingin memberikan tanda kasih, dapat melalui rekening berikut:";
+  const bankName = data.bankName ?? props.bankName ?? "BANK BCA";
+  const accountNumber =
+    data.accountNumber ?? props.accountNumber ?? "1234 5678 90";
+  const accountHolder =
+    data.accountHolder ?? props.accountHolder ?? "Luna Maya Sugeng";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[950px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div className="relative h-[650px] w-[585px]">
+        <p
+          className="-translate-x-1/2 absolute leading-[normal] left-[292.5px] not-italic text-[#8c6f55] text-[54px] text-center top-0 w-[585px]"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+        >
+          {title}
+        </p>
+        <div className="absolute bg-[rgba(98,72,48,0.6)] h-[1.5px] left-[247.5px] top-[74px] w-[90px]" />
+        <p
+          className="-translate-x-1/2 absolute leading-[1.5] left-[292.5px] not-italic text-[21px] text-black text-center top-[96px] w-[450px]"
+          style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+        >
+          {introText}
+        </p>
+        <div className="absolute border-[#624830] border-[1.5px] border-solid h-[200px] left-[37.5px] overflow-clip rounded-[22px] top-[215px] w-[510px]">
+          <div className="absolute border border-[rgba(98,72,48,0.35)] border-solid h-[180px] left-[8.5px] rounded-[16px] top-[8.5px] w-[490px]" />
+          <p
+            className="absolute font-bold leading-[normal] left-[32.5px] text-[#624830] text-[32px] top-[28.5px] tracking-[2.56px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+          >
+            {bankName}
+          </p>
+          <p
+            className="absolute leading-[normal] left-[32.5px] not-italic text-[#624830] text-[36px] top-[82.5px] tracking-[2.16px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+          >
+            {accountNumber}
+          </p>
+          <p
+            className="absolute leading-[normal] left-[32.5px] not-italic text-[21px] text-[rgba(98,72,48,0.9)] top-[140.5px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+          >
+            a.n. {accountHolder}
+          </p>
+          <div className="absolute border border-[rgba(98,72,48,0.8)] border-solid h-[42px] left-[324.5px] overflow-clip rounded-[21px] top-[132.5px] w-[150px]">
+            <p
+              className="-translate-x-1/2 absolute leading-[normal] left-[74px] not-italic text-[#624830] text-[16px] text-center top-[8px] w-[150px]"
+              style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+            >
+              Salin Nomor
+            </p>
+          </div>
+        </div>
+        <div className="absolute border-[#624830] border-[1.5px] border-solid h-[200px] left-[37.5px] overflow-clip rounded-[22px] top-[439px] w-[510px]">
+          <div className="absolute border border-[rgba(98,72,48,0.35)] border-solid h-[180px] left-[8.5px] rounded-[16px] top-[8.5px] w-[490px]" />
+          <p
+            className="absolute font-bold leading-[normal] left-[32.5px] text-[#624830] text-[32px] top-[28.5px] tracking-[2.56px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+          >
+            BANK MANDIRI
+          </p>
+          <p
+            className="absolute leading-[normal] left-[32.5px] not-italic text-[#624830] text-[36px] top-[82.5px] tracking-[2.16px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+          >
+            1380 0012 3456 7
+          </p>
+          <p
+            className="absolute leading-[normal] left-[32.5px] not-italic text-[21px] text-[rgba(98,72,48,0.9)] top-[140.5px] whitespace-nowrap"
+            style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+          >
+            a.n. Maxime Bouttier
+          </p>
+          <div className="absolute border border-[rgba(98,72,48,0.8)] border-solid h-[42px] left-[324.5px] overflow-clip rounded-[21px] top-[132.5px] w-[150px]">
+            <p
+              className="-translate-x-1/2 absolute leading-[normal] left-[74px] not-italic text-[#624830] text-[16px] text-center top-[8px] w-[150px]"
+              style={{ fontFamily: ELEGAN_BROWN_FONTS.poppins }}
+            >
+              Salin Nomor
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="absolute h-[249px] left-[12px] top-[680px] w-[556.77px] overflow-hidden">
+        <img
+          alt=""
+          className="absolute h-[397.52%] left-0 max-w-none top-[-156.52%] w-full object-cover"
+          src="/templates/elegan_brown/closing-banner.png"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftEleganBrownGiftSection.craft = {
+  displayName: "Elegan Brown Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 18.9 Elegan Brown Footer / Closing Section (721:763 - 585 x 500)
+export const CraftEleganBrownClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ??
+    props.message ??
+    "Merupakan kebahagiaan dan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Luna & Max";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-white h-[500px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#624830] ring-offset-2 ring-offset-white"
+          : "hover:outline hover:outline-dashed hover:outline-[#624830]/60"
+      }`}
+    >
+      <div className="absolute border-[1.5px] border-[rgba(98,72,48,0.6)] border-solid h-[460px] left-[20px] top-[20px] w-[545px]" />
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[292.5px] not-italic text-[#624830] text-[68px] text-center top-[60px] w-[585px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        {title}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute leading-[1.5] left-[292.5px] not-italic text-[21px] text-[rgba(98,72,48,0.92)] text-center top-[160px] w-[450px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        {message}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[292.5px] not-italic text-[#624830] text-[40px] text-center top-[290px] w-[585px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alexBrush }}
+      >
+        Kami yang berbahagia,
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[normal] left-[292.5px] text-[#624830] text-[56px] text-center top-[340px] tracking-[2.24px] w-[585px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.cormorant }}
+      >
+        {coupleName}
+      </p>
+      <div className="absolute bg-[rgba(98,72,48,0.5)] h-px left-[247.5px] top-[432px] w-[90px]" />
+      <p
+        className="-translate-x-1/2 absolute leading-[normal] left-[292.5px] not-italic text-[16px] text-[rgba(98,72,48,0.7)] text-center top-[446px] tracking-[0.96px] w-[585px]"
+        style={{ fontFamily: ELEGAN_BROWN_FONTS.alice }}
+      >
+        {`Undangan Digital · ${coupleName} · 2026`}
+      </p>
+    </div>
+  );
+};
+
+CraftEleganBrownClosingSection.craft = {
+  displayName: "Elegan Brown Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+
+
+
+
+
+
+
+// ============================================================================
+// 19. SOFT MOCA TEMPLATE (585px - Basic Tier - Cormorant Garamond & Cinzel)
+// ============================================================================
+import {
+  SOFT_MOCA_FONTS,
+  SoftMocaMotionStyles,
+} from "@/app/(partner)/templates/components/SoftMocaInvitation";
+
+export const CraftSoftMocaContainer: UserComponent<{
+  children?: React.ReactNode;
+}> = ({ children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="w-[585px] mx-auto bg-[#f6f3f0] relative overflow-hidden"
+    >
+      <SoftMocaMotionStyles />
+      {children}
+    </div>
+  );
+};
+
+CraftSoftMocaContainer.craft = {
+  displayName: "Soft Moca Container",
+  rules: { canDrag: () => false, canDrop: () => true },
+};
+
+// 19.1 Soft Moca Cover / Hero Section (767:4 - 585 x 1266)
+export const CraftSoftMocaCoverSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.cover || props;
+  const theWeddingOf = data.theWeddingOf ?? props.theWeddingOf ?? "THE WEDDING OF";
+  const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Stephanie & Kevin";
+  const inviteeBadge =
+    data.inviteeBadge ?? props.inviteeBadge ?? "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const inviteeName = data.inviteeName ?? props.inviteeName ?? "Nama Tamu";
+  const openButtonText =
+    data.openButtonText ?? props.openButtonText ?? "BUKA UNDANGAN";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-cover"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6f3f0] h-[1266px] overflow-clip relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#8d7666] ring-offset-2 ring-offset-[#f6f3f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#8d7666]/60"
+      }`}
+    >
+      <div className="absolute bg-gradient-to-b from-[#ece6dd] h-[810px] left-0 overflow-clip rounded-bl-[292.5px] rounded-br-[292.5px] to-[#d6ccbf] top-0 w-[585px]">
+        <div className="absolute h-[894px] left-[-86px] top-[-14px] w-[671px]">
+          <img
+            alt={coupleTitle}
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/soft_moca/hero-photo.png"
+          />
+        </div>
+      </div>
+
+      <div className="absolute h-[160px] left-[-16px] top-[738px] w-[200px] pointer-events-none soft-moca-splash-left">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/soft_moca/ornamen-percikan-emas.svg"
+        />
+      </div>
+
+      <div className="absolute flex h-[160px] items-center justify-center left-[412px] top-[738px] w-[200px] pointer-events-none soft-moca-splash-right">
+        <div className="-scale-y-100 flex-none rotate-180">
+          <div className="h-[160px] relative w-[200px]">
+            <img
+              alt=""
+              className="absolute block inset-0 max-w-none size-full"
+              src="/templates/soft_moca/ornamen-percikan-emas-right.svg"
+            />
+          </div>
+        </div>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-normal left-[292.5px] text-[#8d7666] text-[16.5px] text-center top-[864px] tracking-[4.95px] w-[585px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {theWeddingOf}
+      </p>
+
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-normal left-[292.5px] text-[#5c4e41] text-[57px] text-center top-[898px] tracking-[0.57px] w-[585px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {coupleTitle}
+      </p>
+
+      <div className="absolute bg-[#5c4e41] drop-shadow-[0px_8px_9px_rgba(92,77,64,0.3)] h-[60px] left-[157.5px] rounded-[30px] top-[990px] w-[270px] flex items-center justify-center">
+        <p
+          className="font-bold leading-normal text-[#f6f3f0] text-[16px] text-center tracking-[2.56px]"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          {openButtonText}
+        </p>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-normal italic leading-normal left-[292.5px] text-[22.5px] text-[rgba(92,78,65,0.85)] text-center top-[1100px] w-[585px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {inviteeBadge}
+      </p>
+      <p
+        className="-translate-x-1/2 absolute font-semibold leading-normal left-[292.5px] text-[#5c4e41] text-[33px] text-center top-[1132px] w-[585px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {inviteeName}
+      </p>
+
+      <div className="absolute h-[10.5px] left-[280.5px] top-[1223px] w-[24px] soft-moca-chevron-bounce">
+        <img
+          alt=""
+          className="block max-w-none size-full"
+          src="/templates/soft_moca/chevron-down.svg"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaCoverSection.craft = {
+  displayName: "Soft Moca Cover",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.2 Soft Moca Salam / Opening Section (767:35 - 585 x 846)
+export const CraftSoftMocaOpeningSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.opening || props;
+  const heading = data.salamTitle ?? props.salamTitle ?? "SALAM SEJAHTERA";
+  const body =
+    data.salamBody ??
+    props.salamBody ??
+    "Dengan memohon rahmat dan restu Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk berbagi sukacita di hari istimewa kami.";
+  const verse = data.bismillah ?? props.bismillah ?? "Markus 10:9";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-opening"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#8d7666] h-[846px] overflow-clip relative shrink-0 to-[#5c4e41] w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#ece6dd] ring-offset-2 ring-offset-[#5c4e41]"
+          : "hover:outline hover:outline-dashed hover:outline-[#ece6dd]/60"
+      }`}
+    >
+      <div className="absolute border-[1.5px] border-[rgba(236,230,221,0.9)] border-solid flex items-center justify-center left-[223.5px] overflow-clip rounded-[69px] size-[138px] top-[108px]">
+        <p
+          className="font-medium leading-none text-[#f6f3f0] text-[39px] text-center tracking-[2.34px] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          <span>S </span>
+          <span className="italic">&amp;</span>
+          <span> K</span>
+        </p>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-normal left-[292.5px] text-[#ece6dd] text-[16.5px] text-center top-[279px] tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {heading}
+      </p>
+
+      <p
+        className="-translate-x-1/2 absolute font-medium leading-[1.5] left-[292.5px] text-[28.5px] text-[rgba(246,243,240,0.95)] text-center top-[334px] w-[465px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {body}
+      </p>
+
+      <div className="absolute h-[9px] left-[201px] top-[539px] w-[183px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/soft_moca/pembatas-salam.svg"
+        />
+      </div>
+
+      <div
+        className="-translate-x-1/2 absolute font-normal italic leading-[1.45] left-[292.5px] text-[#f6f3f0] text-[34.5px] text-center top-[581px] w-[465px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        <p className="mb-0">“Apa yang telah dipersatukan Allah,</p>
+        <p>janganlah diceraikan manusia.”</p>
+      </div>
+
+      <p
+        className="-translate-x-1/2 absolute font-normal leading-normal left-[292.5px] text-[18px] text-[rgba(246,243,240,0.8)] text-center top-[714px] tracking-[4.32px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {verse}
+      </p>
+    </div>
+  );
+};
+
+CraftSoftMocaOpeningSection.craft = {
+  displayName: "Soft Moca Opening",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.3 Soft Moca Mempelai Section (767:48 - 585 x 1812)
+export const CraftSoftMocaCoupleSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.couple || props;
+  const tagline = data.tagline ?? props.tagline ?? "MEMPELAI";
+  const brideFullName = data.brideFullName ?? props.brideFullName ?? "STEPHANIE";
+  const brideParents =
+    data.brideParents ?? props.brideParents ?? "Bapak Nama Ayah\n& Ibu Nama Ibu";
+  const groomFullName = data.groomFullName ?? props.groomFullName ?? "KEVIN";
+  const groomParents =
+    data.groomParents ?? props.groomParents ?? "Bapak Nama Ayah\n& Ibu Nama Ibu";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-bride-groom"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6f3f0] flex flex-col gap-[39px] items-center overflow-clip pb-[114px] pt-[108px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#8d7666] ring-offset-2 ring-offset-[#f6f3f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#8d7666]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#8d7666] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+
+      <div className="bg-white flex flex-col gap-[18px] items-center overflow-clip pb-[39px] pt-[21px] px-[21px] relative rounded-[9px] shadow-[0px_15px_39px_0px_rgba(92,77,64,0.16)] shrink-0">
+        <div className="bg-gradient-to-b from-[#ece6dd] h-[450px] overflow-clip relative rounded-[6px] shrink-0 to-[#d6ccbf] w-[378px]">
+          <div className="absolute h-[466px] left-[0.5px] top-0 w-[378px]">
+            <img
+              alt={brideFullName}
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/soft_moca/bride-photo.png"
+            />
+          </div>
+        </div>
+        <p
+          className="font-normal leading-normal text-[#5c4e41] text-[27px] text-center tracking-[2.7px] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          {brideFullName}
+        </p>
+        <p
+          className="font-normal italic leading-normal text-[#8d7666] text-[22.5px] text-center whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          Putri dari
+        </p>
+        <div
+          className="font-semibold leading-[1.4] text-[#5c4e41] text-[22.5px] text-center w-[345px] whitespace-pre-line"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          {brideParents}
+        </div>
+      </div>
+
+      <p
+        className="font-normal italic leading-normal text-[#9d8b7d] text-[60px] text-center whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        &amp;
+      </p>
+
+      <div className="bg-white flex flex-col gap-[18px] items-center overflow-clip pb-[39px] pt-[21px] px-[21px] relative rounded-[9px] shadow-[0px_15px_39px_0px_rgba(92,77,64,0.16)] shrink-0">
+        <div className="bg-gradient-to-b from-[#ece6dd] h-[450px] overflow-clip relative rounded-[6px] shrink-0 to-[#d6ccbf] w-[378px]">
+          <div className="absolute h-[479px] left-[-5.5px] top-0 w-[384px]">
+            <img
+              alt={groomFullName}
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/soft_moca/groom-photo.png"
+            />
+          </div>
+        </div>
+        <p
+          className="font-normal leading-normal text-[#5c4e41] text-[27px] text-center tracking-[2.7px] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          {groomFullName}
+        </p>
+        <p
+          className="font-normal italic leading-normal text-[#8d7666] text-[22.5px] text-center whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          Putra dari
+        </p>
+        <div
+          className="font-semibold leading-[1.4] text-[#5c4e41] text-[22.5px] text-center w-[345px] whitespace-pre-line"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          {groomParents}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaCoupleSection.craft = {
+  displayName: "Soft Moca Couple",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.4 Soft Moca Acara Section (767:65 - 585 x 698)
+export const CraftSoftMocaEventDetailsSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.eventDetails || props;
+  const tagline = data.tagline ?? props.tagline ?? "WAKTU & TEMPAT";
+  const resepsiTitle = data.resepsiTitle ?? props.resepsiTitle ?? "RESEPSI";
+  const resepsiDate =
+    data.resepsiDate ?? props.resepsiDate ?? "Sabtu, 20 Maret 2027";
+  const resepsiTime = data.resepsiTime ?? props.resepsiTime ?? "Pukul 18.00 WIB";
+  const resepsiVenue = data.resepsiVenue ?? props.resepsiVenue ?? "Nama Tempat";
+  const resepsiAddress =
+    data.resepsiAddress ?? props.resepsiAddress ?? "Jl. Alamat Lengkap, Kota";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-event-details"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#5c4e41] flex flex-col gap-[39px] items-center overflow-clip pb-[114px] pt-[108px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#ece6dd] ring-offset-2 ring-offset-[#5c4e41]"
+          : "hover:outline hover:outline-dashed hover:outline-[#ece6dd]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#ece6dd] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+
+      <div className="bg-[#ece6dd] flex flex-col gap-[21px] items-center overflow-clip px-[36px] py-[54px] relative rounded-[39px] shrink-0 w-[489px]">
+        <div className="flex flex-col gap-[12px] items-center overflow-clip relative shrink-0">
+          <p
+            className="font-normal leading-normal text-[#8d7666] text-[28.5px] text-center tracking-[3.99px] whitespace-nowrap"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+          >
+            {resepsiTitle}
+          </p>
+          <p
+            className="font-semibold leading-normal text-[#5c4e41] text-[30px] text-center whitespace-nowrap"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+          >
+            {resepsiDate}
+          </p>
+          <p
+            className="font-medium leading-normal text-[24px] text-[rgba(92,78,65,0.85)] text-center whitespace-nowrap"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+          >
+            {resepsiTime}
+          </p>
+          <div
+            className="font-medium leading-[1.4] text-[22.5px] text-[rgba(92,78,65,0.7)] text-center w-[375px]"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+          >
+            <p className="mb-0">{resepsiVenue}</p>
+            <p>{resepsiAddress}</p>
+          </div>
+          <div className="border-[#8d7666] border-[1.5px] border-solid flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[39px] shrink-0 mt-2">
+            <p
+              className="font-bold leading-normal text-[#8d7666] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+              style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+            >
+              LIHAT LOKASI
+            </p>
+          </div>
+        </div>
+        <div className="h-[9px] relative shrink-0 w-[183px]">
+          <img
+            alt=""
+            className="absolute block inset-0 max-w-none size-full"
+            src="/templates/soft_moca/pembatas-acara.svg"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaEventDetailsSection.craft = {
+  displayName: "Soft Moca Event Details",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.5 Soft Moca Countdown Section (767:81 - 585 x 385)
+export const CraftSoftMocaCountdownSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.countdown || props;
+  const tagline = data.tagline ?? props.tagline ?? "MENUJU HARI BAHAGIA";
+  const days = data.days ?? props.days ?? "145";
+  const hours = data.hours ?? props.hours ?? "08";
+  const minutes = data.minutes ?? props.minutes ?? "32";
+  const seconds = data.seconds ?? props.seconds ?? "15";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-countdown"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6f3f0] flex flex-col gap-[36px] items-center overflow-clip px-[48px] py-[96px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all border-b-2 border-[rgba(236,230,221,0.6)] ${
+        selected
+          ? "ring-2 ring-[#8d7666] ring-offset-2 ring-offset-[#f6f3f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#8d7666]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#8d7666] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="flex gap-[18px] items-start overflow-clip relative shrink-0">
+        {[
+          { value: days, label: "HARI" },
+          { value: hours, label: "JAM" },
+          { value: minutes, label: "MENIT" },
+          { value: seconds, label: "DETIK" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="flex flex-col gap-[12px] items-center overflow-clip relative shrink-0"
+          >
+            <div className="bg-[#f6f3f0] border-[1.5px] border-[rgba(141,118,102,0.7)] border-solid flex items-center justify-center overflow-clip relative rounded-[52.5px] shrink-0 size-[105px]">
+              <p
+                className="font-normal leading-normal text-[#5c4e41] text-[33px] text-center whitespace-nowrap"
+                style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+              >
+                {item.value}
+              </p>
+            </div>
+            <p
+              className="font-normal leading-normal text-[#8d7666] text-[13.5px] text-center tracking-[2.7px] whitespace-nowrap"
+              style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+            >
+              {item.label}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaCountdownSection.craft = {
+  displayName: "Soft Moca Countdown",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.6 Soft Moca Galeri Section (767:101 - 585 x 1480)
+export const CraftSoftMocaGallerySection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gallery || props;
+  const tagline = data.tagline ?? props.tagline ?? "GALERI";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-gallery"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6f3f0] flex flex-col gap-[33px] items-center overflow-clip px-[36px] py-[108px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#8d7666] ring-offset-2 ring-offset-[#f6f3f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#8d7666]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#8d7666] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+
+      <div className="flex gap-[18px] items-start overflow-clip relative shrink-0">
+        <div className="bg-gradient-to-b from-[#ece6dd] h-[513px] overflow-clip relative rounded-[10px] shrink-0 to-[#d6ccbf] w-[247.5px]">
+          <div className="absolute h-[710px] left-[-144px] top-[-179px] w-[535px]">
+            <img
+              alt="Galeri 1"
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src="/templates/soft_moca/gallery-1.png"
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-[18px] items-center overflow-clip relative shrink-0">
+          <div className="bg-gradient-to-b from-[#ece6dd] overflow-clip relative rounded-[18px] shrink-0 size-[247.5px] to-[#d6ccbf]">
+            <div className="absolute h-[380px] left-[-19.5px] top-[-25px] w-[285px]">
+              <img
+                alt="Galeri 2"
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/soft_moca/gallery-2.png"
+              />
+            </div>
+          </div>
+          <div className="bg-gradient-to-b from-[#ece6dd] overflow-clip relative rounded-[18px] shrink-0 size-[247.5px] to-[#d6ccbf]">
+            <div className="absolute h-[328px] left-[0.5px] top-[-26.5px] w-[247px]">
+              <img
+                alt="Galeri 3"
+                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+                src="/templates/soft_moca/gallery-3.png"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-gradient-to-b from-[#ece6dd] h-[315px] overflow-clip relative rounded-[18px] shrink-0 to-[#d6ccbf] w-[513px]">
+        <div className="absolute h-[364px] left-[-16px] top-0 w-[546px]">
+          <img
+            alt="Galeri 4"
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/soft_moca/gallery-4.png"
+          />
+        </div>
+      </div>
+
+      <div className="bg-gradient-to-b from-[#ece6dd] h-[315px] overflow-clip relative rounded-[18px] shrink-0 to-[#d6ccbf] w-[513px]">
+        <div className="absolute h-[364px] left-[-16px] top-0 w-[546px]">
+          <img
+            alt="Galeri 5"
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/soft_moca/gallery-5.png"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaGallerySection.craft = {
+  displayName: "Soft Moca Gallery",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.7 Soft Moca Hadiah Pernikahan Section (Top half of 767:117)
+export const CraftSoftMocaGiftSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.gift || props;
+  const tagline = data.tagline ?? props.tagline ?? "HADIAH PERNIKAHAN";
+  const introText =
+    data.introText ??
+    props.introText ??
+    "Doa restu Anda adalah hadiah terindah. Bila ingin memberi tanda kasih, dapat melalui:";
+  const bankName = data.bankName ?? props.bankName ?? "BANK NAMA";
+  const accountNumber =
+    data.accountNumber ?? props.accountNumber ?? "0000 0000 0000";
+  const accountHolder =
+    data.accountHolder ?? props.accountHolder ?? "Stephanie";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-digital-gift"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#8d7666] to-[#746253] flex flex-col gap-[33px] items-center overflow-clip pt-[108px] pb-[48px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#ece6dd] ring-offset-2 ring-offset-[#5c4e41]"
+          : "hover:outline hover:outline-dashed hover:outline-[#ece6dd]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#ece6dd] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <p
+        className="font-medium leading-[1.5] text-[27px] text-[rgba(246,243,240,0.95)] text-center w-[450px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {introText}
+      </p>
+      <div className="bg-[#ece6dd] flex flex-col gap-[9px] h-[225px] items-start justify-center leading-normal overflow-clip px-[39px] py-[36px] relative rounded-[27px] shrink-0 w-[477px]">
+        <p
+          className="font-bold text-[#8d7666] text-[19.5px] tracking-[3.9px]"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          {bankName}
+        </p>
+        <p
+          className="font-normal text-[#5c4e41] text-[33px] tracking-[2.64px]"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          {accountNumber}
+        </p>
+        <p
+          className="font-semibold text-[#5c4e41] text-[24px]"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          a.n. {accountHolder}
+        </p>
+      </div>
+      <div className="border-[1.5px] border-[rgba(236,230,221,0.8)] border-solid flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[39px] shrink-0">
+        <p
+          className="font-bold leading-normal text-[#ece6dd] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          SALIN NOMOR
+        </p>
+      </div>
+      <div className="h-[9px] relative shrink-0 w-[183px]">
+        <img
+          alt=""
+          className="absolute block inset-0 max-w-none size-full"
+          src="/templates/soft_moca/pembatas-hadiah.svg"
+        />
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaGiftSection.craft = {
+  displayName: "Soft Moca Gift",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.8 Soft Moca RSVP Section (Bottom half of 767:117)
+export const CraftSoftMocaRsvpSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.rsvp || props;
+  const tagline = data.tagline ?? props.tagline ?? "KONFIRMASI KEHADIRAN";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-rsvp"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-gradient-to-b from-[#746253] to-[#5c4e41] flex flex-col gap-[33px] items-center overflow-clip pt-[18px] pb-[114px] px-[48px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#ece6dd] ring-offset-2 ring-offset-[#5c4e41]"
+          : "hover:outline hover:outline-dashed hover:outline-[#ece6dd]/60"
+      }`}
+    >
+      <p
+        className="font-normal leading-normal text-[#ece6dd] text-[16.5px] text-center tracking-[5.28px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {tagline}
+      </p>
+      <div className="bg-[rgba(246,243,240,0.12)] border-[1.5px] border-[rgba(236,230,221,0.6)] border-solid flex h-[150px] items-start overflow-clip pl-[27px] pt-[24px] relative rounded-[21px] shrink-0 w-full">
+        <p
+          className="font-normal italic leading-normal text-[24px] text-[rgba(236,230,221,0.85)] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+        >
+          Tulis ucapan &amp; doa…
+        </p>
+      </div>
+      <div className="flex gap-[15px] items-center overflow-clip relative shrink-0">
+        <div className="bg-[#ece6dd] border-[#ece6dd] border-[1.5px] border-solid flex items-start overflow-clip px-[39px] py-[18px] relative rounded-[36px] shrink-0">
+          <p
+            className="font-semibold leading-normal text-[#5c4e41] text-[24px] text-center whitespace-nowrap"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+          >
+            Hadir
+          </p>
+        </div>
+        <div className="border-[1.5px] border-[rgba(236,230,221,0.7)] border-solid flex items-start overflow-clip px-[39px] py-[18px] relative rounded-[36px] shrink-0">
+          <p
+            className="font-semibold leading-normal text-[#f6f3f0] text-[24px] text-center whitespace-nowrap"
+            style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+          >
+            Tidak Hadir
+          </p>
+        </div>
+      </div>
+      <div className="bg-[#ece6dd] flex items-center justify-center overflow-clip px-[45px] py-[19.5px] relative rounded-[39px] shrink-0">
+        <p
+          className="font-bold leading-normal text-[#5c4e41] text-[16.5px] text-center tracking-[2.64px] whitespace-nowrap"
+          style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+        >
+          KIRIM KONFIRMASI
+        </p>
+      </div>
+    </div>
+  );
+};
+
+CraftSoftMocaRsvpSection.craft = {
+  displayName: "Soft Moca RSVP",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// 19.9 Soft Moca Penutup / Closing Section (767:142 - 585 x 935)
+export const CraftSoftMocaClosingSection: UserComponent<any> = (props) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const data = liveCtx?.sectionData?.closing || props;
+  const title = data.title ?? props.title ?? "Terima Kasih";
+  const message =
+    data.message ?? props.message ?? "Atas kehadiran dan doa restu Anda";
+  const coupleName = data.coupleName ?? props.coupleName ?? "Stephanie & Kevin";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id="section-closing"
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`bg-[#f6f3f0] flex flex-col gap-[33px] items-center overflow-clip pb-[96px] relative shrink-0 w-full max-w-[585px] mx-auto cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#8d7666] ring-offset-2 ring-offset-[#f6f3f0]"
+          : "hover:outline hover:outline-dashed hover:outline-[#8d7666]/60"
+      }`}
+    >
+      <div className="bg-gradient-to-b from-[#ece6dd] h-[600px] overflow-clip relative rounded-bl-[292.5px] rounded-br-[292.5px] shrink-0 to-[#d6ccbf] w-[585px]">
+        <div className="absolute h-[789px] left-[-4px] top-[-95px] w-[593px]">
+          <img
+            alt="Terima Kasih"
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src="/templates/soft_moca/closing-photo.png"
+          />
+        </div>
+      </div>
+      <p
+        className="font-normal italic leading-normal text-[#5c4e41] text-[60px] text-center whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {title}
+      </p>
+      <p
+        className="font-medium leading-normal text-[#8d7666] text-[25.5px] text-center w-[450px]"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cormorant }}
+      >
+        {message}
+      </p>
+      <p
+        className="font-normal leading-normal text-[#5c4e41] text-[27px] text-center tracking-[3.78px] whitespace-nowrap"
+        style={{ fontFamily: SOFT_MOCA_FONTS.cinzel }}
+      >
+        {coupleName}
+      </p>
+    </div>
+  );
+};
+
+CraftSoftMocaClosingSection.craft = {
+  displayName: "Soft Moca Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
 };
