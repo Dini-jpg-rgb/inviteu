@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AdminTransactionItem,
   getAdminTransactions,
@@ -26,7 +27,6 @@ function AdminTransactionsContent() {
   // Top header states
   const [topSearch, setTopSearch] = useState("");
   const [lastSyncTime, setLastSyncTime] = useState("09.41");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -130,15 +130,19 @@ function AdminTransactionsContent() {
       const updated = syncTransactionStatus(id);
       if (updated) {
         setSelectedTransaction(updated);
-        setToastMessage(`Status transaksi ${id} berhasil disinkronkan`);
+        showAppToast({
+          title: `Status transaksi ${id} berhasil disinkronkan`,
+          subtitle: `Diperbarui dari Midtrans · ${timeStr}`,
+          variant: "success",
+        });
       }
     } else {
-      setToastMessage("Semua status transaksi berhasil disinkronkan dengan Midtrans");
+      showAppToast({
+        title: "Semua status transaksi berhasil disinkronkan",
+        subtitle: `Tersinkron dengan Midtrans · ${timeStr}`,
+        variant: "success",
+      });
     }
-
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 4000);
   };
 
   // Export to CSV
@@ -158,20 +162,15 @@ function AdminTransactionsContent() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    showAppToast({
+      title: "Data transaksi berhasil diunduh",
+      subtitle: `${filteredList.length} transaksi diexport ke format CSV`,
+      variant: "success",
+    });
   };
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
-          <svg className="w-4 h-4 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       {/* ============================================================== */}
       {/* 1. TOP HEADER (Title, Sandbox Pill, Subtitle, Flag, Actions)  */}
       {/* ============================================================== */}

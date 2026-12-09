@@ -547,13 +547,38 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     undefined
   );
 
-  // Onboarding Guide Modal (shown to subscribed users entering Page Builder)
-  const { activePackage } = usePartner();
+  // Onboarding Guide Modal & Invitation Sync (PartnerContext)
+  const { activePackage, quotaBalance, invitations, upsertInvitation } = usePartner();
+  const [publishedInvitationId, setPublishedInvitationId] = useState<string | null>(null);
+  const editInvitationIdParam = searchParams?.get("id") || undefined;
+  const existingInvitation = editInvitationIdParam
+    ? invitations.find((item) => item.id === editInvitationIdParam)
+    : undefined;
+  const isEditingPublished = existingInvitation?.status === "Published";
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [dontShowGuideAgain, setDontShowGuideAgain] = useState(false);
+  const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
+  const [showPublishConfirmModal, setShowPublishConfirmModal] = useState(false);
+  const [publishChecked, setPublishChecked] = useState(false);
+
+  // Sync status & title when editing an already Published invitation from My Invitations
+  useEffect(() => {
+    if (!existingInvitation) return;
+    setPublishedInvitationId(existingInvitation.id);
+    if (existingInvitation.status === "Published") {
+      setStatus("Published");
+    }
+    if (existingInvitation.title) {
+      setProjectTitle(existingInvitation.title);
+    }
+  }, [existingInvitation?.id, existingInvitation?.status]);
 
   useEffect(() => {
     if (!activePackage) return;
+    if (editInvitationIdParam) {
+      setShowGuideModal(false);
+      return;
+    }
     try {
       const dismissed = localStorage.getItem("inviteu_builder_guide_dismissed");
       if (dismissed !== "true") {
@@ -562,7 +587,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     } catch {
       setShowGuideModal(true);
     }
-  }, [activePackage]);
+  }, [activePackage, editInvitationIdParam]);
 
   const handleDismissGuide = () => {
     if (dontShowGuideAgain) {
@@ -893,8 +918,14 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   const [status, setStatus] = useState<"Draft" | "Published">("Draft");
   const [isEditingTitle, setIsEditingTitle] = useState(false);
 
-  // Notification Toast state
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Notification Toast state (Matching Reference Gambar 3)
+  const [toastCard, setToastCard] = useState<{
+    title: string;
+    description: string;
+    showMyInvitationsLink?: boolean;
+    showManageGuestsLink?: boolean;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Full Preview Modal State
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -2421,111 +2452,286 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   // Back link URL based on role
   const backUrl = role === "partner" ? "/templates" : "/designer/templates";
 
+  const showBuilderToast = (
+    payload: {
+      title: string;
+      description: string;
+      showMyInvitationsLink?: boolean;
+      showManageGuestsLink?: boolean;
+    },
+    durationMs = 6500
+  ) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastCard(payload);
+    toastTimerRef.current = setTimeout(() => {
+      setToastCard(null);
+    }, durationMs);
+  };
+
   const triggerToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    showBuilderToast(
+      {
+        title: "Pembaruan tersimpan",
+        description: msg,
+      },
+      3500
+    );
+  };
+
+  const getCurrentTemplateMeta = () => {
+    const activeTheme = (themeParam || initialTemplate || "elegan-brown").toLowerCase();
+    const templateName =
+      activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+        ? "Soft Moca"
+        : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
+        ? "Elegan Brown"
+        : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
+        ? "Navy Elegant"
+        : activeTheme === "vina"
+        ? "Vina"
+        : activeTheme === "navya"
+        ? "Navya"
+        : activeTheme === "retro"
+        ? "Retro"
+        : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
+        ? "Rustic Garden"
+        : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
+        ? "Envelope Burgundy"
+        : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
+        ? "Soft Pastel Floral"
+        : activeTheme === "lavicia"
+        ? "Lavicia"
+        : activeTheme === "royal-gold" || activeTheme === "royal_gold"
+        ? "Royal Gold"
+        : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
+        ? "Javanese Elegant"
+        : activeTheme === "emerald-gold-basic"
+        ? "Emerald Gold Basic"
+        : activeTheme === "bali-tropical"
+        ? "Bali Tropical"
+        : "Botanical Sage";
+
+    const templateTier: "basic" | "medium" | "pro" =
+      activeTheme === "soft-moca" ||
+      activeTheme === "soft_moca" ||
+      activeTheme === "softmoca" ||
+      activeTheme === "elegan-brown" ||
+      activeTheme === "elegan_brown" ||
+      activeTheme === "eleganbrown" ||
+      activeTheme === "navy-elegant" ||
+      activeTheme === "navy_elegant" ||
+      activeTheme === "navyelegant" ||
+      activeTheme === "emerald-gold-basic" ||
+      activeTheme === "wedding" ||
+      activeTheme === "minimalist"
+        ? "basic"
+        : activeTheme === "floral" ||
+          activeTheme === "modern" ||
+          activeTheme === "rustic" ||
+          activeTheme === "classic"
+        ? "pro"
+        : "medium";
+
+    const tierNumber = templateTier === "pro" ? 3 : templateTier === "medium" ? 2 : 1;
+
+    const cleanTitle = projectTitle.trim() || `${templateName} Invitation`;
+    const slug =
+      existingInvitation?.slug ||
+      cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") ||
+      "undangan-digital";
+
+    const ev = sectionData?.eventDetails || {};
+    const cov = sectionData?.cover || {};
+    const eventDate =
+      ev.akadDate || ev.resepsiDate || ev.eventDate || cov.eventDate || "Tanggal belum diisi";
+    const eventTime = ev.akadTime || ev.resepsiTime || ev.eventTime || "";
+    const rawVenue =
+      ev.akadVenue ||
+      ev.resepsiVenue ||
+      ev.akadLocation ||
+      ev.resepsiLocation ||
+      ev.eventLocation ||
+      "";
+    const eventVenue =
+      rawVenue && rawVenue.toLowerCase() !== "bertempat di"
+        ? rawVenue
+        : ev.akadAddress || ev.resepsiAddress || cov.venue || "Lokasi belum diisi";
+
+    const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString(
+      "id-ID",
+      { day: "numeric", month: "long", year: "numeric" }
+    );
+
+    return {
+      templateName,
+      tierNumber,
+      cleanTitle,
+      slug,
+      eventDate,
+      eventTime,
+      eventVenue,
+      expiryDate,
+    };
   };
 
   const syncPartnerInvitation = (invStatus: "Draft" | "Published") => {
     if (role === "partner" && typeof window !== "undefined") {
       try {
-        const raw = localStorage.getItem("inviteu_partner_invitations_v5");
-        const list = raw ? JSON.parse(raw) : [];
+        const activeTheme = (themeParam || initialTemplate || "elegan-brown").toLowerCase();
         const templateName =
-          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+          activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+            ? "Soft Moca"
+            : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
             ? "Elegan Brown"
-            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
             ? "Navy Elegant"
-            : initialTemplate === "vina"
+            : activeTheme === "vina"
             ? "Vina"
-            : initialTemplate === "navya"
+            : activeTheme === "navya"
             ? "Navya"
-            : initialTemplate === "retro"
+            : activeTheme === "retro"
             ? "Retro"
-            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
             ? "Rustic Garden"
-            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
             ? "Envelope Burgundy"
-            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
             ? "Soft Pastel Floral"
-            : initialTemplate === "lavicia"
+            : activeTheme === "lavicia"
             ? "Lavicia"
-            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            : activeTheme === "royal-gold" || activeTheme === "royal_gold"
             ? "Royal Gold"
-            : initialTemplate === "javanesse-elegant" || initialTemplate === "javanese-elegant"
+            : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
             ? "Javanese Elegant"
-            : initialTemplate === "emerald-gold-basic"
+            : activeTheme === "emerald-gold-basic"
             ? "Emerald Gold Basic"
-            : initialTemplate === "bali-tropical"
+            : activeTheme === "bali-tropical"
             ? "Bali Tropical"
             : "Botanical Sage";
+
         const templateCover =
-          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+          activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+            ? "/templates/soft_moca/thumbnail.png"
+            : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
             ? "/templates/elegan_brown/thumbnail.png"
-            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
             ? "/templates/navy_elegant/thumbnail.png"
-            : initialTemplate === "vina"
+            : activeTheme === "vina"
             ? "/templates/vina/thumbnail.png"
-            : initialTemplate === "navya"
+            : activeTheme === "navya"
             ? "/templates/navya/thumbnail.png"
-            : initialTemplate === "retro"
+            : activeTheme === "retro"
             ? "/templates/retro/thumbnail.png"
-            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
             ? "/templates/rustic-garden/thumbnail.png"
-            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
             ? "/templates/envelope-burgundy/thumbnail.png"
-            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
             ? "/templates/soft_pastel_floral/thumbnail.png"
-            : initialTemplate === "lavicia"
+            : activeTheme === "lavicia"
             ? "/templates/lavicia/thumbnail.png"
-            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            : activeTheme === "royal-gold" || activeTheme === "royal_gold"
             ? "/templates/royal_gold/thumbnail.png"
-            : initialTemplate === "emerald-gold-basic"
-            ? "/templates/wedding/emerald-main.jpg"
+            : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
+            ? "/templates/javanesse-elegant/Cover 2 - End.png"
+            : activeTheme === "emerald-gold-basic"
+            ? "/templates/emerald-gold-basic/thumbnail.png"
+            : activeTheme === "bali-tropical"
+            ? "/templates/bali-tropical/thumbnail.png"
             : "/templates/wedding/couple-main.jpg";
 
-        const existingIdx = list.findIndex(
-          (item: any) => item.title?.toLowerCase() === projectTitle.trim().toLowerCase()
-        );
+        const templateTier: "basic" | "medium" | "pro" =
+          activeTheme === "soft-moca" ||
+          activeTheme === "soft_moca" ||
+          activeTheme === "softmoca" ||
+          activeTheme === "elegan-brown" ||
+          activeTheme === "elegan_brown" ||
+          activeTheme === "eleganbrown" ||
+          activeTheme === "navy-elegant" ||
+          activeTheme === "navy_elegant" ||
+          activeTheme === "navyelegant" ||
+          activeTheme === "emerald-gold-basic" ||
+          activeTheme === "wedding" ||
+          activeTheme === "minimalist"
+            ? "basic"
+            : activeTheme === "floral" ||
+              activeTheme === "modern" ||
+              activeTheme === "rustic" ||
+              activeTheme === "classic"
+            ? "pro"
+            : "medium";
 
-        const entry = {
-          id: existingIdx >= 0 ? list[existingIdx].id : `inv-${Date.now()}`,
-          title: projectTitle.trim() || "Undangan Baru",
+        const meta = getCurrentTemplateMeta();
+        const saved = upsertInvitation({
+          id: editInvitationIdParam || publishedInvitationId || undefined,
+          title: meta.cleanTitle,
+          slug: meta.slug,
           template: templateName,
+          templateSlug: activeTheme,
+          templateTier,
           cover: templateCover,
-          eventDate: "28 Des 2026",
+          eventDate: meta.eventDate,
+          eventTime: meta.eventTime || undefined,
+          eventVenue: meta.eventVenue,
           status: invStatus,
-          expiration: "28 Jun 2027",
-          rsvpCount: invStatus === "Published" ? (existingIdx >= 0 ? list[existingIdx].rsvpCount || 12 : 12) : 0,
-          rsvpSummary: {
-            hadir: invStatus === "Published" ? 12 : 0,
-            tidakHadir: 0,
-            belumMerespons: 0,
-          },
-        };
+        });
 
-        if (existingIdx >= 0) {
-          list[existingIdx] = { ...list[existingIdx], ...entry };
-        } else {
-          list.unshift(entry);
-        }
-        localStorage.setItem("inviteu_partner_invitations_v5", JSON.stringify(list));
+        setPublishedInvitationId(saved.id);
+        return saved;
       } catch (err) {
         console.error("Failed to sync partner invitation:", err);
       }
+    }
+    return null;
+  };
+
+  const handleConfirmSavePublishedEdit = () => {
+    setStatus("Published");
+    syncPartnerInvitation("Published");
+    setShowSaveConfirmModal(false);
+    showBuilderToast({
+      title: "Perubahan tersimpan",
+      description:
+        "Perubahan konten undangan sudah langsung diperbarui dan aktif untuk tamu tanpa memotong quota.",
+      showManageGuestsLink: role === "partner",
+      showMyInvitationsLink: role === "partner",
+    });
+    if (typeof window !== "undefined" && window.innerWidth < 1280) {
+      setMobileActivePanel("canvas");
     }
   };
 
   const handleSaveDraft = () => {
     setStatus("Draft");
     syncPartnerInvitation("Draft");
-    triggerToast("Draf berhasil disimpan! Urutan dan skema data siap digunakan.");
+    showBuilderToast({
+      title: "Draft tersimpan",
+      description:
+        "Perubahanmu aman. Quota belum terpotong, dan kamu bisa melanjutkannya kapan saja dari My Invitations.",
+      showMyInvitationsLink: role === "partner",
+    });
   };
 
-  const handlePublish = () => {
+  const handleOpenPublishModal = () => {
+    setPublishChecked(false);
+    setShowPublishConfirmModal(true);
+  };
+
+  const handleConfirmPublish = () => {
     setStatus("Published");
     syncPartnerInvitation("Published");
-    triggerToast("Undangan berhasil di-Publish! Tautan aktif siap dibagikan.");
+    setShowPublishConfirmModal(false);
+    setPublishChecked(false);
+    showBuilderToast({
+      title: "Undangan berhasil dipublish",
+      description:
+        "Undangan sudah aktif selama 1 bulan dan siap dibagikan ke tamu. Quota berkurang 1.",
+      showManageGuestsLink: role === "partner",
+      showMyInvitationsLink: role === "partner",
+    });
   };
 
   const toggleWidget = (id: string) => {
@@ -4531,11 +4737,66 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           isEmerald={isEmerald}
         />
 
-        {/* Toast Notification */}
-        {toastMessage && (
-          <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#2D1C15] text-[#FDFCFB] px-5 py-2.5 rounded-full shadow-2xl border border-amber-500/50 text-xs font-medium flex items-center space-x-2 animate-bounce">
-            <span>✨</span>
-            <span>{toastMessage}</span>
+        {/* Toast Notification Card (Matching Reference Gambar 3) */}
+        {toastCard && (
+          <div
+            style={{ fontFamily: "'Poppins', sans-serif" }}
+            className="fixed top-16 right-5 z-50 w-[340px] sm:w-[390px] max-w-[calc(100vw-2rem)] bg-white rounded-[8px] border border-[#d6ccc0] border-l-[4px] border-l-[#2e6b40] shadow-xl p-4 flex items-start gap-3.5 animate-fadeIn text-[#24140b]"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#dcebe0] text-[#2e6b40] flex items-center justify-center shrink-0 mt-0.5">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.75}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+            </div>
+
+            <div className="min-w-0 flex-1 pr-5">
+              <p className="text-[14px] font-bold text-[#24140b] leading-snug">
+                {toastCard.title}
+              </p>
+              <p className="text-xs text-[#63564c] leading-relaxed mt-1">
+                {toastCard.description}
+              </p>
+
+              {(toastCard.showManageGuestsLink || toastCard.showMyInvitationsLink) && (
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  {toastCard.showManageGuestsLink && publishedInvitationId && (
+                    <Link
+                      href={`/invitations/${encodeURIComponent(publishedInvitationId)}`}
+                      className="text-xs font-bold text-[#24140b] hover:text-[#63564c] underline underline-offset-4 transition-colors"
+                    >
+                      Kelola tamu →
+                    </Link>
+                  )}
+                  {toastCard.showMyInvitationsLink && (
+                    <Link
+                      href="/invitations"
+                      className="text-xs font-bold text-[#24140b] hover:text-[#63564c] underline underline-offset-4 transition-colors"
+                    >
+                      Lihat My Invitations →
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setToastCard(null)}
+              aria-label="Tutup notifikasi"
+              className="absolute top-3 right-3 text-[#6d6055] hover:text-[#24140b] text-sm leading-none p-1 cursor-pointer transition-colors"
+            >
+              ✕
+            </button>
           </div>
         )}
 
@@ -4601,20 +4862,24 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             >
               Preview
             </button>
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-white/10 transition-colors cursor-pointer"
-            >
-              Save<span className="hidden sm:inline"> Draft</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePublish}
-              className="bg-[#E89F3C] hover:bg-[#d68f30] text-black text-[11px] sm:text-xs font-bold px-3 sm:px-4 py-1.5 rounded-lg shadow-sm transition-transform active:scale-95 cursor-pointer"
-            >
-              Publish
-            </button>
+            {!isEditingPublished && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-white/10 transition-colors cursor-pointer"
+                >
+                  Save<span className="hidden sm:inline"> Draft</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenPublishModal}
+                  className="bg-[#E89F3C] hover:bg-[#d68f30] text-black text-[11px] sm:text-xs font-bold px-3 sm:px-4 py-1.5 rounded-lg shadow-sm transition-transform active:scale-95 cursor-pointer"
+                >
+                  Publish
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -8748,6 +9013,10 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 <button
                   type="button"
                   onClick={() => {
+                    if (isEditingPublished) {
+                      setShowSaveConfirmModal(true);
+                      return;
+                    }
                     handleSaveDraft();
                     if (typeof window !== "undefined" && window.innerWidth < 1280) {
                       setMobileActivePanel("canvas");
@@ -8950,7 +9219,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
       {/* ================================================================= */}
       {/* 4. ONBOARDING GUIDE MODAL (Matches Photo 2)                       */}
       {/* ================================================================= */}
-      {showGuideModal && (
+      {showGuideModal && !editInvitationIdParam && (
         <div
           style={{ fontFamily: "'Poppins', sans-serif" }}
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
@@ -9039,6 +9308,180 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           </div>
         </div>
       )}
+
+      {/* ================================================================= */}
+      {/* 5. CONFIRMATION MODAL WHEN SAVING EDITS ON PUBLISHED INVITATION   */}
+      {/* ================================================================= */}
+      {showSaveConfirmModal && (
+        <div
+          style={{ fontFamily: "'Poppins', sans-serif" }}
+          onClick={() => setShowSaveConfirmModal(false)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[4px] max-w-[420px] w-full p-6 shadow-2xl border border-[#ece3d8] animate-fadeIn space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#2a170e] leading-snug">
+                  Simpan perubahan undangan?
+                </h2>
+                <p className="text-xs text-[#6d6055] leading-relaxed mt-1.5">
+                  Perubahan konten pada undangan{" "}
+                  <span className="font-semibold text-[#2a170e]">{projectTitle}</span>{" "}
+                  yang sudah dipublish akan langsung diterapkan tanpa memotong quota.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirmModal(false)}
+                className="text-zinc-400 hover:text-zinc-700 text-sm cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#efe8de]">
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirmModal(false)}
+                className="px-4 py-2 rounded-[4px] border border-[#d6cbbc] bg-white hover:bg-[#faf6f0] text-[#2a170e] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSavePublishedEdit}
+                className="px-4 py-2 rounded-[4px] bg-[#2D1C15] hover:bg-black text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                Ya, Simpan Perubahan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* 6. PUBLISH CONFIRMATION MODAL (Matches Reference Gambar 4)        */}
+      {/* ================================================================= */}
+      {showPublishConfirmModal && (() => {
+        const meta = getCurrentTemplateMeta();
+        const quotaAfter = Math.max(0, quotaBalance - 1);
+        const eventDateTimeText = meta.eventTime
+          ? `${meta.eventDate}, ${meta.eventTime}`
+          : meta.eventDate;
+
+        return (
+          <div
+            style={{ fontFamily: "'Poppins', sans-serif" }}
+            onClick={() => setShowPublishConfirmModal(false)}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#fdfbf8] rounded-[16px] max-w-[490px] w-full p-6 sm:p-7 shadow-2xl border border-[#ece3d8] animate-fadeIn text-[#24140b]"
+            >
+              <h2 className="font-serif text-[22px] sm:text-[24px] font-bold text-[#24140b] leading-tight">
+                Publish undangan ini?
+              </h2>
+              <p className="text-xs text-[#6d6055] font-normal mt-1">
+                Periksa sekali lagi sebelum undangan bisa dibuka tamu.
+              </p>
+
+              {/* Invitation Summary Rows */}
+              <div className="mt-5 divide-y divide-[#ece3d8] text-xs">
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Undangan</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {meta.cleanTitle}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Template</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {meta.templateName} (Tier {meta.tierNumber})
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Link</span>
+                  <span className="font-bold text-[#24140b] text-right break-all">
+                    inviteu.com/inv/{meta.slug}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Acara</span>
+                  <div className="text-right">
+                    <p className="font-bold text-[#24140b] leading-snug">
+                      {eventDateTimeText}
+                    </p>
+                    <p className="font-bold text-[#24140b] leading-snug mt-0.5">
+                      {meta.eventVenue}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Video Greeting</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {existingInvitation?.videoGreetingActive
+                      ? "Aktif"
+                      : "Tidak diaktifkan"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Amber Lock / Quota / Expiry Info Box */}
+              <div className="mt-4 bg-[#fae5be] border border-[#f2d39c] rounded-[8px] px-4 py-3.5 space-y-1.5 text-xs text-[#3b2511] leading-relaxed">
+                <p>
+                  <strong className="font-bold">Terkunci.</strong> Tanggal, waktu, dan lokasi acara tidak bisa diubah setelah publish.
+                </p>
+                <p>
+                  <strong className="font-bold">Quota.</strong> Berkurang 1. Sisa {quotaBalance} menjadi {quotaAfter}.
+                </p>
+                <p>
+                  <strong className="font-bold">Masa berlaku.</strong> Aktif sampai {meta.expiryDate} (1 bulan sejak publish).
+                </p>
+              </div>
+
+              {/* Confirmation Checkbox */}
+              <label className="mt-4 flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={publishChecked}
+                  onChange={(e) => setPublishChecked(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#3b2111] accent-[#2D1C15] cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-[#24140b] font-normal">
+                  Saya sudah memeriksa tanggal, waktu, dan lokasi acara.
+                </span>
+              </label>
+
+              {/* Footer Buttons */}
+              <div className="mt-5 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowPublishConfirmModal(false)}
+                  className="px-5 py-2.5 rounded-[8px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Periksa lagi
+                </button>
+                <button
+                  type="button"
+                  disabled={!publishChecked}
+                  onClick={handleConfirmPublish}
+                  className="px-5 py-2.5 rounded-[8px] bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-45 disabled:cursor-not-allowed text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Publish sekarang
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

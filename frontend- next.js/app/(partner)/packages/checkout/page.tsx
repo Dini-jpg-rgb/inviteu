@@ -1,9 +1,14 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { usePartner, PackageId } from "@/context/PartnerContext";
+import {
+  usePartner,
+  PackageId,
+  getResolvedPackageConfig,
+} from "@/context/PartnerContext";
+import { PACKAGES_STORAGE_KEY } from "../../../(admin)/admin/packages/data";
 
 interface WidgetItem {
   name: string;
@@ -40,52 +45,36 @@ function CheckoutContent() {
 
   const { activePackage } = usePartner();
 
-  const packageDetails: Record<
-    PackageId,
-    {
-      title: string;
-      name: string;
-      price: string;
-      quota: string;
-      numericPrice: number;
-      description: string;
-    }
-  > = {
-    basic: {
-      title: "Package Basic",
-      name: "Paket Basic",
-      price: "Rp 100.000",
-      quota: "5",
-      numericPrice: 100000,
-      description: "Invitation: 5, Template: Basic, Semua Widget Inti",
-    },
-    medium: {
-      title: "Package Medium",
-      name: "Paket Medium",
-      price: "Rp 250.000",
-      quota: "20",
-      numericPrice: 250000,
-      description: "Invitation: 20, Template: Medium & Basic, Semua Widget Inti",
-    },
-    pro: {
-      title: "Package Pro",
-      name: "Paket Pro",
-      price: "Rp 500.000",
-      quota: "50",
-      numericPrice: 500000,
-      description: "Invitation: 50, Template: Pro, Medium & Basic, Semua Widget Inti",
-    },
-    premium: {
-      title: "Package Pro",
-      name: "Paket Pro",
-      price: "Rp 500.000",
-      quota: "50",
-      numericPrice: 500000,
-      description: "Invitation: 50, Template: Pro, Medium & Basic, Semua Widget Inti",
-    },
-  };
+  const [resolvedPkg, setResolvedPkg] = useState(() =>
+    getResolvedPackageConfig(pkgParam)
+  );
 
-  const selectedPkg = packageDetails[pkgParam] || packageDetails.medium;
+  useEffect(() => {
+    const syncPkg = () => {
+      setResolvedPkg(getResolvedPackageConfig(pkgParam));
+    };
+    syncPkg();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
+        syncPkg();
+      }
+    };
+    window.addEventListener("inviteu_admin_packages_updated", syncPkg);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("inviteu_admin_packages_updated", syncPkg);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [pkgParam]);
+
+  const selectedPkg = {
+    title: `Package ${resolvedPkg.shortName}`,
+    name: resolvedPkg.name,
+    price: resolvedPkg.price,
+    quota: String(resolvedPkg.quota),
+    numericPrice: resolvedPkg.numericPrice,
+    description: `Invitation: ${resolvedPkg.quota}, ${resolvedPkg.features}`,
+  };
   const isCurrentActive =
     activePackage === pkgParam ||
     (pkgParam === "pro" && activePackage === "premium") ||

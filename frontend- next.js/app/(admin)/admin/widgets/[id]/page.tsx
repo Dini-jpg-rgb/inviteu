@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   WidgetItemData,
   WidgetStatus,
@@ -51,6 +52,17 @@ export default function AdminWidgetDetailPage() {
     setWidget(updated);
     setIsDeactivateModalOpen(false);
     setDeactivateReason("");
+    showAppToast({
+      title:
+        newStatus === "Nonaktif"
+          ? `Widget ${widget.name} dinonaktifkan`
+          : `Widget ${widget.name} diaktifkan kembali`,
+      subtitle:
+        newStatus === "Nonaktif"
+          ? "Widget tidak dapat ditambahkan pada template baru"
+          : "Widget kini kembali tersedia untuk digunakan di template",
+      variant: newStatus === "Nonaktif" ? "warning" : "success",
+    });
   };
 
   return (

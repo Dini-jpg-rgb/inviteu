@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   WidgetItemData,
   WidgetCategory,
@@ -33,7 +34,6 @@ export default function AdminEditWidgetPage() {
 
   // Fields state
   const [fields, setFields] = useState<WidgetFieldItem[]>([]);
-  const [isSavedToast, setIsSavedToast] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
@@ -163,11 +163,15 @@ export default function AdminEditWidgetPage() {
     };
 
     updateWidget(updated);
-    setIsSavedToast(true);
+    showAppToast({
+      title: "Perubahan widget berhasil disimpan",
+      subtitle: `${name} · ${fields.length} field konfigurasi aktif`,
+      variant: "success",
+    });
 
     setTimeout(() => {
       router.push(`/admin/widgets/${widget.code.toLowerCase()}`);
-    }, 800);
+    }, 600);
   };
 
   const templateUsageCount =
@@ -585,14 +589,6 @@ export default function AdminEditWidgetPage() {
           </button>
         </div>
       </div>
-
-      {/* Toast Notification */}
-      {isSavedToast && (
-        <div className="fixed bottom-6 right-6 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs font-bold animate-fadeIn z-50 flex items-center gap-2">
-          <span className="text-emerald-400">✓</span>
-          <span>Perubahan widget berhasil disimpan!</span>
-        </div>
-      )}
     </div>
   );
 }

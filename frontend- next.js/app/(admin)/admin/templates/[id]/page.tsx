@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AdminTemplateItem,
   getAdminTemplateById,
@@ -44,10 +45,17 @@ export default function AdminTemplateDetailPage() {
     const handleUpdated = () => {
       loadTemplate();
     };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_templates_exact_v12") {
+        loadTemplate();
+      }
+    };
 
     window.addEventListener("inviteu_admin_templates_updated", handleUpdated);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("inviteu_admin_templates_updated", handleUpdated);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [rawId]);
 
@@ -71,6 +79,11 @@ export default function AdminTemplateDetailPage() {
       setTemplate(updated);
     }
     setShowApproveModal(false);
+    showAppToast({
+      title: `Template ${template.name} berhasil disetujui`,
+      subtitle: `Karya ${template.designer} kini dipublikasikan dan tampil di katalog Partner`,
+      variant: "success",
+    });
   };
 
   // Handle Reject Confirm (Gambar 3)
@@ -80,6 +93,13 @@ export default function AdminTemplateDetailPage() {
       setTemplate(updated);
     }
     setShowRejectModal(false);
+    showAppToast({
+      title: `Template ${template.name} ditolak`,
+      subtitle: rejectReason.trim()
+        ? `Catatan revisi telah dikirim ke ${template.designer}`
+        : `Status template diubah menjadi Rejected`,
+      variant: "danger",
+    });
   };
 
   return (

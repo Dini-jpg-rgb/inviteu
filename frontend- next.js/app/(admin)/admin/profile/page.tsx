@@ -3,17 +3,29 @@
 import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 
 export default function AdminProfilePage() {
+  const { user, updateUserPassword } = useAuth();
   // Mode: View (default) vs Edit
   const [isEditing, setIsEditing] = useState(false);
 
+  const hasPassword = user ? user.has_password !== false : true;
+
   // Profile States with localStorage persistence
-  const [name, setName] = useState("Admin InviteU");
+  const [name, setName] = useState(user?.name || "Admin InviteU");
   const [role, setRole] = useState("Administrator");
-  const [email] = useState("admin@inviteu.com"); // Official identity
+  const email = user?.email || "admin@inviteu.com"; // Official identity
   const [phone, setPhone] = useState("0812 3456 7890");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  // Password management states
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   // Temporary edit states to allow cancelling
   const [tempName, setTempName] = useState(name);
@@ -21,14 +33,17 @@ export default function AdminProfilePage() {
   const [tempRole, setTempRole] = useState(role);
   const [tempPhotoUrl, setTempPhotoUrl] = useState<string | null>(photoUrl);
 
-  const [saveSuccess, setSaveSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync profile from localStorage on client-side
   useEffect(() => {
     try {
       const savedName = localStorage.getItem("inviteu_admin_name");
-      if (savedName) setName(savedName);
+      if (user?.auth_provider === "google" && user?.name) {
+        setName(user.name);
+      } else if (savedName) {
+        setName(savedName);
+      }
       const savedRole = localStorage.getItem("inviteu_admin_role");
       if (savedRole) setRole(savedRole);
       const savedPhone = localStorage.getItem("inviteu_admin_phone");
@@ -98,22 +113,61 @@ export default function AdminProfilePage() {
       // ignore
     }
 
-    setSaveSuccess(true);
     setIsEditing(false);
-    setTimeout(() => setSaveSuccess(false), 3500);
+    showAppToast({
+      title: "Perubahan profil admin berhasil disimpan",
+      subtitle: `${cleanName} · ${cleanRole}`,
+      variant: "success",
+    });
+  };
+
+  const handleSaveAdminPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (hasPassword && !currentPassword.trim()) {
+      setPasswordError("Masukkan kata sandi saat ini.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("Kata sandi minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Konfirmasi kata sandi tidak cocok.");
+      return;
+    }
+
+    const res = updateUserPassword(
+      newPassword,
+      hasPassword ? currentPassword : undefined
+    );
+    if (!res.success) {
+      setPasswordError(res.message || "Gagal memperbarui kata sandi.");
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordSuccess(
+      hasPassword
+        ? "Kata sandi admin berhasil diperbarui."
+        : "Kata sandi berhasil dibuat dan disimpan."
+    );
+    showAppToast({
+      title: hasPassword
+        ? "Kata sandi berhasil diperbarui"
+        : "Kata sandi berhasil dibuat",
+      subtitle: "Kamu kini dapat masuk menggunakan email dan kata sandi ini",
+      variant: "success",
+    });
+    setTimeout(() => setPasswordSuccess(null), 3500);
   };
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
-      {/* Toast Notification */}
-      {saveSuccess && (
-        <div className="fixed top-5 right-5 z-50 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
-          <svg className="w-4 h-4 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span className="font-semibold">Perubahan profil admin berhasil disimpan!</span>
-        </div>
-      )}
 
       {/* ============================================================== */}
       {/* 1. TOP HEADER (Title, Subtitle, Flag Dropdown, Action Buttons) */}
@@ -179,42 +233,42 @@ export default function AdminProfilePage() {
       {/* ============================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Role Akun */}
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-[#8c827a] font-medium block">
+        <div className="bg-white rounded-none border border-[#e5e0db] px-4 py-3.5 shadow-none flex flex-col justify-between">
+          <span className="text-[11px] text-[#8c827a] font-medium block">
             Role Akun
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight truncate">
+          <div className="text-base sm:text-lg font-bold text-[#24140b] mt-1 tracking-tight truncate">
             {role}
           </div>
         </div>
 
         {/* Status Akun */}
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-[#8c827a] font-medium block">
+        <div className="bg-white rounded-none border border-[#e5e0db] px-4 py-3.5 shadow-none flex flex-col justify-between">
+          <span className="text-[11px] text-[#8c827a] font-medium block">
             Status Akun
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#16a34a] mt-1 tracking-tight flex items-center gap-2">
+          <div className="text-base sm:text-lg font-bold text-[#16a34a] mt-1 tracking-tight flex items-center gap-1.5">
             <span>Aktif</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" />
+            <span className="w-2 h-2 rounded-full bg-[#16a34a]" />
           </div>
         </div>
 
         {/* Tanggal Terdaftar */}
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-[#8c827a] font-medium block">
+        <div className="bg-white rounded-none border border-[#e5e0db] px-4 py-3.5 shadow-none flex flex-col justify-between">
+          <span className="text-[11px] text-[#8c827a] font-medium block">
             Terdaftar Sejak
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+          <div className="text-base sm:text-lg font-bold text-[#24140b] mt-1 tracking-tight">
             12 Sep 2026
           </div>
         </div>
 
         {/* Level Otoritas */}
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-[#8c827a] font-medium block">
+        <div className="bg-white rounded-none border border-[#e5e0db] px-4 py-3.5 shadow-none flex flex-col justify-between">
+          <span className="text-[11px] text-[#8c827a] font-medium block">
             Tingkat Otoritas
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+          <div className="text-base sm:text-lg font-bold text-[#24140b] mt-1 tracking-tight">
             Superadmin
           </div>
         </div>
@@ -408,6 +462,96 @@ export default function AdminProfilePage() {
               </form>
             )}
           </div>
+
+          {/* Card: Kata Sandi Akun Admin */}
+          <form
+            onSubmit={handleSaveAdminPassword}
+            className="bg-white rounded-none border border-[#e5e0db] p-5"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#f0ece7] mb-4">
+              <div>
+                <h2 className="text-sm font-bold text-[#24140b]">
+                  {hasPassword ? "Ubah Kata Sandi" : "Buat Kata Sandi"}
+                </h2>
+                <p className="text-[11px] text-[#8c827a] mt-0.5">
+                  {hasPassword
+                    ? "Gunakan minimal 8 karakter untuk keamanan akun Administrator."
+                    : "Akun Google kamu belum memiliki kata sandi. Isi kedua kolom di bawah untuk mengaturnya."}
+                </p>
+              </div>
+              {!hasPassword && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-none bg-[#fef3c7] text-[#92400e] border border-[#fde68a] text-[10px] font-bold shrink-0">
+                  Belum diatur
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {hasPassword && (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    Kata sandi saat ini
+                  </label>
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    {hasPassword ? "Kata sandi baru" : "Kata sandi"}
+                  </label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder={hasPassword ? "••••••••••••" : "Minimal 8 karakter"}
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[#24140b] block">
+                    {hasPassword ? "Konfirmasi kata sandi baru" : "Konfirmasi kata sandi"}
+                  </label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={hasPassword ? "••••••••••••" : "Ulangi kata sandi"}
+                    className="w-full bg-white border border-[#e5e0db] rounded-none px-3.5 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] transition-colors"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {passwordError && (
+              <div className="mt-3 rounded-none bg-[#fdecec] border border-[#f5c2c0] px-3 py-2 text-xs font-medium text-[#b42318]">
+                {passwordError}
+              </div>
+            )}
+
+            {passwordSuccess && (
+              <div className="mt-3 rounded-none bg-[#eaf7f0] border border-[#bbf7d0] px-3 py-2 text-xs font-medium text-[#15803d]">
+                {passwordSuccess}
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="submit"
+                className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-5 py-2 rounded-none border border-black transition-colors cursor-pointer"
+              >
+                {hasPassword ? "Ubah Kata Sandi" : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* RIGHT COLUMN: Hak Akses & Aktivitas */}

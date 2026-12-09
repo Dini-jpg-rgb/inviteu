@@ -11,6 +11,7 @@ import {
   useDesignerTemplates,
 } from "./designer/DesignerTemplatesContext";
 import { normalizeDesignerStatus } from "./designer/components/DesignerStatusTag";
+import GlobalToast from "@/components/ui/GlobalToast";
 import { ConfigProvider, App as AntdApp, Drawer } from "antd";
 
 const designerTheme = {
@@ -91,6 +92,25 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
   const { logout, user } = useAuth();
   const { templates } = useDesignerTemplates();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [savedDesignerName, setSavedDesignerName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const readSavedName = () => {
+      try {
+        setSavedDesignerName(localStorage.getItem("inviteu_designer_name"));
+      } catch {
+        // ignore
+      }
+    };
+    readSavedName();
+    window.addEventListener("inviteu_designer_profile_updated", readSavedName);
+    return () => {
+      window.removeEventListener("inviteu_designer_profile_updated", readSavedName);
+    };
+  }, []);
+
+  const displayDesignerName =
+    savedDesignerName?.trim() || user?.name || "Lead Designer InviteU";
 
   // Eager prefetch for instant transitions between Designer pages
   useEffect(() => {
@@ -301,14 +321,12 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
               className="w-7 h-7 rounded font-bold text-[10.5px] flex items-center justify-center shrink-0 no-underline"
               style={{ backgroundColor: "#3B2314", color: "#F5A638" }}
             >
-              {user?.name
-                ? user.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase()
-                : "DS"}
+              {displayDesignerName
+                .split(" ")
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()}
             </Link>
             <div className="min-w-0 flex-1">
               <Link
@@ -318,7 +336,7 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
                 className="block text-[11.5px] font-bold truncate leading-tight no-underline"
                 style={{ color: "#24140B" }}
               >
-                {user?.name || "Designer InviteU"}
+                {displayDesignerName}
               </Link>
               <div className="text-[10px] text-[#7A6C61] truncate leading-tight mt-0.5">
                 Designer
@@ -337,7 +355,7 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
             </Link>
             <button
               type="button"
-              onClick={() => logout()}
+              onClick={() => logout("/login/designer")}
               className="rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-0.5 text-[10.5px] font-bold text-[#24140B] transition-colors cursor-pointer"
             >
               Keluar
@@ -350,6 +368,7 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F7F5F2] text-[#24140B]">
+      <GlobalToast />
       {/* Desktop Sidebar (Slim 214px–222px for laptop ergonomics) */}
       <aside className="hidden md:flex w-[214px] xl:w-[222px] shrink-0 h-screen sticky top-0 overflow-y-auto bg-[#3B2314] p-3 flex-col justify-between border-r border-[#2B170B]">
         {sidebarContent}

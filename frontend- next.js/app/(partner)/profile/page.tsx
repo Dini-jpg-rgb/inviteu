@@ -1,389 +1,576 @@
 "use client";
 
-import React, { useState, useRef } from "react";
-import Image from "next/image";
+import React, { useState, useEffect } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { useUserManagement } from "@/context/UserManagementContext";
+import { usePartner } from "@/context/PartnerContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 
 export default function PartnerProfilePage() {
+  const { user, updateUserPassword } = useAuth();
   const { getPartnerStatus } = useUserManagement();
+  const { lang, setLang } = usePartner();
+  const isEn = lang === "EN";
 
-  // Mode: View (default) vs Edit
+  const hasPassword = user ? user.has_password !== false : true;
+  const accountEmail = user?.email || "partner@undiksha.example";
+  const currentStatus = getPartnerStatus(accountEmail);
+  const isAccountActive = currentStatus === "active";
+
+  // View vs Edit mode
   const [isEditing, setIsEditing] = useState(false);
 
-  // Profile States with localStorage persistence
-  const [name, setName] = useState("Undiksha Team");
-  const gmailAccount = "undikshateam@gmail.com"; // Official login identity
-  const currentStatus = getPartnerStatus("undikshateam@gmail.com");
-  const isAccountActive = currentStatus === "active";
-  const [phone, setPhone] = useState("0812 3456 7890");
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  // Profil bisnis fields
+  const [name, setName] = useState(user?.name || "Undiksha Team");
+  const [whatsapp, setWhatsapp] = useState("0812 3456 7890");
+  const [savedNameSnapshot, setSavedNameSnapshot] = useState(user?.name || "Undiksha Team");
+  const [savedWhatsappSnapshot, setSavedWhatsappSnapshot] = useState("0812 3456 7890");
+  const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
 
-  // Sync profile from localStorage on client-side (prevents SSR hydration mismatch)
-  React.useEffect(() => {
+  // Ubah / Buat kata sandi fields
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
     try {
       const savedName = localStorage.getItem("inviteu_partner_name");
-      if (savedName) setName(savedName);
+      if (user?.auth_provider === "google" && user?.name) {
+        setName(user.name);
+        setSavedNameSnapshot(user.name);
+      } else if (savedName) {
+        setName(savedName);
+        setSavedNameSnapshot(savedName);
+      }
       const savedPhone = localStorage.getItem("inviteu_partner_phone");
-      if (savedPhone) setPhone(savedPhone);
-      const savedPhoto = localStorage.getItem("inviteu_partner_photo");
-      if (savedPhoto) setPhotoUrl(savedPhoto);
+      if (savedPhone) {
+        setWhatsapp(savedPhone);
+        setSavedWhatsappSnapshot(savedPhone);
+      }
     } catch {
       // ignore
     }
-  }, []);
+  }, [user?.auth_provider, user?.name]);
 
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Handle Photo Upload
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert("Ukuran foto maksimal 2MB");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setPhotoUrl(base64);
-        try {
-          localStorage.setItem("inviteu_partner_photo", base64);
-          window.dispatchEvent(new Event("inviteu_profile_updated"));
-        } catch {
-          // ignore
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+  const handleStartEdit = () => {
+    setSavedNameSnapshot(name);
+    setSavedWhatsappSnapshot(whatsapp);
+    setPasswordError(null);
+    setIsEditing(true);
   };
 
-  const handleRemovePhoto = () => {
-    setPhotoUrl(null);
-    try {
-      localStorage.removeItem("inviteu_partner_photo");
-      window.dispatchEvent(new Event("inviteu_profile_updated"));
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSaveProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      localStorage.setItem("inviteu_partner_name", name.trim() || "Undiksha Team");
-      localStorage.setItem("inviteu_partner_phone", phone.trim() || "0812 3456 7890");
-      if (photoUrl) {
-        localStorage.setItem("inviteu_partner_photo", photoUrl);
-      } else {
-        localStorage.removeItem("inviteu_partner_photo");
-      }
-      window.dispatchEvent(new Event("inviteu_profile_updated"));
-    } catch {
-      // ignore
-    }
-    setSaveSuccess(true);
+  const handleCancelEdit = () => {
+    setName(savedNameSnapshot);
+    setWhatsapp(savedWhatsappSnapshot);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordError(null);
     setIsEditing(false);
-    setTimeout(() => setSaveSuccess(false), 3500);
+  };
+
+  const handleSaveBusinessProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isEditing) return;
+    const savedName = name.trim() || "Undiksha Team";
+    const savedWa = whatsapp.trim() || "0812 3456 7890";
+    try {
+      localStorage.setItem("inviteu_partner_name", savedName);
+      localStorage.setItem("inviteu_partner_phone", savedWa);
+      window.dispatchEvent(new Event("inviteu_profile_updated"));
+    } catch {
+      // ignore
+    }
+    setName(savedName);
+    setWhatsapp(savedWa);
+    setSavedNameSnapshot(savedName);
+    setSavedWhatsappSnapshot(savedWa);
+    setIsEditing(false);
+    setProfileFeedback(
+      isEn
+        ? "Profile changes saved."
+        : "Perubahan profil berhasil disimpan."
+    );
+    showAppToast({
+      title: isEn
+        ? "Profile changes saved"
+        : "Perubahan profil berhasil disimpan",
+      subtitle: `${savedName} · ${savedWa}`,
+      variant: "success",
+    });
+    setTimeout(() => setProfileFeedback(null), 3000);
+  };
+
+  const handleChangePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isEditing) return;
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (hasPassword && !currentPassword.trim()) {
+      setPasswordError(
+        isEn
+          ? "Please enter your current password."
+          : "Masukkan kata sandi saat ini."
+      );
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError(
+        isEn
+          ? "Password must be at least 8 characters."
+          : "Kata sandi minimal 8 karakter."
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(
+        isEn
+          ? "Password confirmation does not match."
+          : "Konfirmasi kata sandi tidak cocok."
+      );
+      return;
+    }
+
+    const res = updateUserPassword(
+      newPassword,
+      hasPassword ? currentPassword : undefined
+    );
+    if (!res.success) {
+      setPasswordError(res.message || "Gagal memperbarui kata sandi.");
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setIsEditing(false);
+    setPasswordSuccess(
+      hasPassword
+        ? isEn
+          ? "Your password has been updated."
+          : "Kata sandi berhasil diperbarui."
+        : isEn
+        ? "Your password has been created and saved."
+        : "Kata sandi berhasil dibuat dan disimpan."
+    );
+    showAppToast({
+      title: hasPassword
+        ? isEn
+          ? "Password updated successfully"
+          : "Kata sandi berhasil diperbarui"
+        : isEn
+        ? "Password saved successfully"
+        : "Kata sandi berhasil dibuat",
+      subtitle: isEn
+        ? "You can now sign in with your email and password"
+        : "Kamu kini dapat masuk menggunakan email dan kata sandi ini",
+      variant: "success",
+    });
+    setTimeout(() => setPasswordSuccess(null), 3500);
   };
 
   return (
-    <div className="space-y-6 max-w-5xl pb-10">
-      {/* 1. Page Header (Kembali di pojok atas konten seperti semula: Profile & Data akun Partner) */}
-      <div className="pt-1">
-        <h1 className="text-2xl sm:text-3xl font-serif font-bold text-zinc-900 tracking-tight">
-          Profile
-        </h1>
-        <p className="text-xs sm:text-sm text-zinc-500 font-medium mt-0.5">
-          Data akun Partner
-        </p>
+    <div className="space-y-5 max-w-6xl mx-auto pb-12 select-none text-[#24140b]">
+      {/* 1. HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5">
+        <div>
+          <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-[#24140b] tracking-tight leading-tight">
+            Profile
+          </h1>
+          <p className="text-xs text-[#7c6f65] font-normal mt-1">
+            {isEn
+              ? "Manage your business details, security, and account language."
+              : "Kelola data bisnis, keamanan, dan bahasa akunmu."}
+          </p>
+        </div>
+
+        {/* Top-Right Controls: Language Toggle (ID | EN) + Edit Profil */}
+        <div className="flex items-center gap-2.5 self-start sm:self-center">
+          <div className="inline-flex items-center rounded-[4px] border border-[#e5dcd0] bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setLang("ID")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "ID"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+              }`}
+            >
+              ID
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("EN")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "EN"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+              }`}
+            >
+              EN
+            </button>
+          </div>
+
+          {!isEditing ? (
+            <button
+              type="button"
+              onClick={handleStartEdit}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] border border-[#e09228] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span>{isEn ? "Edit profile" : "Edit profil"}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="inline-flex items-center px-3.5 py-1.5 rounded-[4px] bg-white hover:bg-[#faf6f0] text-[#24140b] border border-[#dfd5c7] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <span>{isEn ? "Cancel" : "Batal"}</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Success Notification */}
-      {saveSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-2xs animate-in fade-in max-w-xl mx-auto">
-          <div className="flex items-center gap-2">
-            <svg
-              className="w-4 h-4 shrink-0 text-emerald-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-              />
-            </svg>
-            <span className="font-semibold">
-              Perubahan profil berhasil disimpan!
-            </span>
-          </div>
-          <span className="text-[11px] text-emerald-600 font-medium">Tersimpan</span>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* 1. TAMPILAN VIEW MODE (Sebelum Diedit - Sesuai Gambar 1 & Ditengah) */}
-      {/* ============================================================== */}
-      {!isEditing ? (
-        <div className="space-y-5">
-          {/* Centered Card Data Partner */}
-          <div className="max-w-xl mx-auto bg-white rounded-2xl p-6 sm:p-8 border border-[#e5d8c8] shadow-xs space-y-6">
-            <h2 className="text-sm sm:text-base font-bold text-zinc-900">
-              Data Partner
+      {/* 2. TWO-COLUMN LAYOUT */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN (8 cols): Profil bisnis + Ubah kata sandi */}
+        <div className="lg:col-span-8 space-y-5">
+          {/* Card 1: Profil bisnis */}
+          <form
+            onSubmit={handleSaveBusinessProfile}
+            className="bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6"
+          >
+            <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
+              {isEn ? "Business profile" : "Profil bisnis"}
             </h2>
+            <p className="text-xs text-[#7c6f65] mt-0.5">
+              {isEn
+                ? "This information is used for invoices and communications from InviteU."
+                : "Data ini dipakai untuk invoice dan komunikasi dari InviteU."}
+            </p>
 
-            {/* Avatar Preview (Diletakkan di Tengah) */}
-            <div className="flex justify-center py-2">
-              <div className="relative w-24 h-24 rounded-full overflow-hidden bg-zinc-100 border-2 border-[#e5d8c8] flex items-center justify-center shadow-xs">
-                {photoUrl ? (
-                  <Image
-                    src={photoUrl}
-                    alt="Foto Profil"
-                    fill
-                    unoptimized
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="w-14 h-14 text-zinc-400">
-                    <svg fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* List Rows Data Partner (Alamat & Nama PIC Dihapus, Nama bisnis diganti jadi Nama) */}
-            <div className="divide-y divide-zinc-100 text-xs">
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="text-zinc-500 font-medium">Nama</span>
-                <span className="font-bold text-zinc-900 text-right">{name}</span>
-              </div>
-
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="text-zinc-500 font-medium">Email</span>
-                <span className="font-medium text-zinc-800 text-right">{gmailAccount}</span>
-              </div>
-
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="text-zinc-500 font-medium">Nomor telepon</span>
-                <span className="font-medium text-zinc-800 text-right">{phone}</span>
-              </div>
-
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="text-zinc-500 font-medium">Status akun</span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-[#eaf7f0] text-emerald-700 border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>Aktif</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Edit Profil Button */}
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setIsEditing(true)}
-                className="bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold px-6 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
-              >
-                Edit profil
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* ============================================================== */
-        /* 2. TAMPILAN EDIT MODE (Sesuai Gambar 2: Nama & Foto Bisa Diedit, */
-        /*    Tanpa Emot Gembok, Selaras Tema Utama)                      */
-        /* ============================================================== */
-        <div className="space-y-5">
-          <div className="max-w-2xl mx-auto bg-white rounded-2xl p-6 sm:p-8 border border-[#e5d8c8] shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-100">
+            <div className="mt-5 space-y-4">
+              {/* Row 1: Nama */}
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-zinc-900">
-                  Informasi Akun Partner
-                </h2>
-                <p className="text-xs text-zinc-500 mt-0.5 font-normal">
-                  Perbarui nama, nomor kontak, dan foto profil partner
+                <label
+                  htmlFor="partner-name"
+                  className="block text-xs font-medium text-[#4a3b31] mb-1.5"
+                >
+                  {isEn ? "Name" : "Nama"}
+                </label>
+                <input
+                  id="partner-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  readOnly={!isEditing}
+                  disabled={!isEditing}
+                  required
+                  className={`w-full border rounded-[4px] px-3.5 py-2.5 text-xs transition-colors ${
+                    isEditing
+                      ? "bg-white border-[#dfd5c7] text-[#24140b] focus:outline-none focus:border-[#3b2111]"
+                      : "bg-[#faf6f0] border-[#ece4da] text-[#4a3b31] cursor-default select-none"
+                  }`}
+                />
+              </div>
+
+              {/* Row 2: Email (Read-only) */}
+              <div>
+                <label
+                  htmlFor="partner-email"
+                  className="block text-xs font-medium text-[#4a3b31] mb-1.5"
+                >
+                  Email
+                </label>
+                <input
+                  id="partner-email"
+                  type="email"
+                  value={accountEmail}
+                  readOnly
+                  disabled
+                  className="w-full bg-[#ece4d8] border border-[#dfd5c7] rounded-[4px] px-3.5 py-2.5 text-xs text-[#6e6054] cursor-not-allowed select-none"
+                />
+                <p className="text-[11px] text-[#7c6f65] mt-1.5">
+                  {isEn
+                    ? "Email cannot be changed. Contact support if you need to update it."
+                    : "Email tidak bisa diubah. Hubungi dukungan kalau perlu menggantinya."}
                 </p>
               </div>
 
-              {/* Account Status Badge (Clean, No AI Emojis) */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-zinc-500 font-medium">Status Akun:</span>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                    isAccountActive
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-rose-50 text-rose-700 border-rose-200"
-                  }`}
+              {/* Row 3: Nomor WhatsApp */}
+              <div>
+                <label
+                  htmlFor="partner-whatsapp"
+                  className="block text-xs font-medium text-[#4a3b31] mb-1.5"
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      isAccountActive ? "bg-emerald-500" : "bg-rose-500"
-                    }`}
-                  />
-                  <span>{isAccountActive ? "Aktif" : "Nonaktif / Dibekukan"}</span>
-                </span>
+                  {isEn ? "WhatsApp number" : "Nomor WhatsApp"}
+                </label>
+                <input
+                  id="partner-whatsapp"
+                  type="text"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  readOnly={!isEditing}
+                  disabled={!isEditing}
+                  required
+                  className={`w-full border rounded-[4px] px-3.5 py-2.5 text-xs transition-colors ${
+                    isEditing
+                      ? "bg-white border-[#dfd5c7] text-[#24140b] focus:outline-none focus:border-[#3b2111]"
+                      : "bg-[#faf6f0] border-[#ece4da] text-[#4a3b31] cursor-default select-none"
+                  }`}
+                />
               </div>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="space-y-6">
-              {/* Avatar / Foto Profil Section */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-                <div className="relative w-20 h-20 rounded-full overflow-hidden bg-zinc-100 border-2 border-[#e5d8c8] flex items-center justify-center shrink-0 shadow-xs">
-                  {photoUrl ? (
-                    <Image
-                      src={photoUrl}
-                      alt="Foto Profil"
-                      fill
-                      unoptimized
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 text-zinc-400">
-                      <svg fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                      </svg>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <span className="text-xs font-bold text-zinc-800">
-                    Foto Profil
-                  </span>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handlePhotoChange}
-                      accept="image/png, image/jpeg, image/webp"
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold px-4 py-1.5 rounded-lg transition-colors cursor-pointer"
-                    >
-                      Ubah Foto
-                    </button>
-                    {photoUrl && (
-                      <button
-                        type="button"
-                        onClick={handleRemovePhoto}
-                        className="bg-white hover:bg-zinc-50 border border-zinc-200 text-rose-600 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Hapus
-                      </button>
-                    )}
-                  </div>
-                </div>
+            {profileFeedback && (
+              <div className="mt-4 rounded-[4px] bg-[#dff2e6] border border-[#b8e2c7] px-3.5 py-2 text-xs font-medium text-[#1f6e43]">
+                {profileFeedback}
               </div>
+            )}
 
-              <div className="border-t border-zinc-100 my-4" />
-
-              {/* Form Fields Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Field 1: Nama */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-800">
-                    Nama <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Nama partner / bisnis"
-                    className="w-full text-xs font-medium bg-white border border-zinc-300 focus:border-[#f5a638] focus:ring-1 focus:ring-[#f5a638] text-zinc-900 rounded-xl p-3 shadow-2xs outline-none transition-all"
-                    required
-                  />
-                </div>
-
-                {/* Field 2: Gmail / Email Akun (Read-only) */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-800">
-                    Gmail / Email Akun
-                  </label>
-                  <input
-                    type="text"
-                    value={gmailAccount}
-                    readOnly
-                    disabled
-                    className="w-full text-xs font-medium bg-[#faf6f0] border border-[#e5d8c8] text-zinc-700 rounded-xl p-3 cursor-not-allowed select-none shadow-2xs"
-                  />
-                </div>
-
-                {/* Field 3: Status Kemitraan */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-800">
-                    Status Kemitraan
-                  </label>
-                  <div className="w-full text-xs font-medium bg-[#faf6f0] border border-[#e5d8c8] rounded-xl p-3 flex items-center justify-between shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          isAccountActive ? "bg-emerald-500" : "bg-rose-500"
-                        }`}
-                      />
-                      <span className="font-semibold text-zinc-800">
-                        {isAccountActive
-                          ? "Aktif (Terverifikasi Sistem)"
-                          : "Dibekukan / Nonaktif"}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        isAccountActive
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-rose-100 text-rose-800"
-                      }`}
-                    >
-                      {isAccountActive ? "Aktif" : "Nonaktif"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Field 4: Nomor Telepon */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-800">
-                    Nomor Telepon <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Contoh: 0812 3456 7890"
-                    className="w-full text-xs font-medium bg-white border border-zinc-300 focus:border-[#f5a638] focus:ring-1 focus:ring-[#f5a638] text-zinc-900 rounded-xl p-3 shadow-2xs outline-none transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Action Buttons: Batal & Simpan Perubahan Profil */}
-              <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 text-xs font-semibold px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
+            {isEditing && (
+              <div className="mt-5 flex items-center gap-2.5">
                 <button
                   type="submit"
-                  className="bg-[#f5a638] hover:bg-[#e09228] text-white text-xs font-bold px-6 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
+                  className="px-5 py-2.5 rounded-[4px] bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  Simpan Perubahan Profil
+                  {isEn ? "Save changes" : "Simpan perubahan"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="px-4 py-2.5 rounded-[4px] border border-[#dfd5c7] bg-white hover:bg-[#faf6f0] text-[#4a3b31] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  {isEn ? "Cancel" : "Batal"}
                 </button>
               </div>
-            </form>
-          </div>
+            )}
+          </form>
+
+          {/* Card 2: Buat / Ubah kata sandi */}
+          <form
+            onSubmit={handleChangePassword}
+            className="bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
+                {hasPassword
+                  ? isEn
+                    ? "Change password"
+                    : "Ubah kata sandi"
+                  : isEn
+                  ? "Set password"
+                  : "Buat kata sandi"}
+              </h2>
+              {!hasPassword && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-[#fef3c7] text-[#92400e] text-[10px] font-semibold">
+                  {isEn ? "Not set yet" : "Belum diatur"}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#7c6f65] mt-0.5">
+              {hasPassword
+                ? isEn
+                  ? "Use at least 8 characters."
+                  : "Gunakan minimal 8 karakter."
+                : isEn
+                ? "Your Google account has no password yet. Fill both fields below to set one."
+                : "Akun Google kamu belum memiliki kata sandi. Isi kedua kolom di bawah untuk mengaturnya."}
+            </p>
+
+            <div className="mt-5 space-y-4">
+              {hasPassword && (
+                <div>
+                  <label
+                    htmlFor="current-password"
+                    className="block text-xs font-medium text-[#4a3b31] mb-1.5"
+                  >
+                    {isEn ? "Current password" : "Kata sandi saat ini"}
+                  </label>
+                  <input
+                    id="current-password"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    readOnly={!isEditing}
+                    disabled={!isEditing}
+                    placeholder={isEditing ? "••••••••••••" : ""}
+                    className={`w-full border rounded-[4px] px-3.5 py-2.5 text-xs transition-colors ${
+                      isEditing
+                        ? "bg-white border-[#dfd5c7] text-[#24140b] placeholder:text-[#4a3b31] focus:outline-none focus:border-[#3b2111]"
+                        : "bg-[#faf6f0] border-[#ece4da] text-[#4a3b31] cursor-default select-none"
+                    }`}
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="new-password"
+                    className="block text-xs font-medium text-[#4a3b31] mb-1.5"
+                  >
+                    {hasPassword
+                      ? isEn
+                        ? "New password"
+                        : "Kata sandi baru"
+                      : isEn
+                      ? "Password"
+                      : "Kata sandi"}
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    readOnly={!isEditing}
+                    disabled={!isEditing}
+                    placeholder={
+                      !isEditing
+                        ? ""
+                        : hasPassword
+                        ? "••••••••••••"
+                        : isEn
+                        ? "Min. 8 characters"
+                        : "Minimal 8 karakter"
+                    }
+                    className={`w-full border rounded-[4px] px-3.5 py-2.5 text-xs transition-colors ${
+                      isEditing
+                        ? "bg-white border-[#dfd5c7] text-[#24140b] placeholder:text-[#9c8e82] focus:outline-none focus:border-[#3b2111]"
+                        : "bg-[#faf6f0] border-[#ece4da] text-[#4a3b31] cursor-default select-none"
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="confirm-password"
+                    className="block text-xs font-medium text-[#4a3b31] mb-1.5"
+                  >
+                    {hasPassword
+                      ? isEn
+                        ? "Confirm new password"
+                        : "Ulangi kata sandi baru"
+                      : isEn
+                      ? "Confirm password"
+                      : "Konfirmasi kata sandi"}
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    readOnly={!isEditing}
+                    disabled={!isEditing}
+                    placeholder={
+                      !isEditing
+                        ? ""
+                        : hasPassword
+                        ? "••••••••••••"
+                        : isEn
+                        ? "Repeat password"
+                        : "Ulangi kata sandi"
+                    }
+                    className={`w-full border rounded-[4px] px-3.5 py-2.5 text-xs transition-colors ${
+                      isEditing
+                        ? "bg-white border-[#dfd5c7] text-[#24140b] placeholder:text-[#9c8e82] focus:outline-none focus:border-[#3b2111]"
+                        : "bg-[#faf6f0] border-[#ece4da] text-[#4a3b31] cursor-default select-none"
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {passwordError && (
+              <div className="mt-4 rounded-[4px] bg-[#f8e1e1] border border-[#f2c5c5] px-3.5 py-2 text-xs font-medium text-[#a32a2a]">
+                {passwordError}
+              </div>
+            )}
+
+            {passwordSuccess && (
+              <div className="mt-4 rounded-[4px] bg-[#dff2e6] border border-[#b8e2c7] px-3.5 py-2 text-xs font-medium text-[#1f6e43]">
+                {passwordSuccess}
+              </div>
+            )}
+
+            {isEditing && (
+              <div className="mt-5">
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {hasPassword
+                    ? isEn
+                      ? "Change password"
+                      : "Ubah kata sandi"
+                    : isEn
+                    ? "Save changes"
+                    : "Simpan perubahan"}
+                </button>
+              </div>
+            )}
+          </form>
         </div>
-      )}
+
+        {/* RIGHT COLUMN (4 cols): Status akun */}
+        <div className="lg:col-span-4 bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6">
+          <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
+            {isEn ? "Account status" : "Status akun"}
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-2 mt-2.5">
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-[4px] text-[11px] font-semibold ${
+                isAccountActive
+                  ? "bg-[#dff2e6] text-[#1f6e43]"
+                  : "bg-[#f8e1e1] text-[#a32a2a]"
+              }`}
+            >
+              {isAccountActive
+                ? isEn
+                  ? "Active"
+                  : "Aktif"
+                : isEn
+                ? "Inactive"
+                : "Nonaktif"}
+            </span>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#dff2e6] text-[#1f6e43] text-[11px] font-semibold">
+              {isEn ? "Email verified" : "Email terverifikasi"}
+            </span>
+          </div>
+
+          <div className="mt-4 divide-y divide-[#f2eae0] text-xs">
+            <div className="py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[#7c6f65]">
+                {isEn ? "Joined" : "Bergabung"}
+              </span>
+              <span className="font-semibold text-[#24140b]">
+                {isEn ? "December 1, 2026" : "1 Desember 2026"}
+              </span>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[#7c6f65]">
+                {isEn ? "Last activity" : "Aktivitas terakhir"}
+              </span>
+              <span className="font-semibold text-[#24140b]">
+                {isEn ? "Today" : "Hari ini"}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[#7c6f65] leading-relaxed mt-4">
+            {isEn
+              ? "Accounts become Dormant after 6 months of inactivity. Your remaining quota stays safely stored."
+              : "Akun menjadi Dormant kalau tidak ada aktivitas selama 6 bulan. Sisa quota tetap tersimpan."}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

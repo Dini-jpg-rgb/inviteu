@@ -6,6 +6,7 @@ import { UserManagementTabs } from "../components/UserManagementTabs";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
+import { showAppToast } from "@/components/ui/GlobalToast";
 
 export default function PartnerManagementPage() {
   const { users, updateUserStatus } = useUserManagement();
@@ -13,17 +14,15 @@ export default function PartnerManagementPage() {
 
   // State: Modal View Profile
   const [selectedUser, setSelectedUser] = useState<ManagedUser | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
 
   const handleStatusChange = (userId: string, newStatus: "active" | "inactive") => {
     updateUserStatus(userId, newStatus);
     const target = users.find((u) => u.id === userId);
-    showToast(`Status kemitraan ${target?.name || "Partner"} (${target?.businessName || ""}) berhasil diubah menjadi: ${newStatus === "active" ? "Aktif" : "Inaktif"}`);
+    showAppToast({
+      title: `Status kemitraan ${target?.name || "Partner"} diperbarui`,
+      subtitle: `${target?.businessName ? `${target.businessName} · ` : ""}Status kini: ${newStatus === "active" ? "Aktif" : "Inaktif"}`,
+      variant: newStatus === "active" ? "success" : "warning",
+    });
     if (selectedUser && selectedUser.id === userId) {
       setSelectedUser({ ...selectedUser, status: newStatus });
     }
@@ -31,16 +30,6 @@ export default function PartnerManagementPage() {
 
   return (
     <div className="space-y-6">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-6 right-6 z-50 rounded-xl bg-emerald-600 px-4 py-3 text-white text-xs font-semibold shadow-lg flex items-center gap-2 animate-fade-in">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       {/* Tabs Header (No Tambah Akun button for Partner, as instructed) */}
       <UserManagementTabs />
 

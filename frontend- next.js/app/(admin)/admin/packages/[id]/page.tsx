@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   PackageItemData,
   getPackageById,
@@ -61,6 +62,17 @@ export default function AdminPackageDetailPage() {
     setPkg(updated);
     setIsDeactivateModalOpen(false);
     setDeactivateReason("");
+    showAppToast({
+      title:
+        newStatus === "Nonaktif"
+          ? `Package ${pkg.name} dinonaktifkan`
+          : `Package ${pkg.name} diaktifkan kembali`,
+      subtitle:
+        newStatus === "Nonaktif"
+          ? "Package tidak lagi tersedia untuk pembelian baru oleh Partner"
+          : "Package kini kembali tersedia dan dapat dibeli oleh Partner",
+      variant: newStatus === "Nonaktif" ? "warning" : "success",
+    });
   };
 
   // Count total accessible templates
@@ -91,13 +103,16 @@ export default function AdminPackageDetailPage() {
           </p>
         </div>
 
-        {/* Top Right Buttons: Nonaktifkan (Red) & Edit Package (Orange) */}
+        {/* Top Right Buttons: Nonaktifkan / Aktifkan & Edit Package (Orange) */}
         <div className="flex items-center gap-2">
-          {/* Nonaktifkan / Aktifkan Button (Red #c5221f) */}
           <button
             type="button"
             onClick={() => setIsDeactivateModalOpen(true)}
-            className="bg-[#c5221f] hover:bg-[#b01e1b] text-white text-xs font-bold px-4 py-2 rounded-none transition-colors shadow-2xs cursor-pointer"
+            className={`text-white text-xs font-bold px-4 py-2 rounded-none transition-colors shadow-2xs cursor-pointer ${
+              pkg.status === "Aktif"
+                ? "bg-[#c5221f] hover:bg-[#b01e1b]"
+                : "bg-[#15803d] hover:bg-[#166534]"
+            }`}
           >
             {pkg.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
           </button>
@@ -198,11 +213,18 @@ export default function AdminPackageDetailPage() {
               <span className="font-bold text-[#24140b]">{pkg.status}</span>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-neutral-500">Deskripsi</span>
-              <span className="font-bold text-[#24140b] text-right max-w-[240px]">
-                {pkg.description}
-              </span>
+            <div className="flex items-start justify-between gap-4 pt-1">
+              <span className="text-neutral-500 shrink-0">Deskripsi</span>
+              <ul className="space-y-1 text-right max-w-[260px]">
+                {(pkg.descriptions && pkg.descriptions.length > 0
+                  ? pkg.descriptions
+                  : [pkg.description]
+                ).map((desc, idx) => (
+                  <li key={idx} className="font-bold text-[#24140b] leading-snug">
+                    ✓ {desc}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
@@ -350,7 +372,7 @@ export default function AdminPackageDetailPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 5. MODAL NONAKTIFKAN PACKAGE (GAMBAR 1)                         */}
+      {/* 5. MODAL NONAKTIFKAN / AKTIFKAN PACKAGE                        */}
       {/* ============================================================== */}
       {isDeactivateModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
@@ -358,7 +380,9 @@ export default function AdminPackageDetailPage() {
             {/* Modal Title & Close */}
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#24140b]">
-                Nonaktifkan package {pkg.name}?
+                {pkg.status === "Aktif"
+                  ? `Nonaktifkan package ${pkg.name}?`
+                  : `Aktifkan kembali package ${pkg.name}?`}
               </h3>
               <button
                 type="button"
@@ -369,35 +393,50 @@ export default function AdminPackageDetailPage() {
               </button>
             </div>
 
-            {/* Bullet Points */}
-            <div className="space-y-2 text-xs text-neutral-600">
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Package tidak lagi bisa dibeli oleh Partner baru.</p>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Riwayat transaksi dan data package tidak dihapus.</p>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Package bisa diaktifkan kembali kapan saja.</p>
-              </div>
-            </div>
+            {pkg.status === "Aktif" ? (
+              <>
+                {/* Bullet Points */}
+                <div className="space-y-2 text-xs text-neutral-600">
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Package tidak lagi bisa dibeli oleh Partner baru.</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Riwayat transaksi dan data package tidak dihapus.</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Package bisa diaktifkan kembali kapan saja.</p>
+                  </div>
+                </div>
 
-            {/* Alasan (opsional) */}
-            <div className="pt-1">
-              <label className="text-xs font-bold text-[#24140b] block mb-1">
-                Alasan (opsional)
-              </label>
-              <input
-                type="text"
-                placeholder="Contoh: package diganti dengan tier baru"
-                value={deactivateReason}
-                onChange={(e) => setDeactivateReason(e.target.value)}
-                className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
-              />
-            </div>
+                {/* Alasan (opsional) */}
+                <div className="pt-1">
+                  <label className="text-xs font-bold text-[#24140b] block mb-1">
+                    Alasan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: package diganti dengan tier baru"
+                    value={deactivateReason}
+                    onChange={(e) => setDeactivateReason(e.target.value)}
+                    className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2 text-xs text-neutral-600">
+                <div className="flex items-start gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
+                  <p>Package akan kembali tersedia dan bisa dibeli oleh Partner.</p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
+                  <p>Pengaturan harga, kuota, dan tier template tetap sesuai konfigurasi terakhir.</p>
+                </div>
+              </div>
+            )}
 
             {/* Footer Buttons */}
             <div className="flex justify-end gap-2.5 pt-3">
@@ -411,9 +450,13 @@ export default function AdminPackageDetailPage() {
               <button
                 type="button"
                 onClick={handleConfirmDeactivate}
-                className="bg-[#c5221f] hover:bg-[#b01e1b] text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer"
+                className={`text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer ${
+                  pkg.status === "Aktif"
+                    ? "bg-[#c5221f] hover:bg-[#b01e1b]"
+                    : "bg-[#15803d] hover:bg-[#166534]"
+                }`}
               >
-                Nonaktifkan
+                {pkg.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
               </button>
             </div>
           </div>

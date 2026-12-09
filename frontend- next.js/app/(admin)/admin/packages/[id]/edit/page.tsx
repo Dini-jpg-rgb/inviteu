@@ -3,11 +3,25 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   PackageItemData,
+  PackageTierCode,
+  DEFAULT_PACKAGE_DESCRIPTIONS,
   getPackageById,
   updatePackage,
+  sortPackageTiers,
+  formatAllowedTiersBullet,
+  formatLockedTiersBullet,
+  formatTierTemplateLabel,
+  buildAccessibleTemplates,
 } from "../../data";
+
+const TIER_CHECKBOX_OPTIONS: { tier: PackageTierCode; subtitle: string }[] = [
+  { tier: "Tier 1", subtitle: "10 template" },
+  { tier: "Tier 2", subtitle: "20 template" },
+  { tier: "Tier 3", subtitle: "30 template" },
+];
 
 export default function AdminEditPackagePage() {
   const router = useRouter();
@@ -16,15 +30,15 @@ export default function AdminEditPackagePage() {
 
   const [pkg, setPkg] = useState<PackageItemData | null>(null);
 
-  // Form states matching Gambar 2
-  const [packageName, setPackageName] = useState("Package Pro");
-  const [tierCode, setTierCode] = useState<"Basic" | "Medium" | "Pro">("Pro");
-  const [price, setPrice] = useState("500.000");
+  const [packageName, setPackageName] = useState("Package Basic");
+  const [tierCode, setTierCode] = useState<PackageTierCode>("Tier 1");
+  const [price, setPrice] = useState("150.000");
   const [status, setStatus] = useState<"Aktif" | "Nonaktif">("Aktif");
-  const [description, setDescription] = useState("Untuk vendor volume tinggi");
-  const [quota, setQuota] = useState(20);
-  const [allowedTiers, setAllowedTiers] = useState<string[]>(["Basic", "Medium", "Pro"]);
-  const [isSavedToast, setIsSavedToast] = useState(false);
+  const [descriptions, setDescriptions] = useState<string[]>([
+    ...DEFAULT_PACKAGE_DESCRIPTIONS,
+  ]);
+  const [quota, setQuota] = useState(10);
+  const [allowedTiers, setAllowedTiers] = useState<PackageTierCode[]>(["Tier 1"]);
 
   useEffect(() => {
     const data = getPackageById(rawId);
@@ -34,9 +48,17 @@ export default function AdminEditPackagePage() {
       setTierCode(data.tierCode);
       setPrice(data.rawPrice.toLocaleString("id-ID"));
       setStatus(data.status);
-      setDescription(data.description);
+      setDescriptions(
+        data.descriptions && data.descriptions.length > 0
+          ? [...data.descriptions]
+          : [...DEFAULT_PACKAGE_DESCRIPTIONS]
+      );
       setQuota(data.quota);
-      setAllowedTiers(data.allowedTiers || ["Basic", "Medium", "Pro"]);
+      setAllowedTiers(
+        data.allowedTiers && data.allowedTiers.length > 0
+          ? sortPackageTiers(data.allowedTiers)
+          : ["Tier 1"]
+      );
     }
   }, [rawId]);
 
@@ -48,43 +70,85 @@ export default function AdminEditPackagePage() {
     );
   }
 
-  const toggleTier = (tier: string) => {
+  const toggleTier = (tier: PackageTierCode) => {
     if (allowedTiers.includes(tier)) {
       if (allowedTiers.length > 1) {
-        setAllowedTiers(allowedTiers.filter((t) => t !== tier));
+        setAllowedTiers(sortPackageTiers(allowedTiers.filter((t) => t !== tier)));
       }
     } else {
-      setAllowedTiers([...allowedTiers, tier]);
+      setAllowedTiers(sortPackageTiers([...allowedTiers, tier]));
     }
+  };
+
+  const handleDescriptionChange = (index: number, value: string) => {
+    setDescriptions((prev) => prev.map((item, idx) => (idx === index ? value : item)));
+  };
+
+  const handleAddDescription = () => {
+    setDescriptions((prev) => [...prev, ""]);
+  };
+
+  const handleRemoveDescription = (index: number) => {
+    setDescriptions((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev.filter((_, idx) => idx !== index);
+    });
   };
 
   const handleSave = () => {
     const numericPrice = parseInt(price.replace(/\D/g, ""), 10) || pkg.rawPrice;
     const cleanName = packageName.replace(/^Package\s+/i, "").trim() || pkg.name;
+    const sortedTiers = sortPackageTiers(allowedTiers);
+    const cleanedDescriptions = descriptions
+      .map((d) => d.trim())
+      .filter((d) => d.length > 0);
+    const finalDescriptions =
+      cleanedDescriptions.length > 0
+        ? cleanedDescriptions
+        : [...DEFAULT_PACKAGE_DESCRIPTIONS];
 
-    let tierTemplateLabel = "Level 1";
-    if (allowedTiers.includes("Pro")) {
-      tierTemplateLabel = "Semua tier";
-    } else if (allowedTiers.includes("Medium")) {
-      tierTemplateLabel = "Level 1 - 2";
+    const changedParts: string[] = [];
+    if (numericPrice !== pkg.rawPrice) {
+      changedParts.push(`harga menjadi Rp ${numericPrice.toLocaleString("id-ID")}`);
     }
+    if ((Number(quota) || 1) !== pkg.quota) {
+      changedParts.push(`quota menjadi ${Number(quota) || 1} invitation`);
+    }
+    if (tierCode !== pkg.tierCode) {
+      changedParts.push(`kode tier menjadi ${tierCode}`);
+    }
+    if (sortedTiers.join(",") !== (pkg.allowedTiers || []).join(",")) {
+      changedParts.push(`akses ${formatAllowedTiersBullet(sortedTiers, false)}`);
+    }
+    if (finalDescriptions.join("|") !== (pkg.descriptions || []).join("|")) {
+      changedParts.push("deskripsi package");
+    }
+
+    const changeSummaryTitle =
+      changedParts.length > 0
+        ? `Package ${cleanName}: ${changedParts.join(", ")} diperbarui`
+        : `Detail package ${cleanName} diperbarui`;
 
     const updated: PackageItemData = {
       ...pkg,
       name: cleanName,
-      tierCode: tierCode,
+      tierCode,
+      accessLevel: tierCode,
+      accessLevelSubtitle: formatAllowedTiersBullet(sortedTiers, false),
       priceText: `Rp ${numericPrice.toLocaleString("id-ID")}`,
       rawPrice: numericPrice,
-      pricePerUnit: `Rp ${(Math.round(numericPrice / (quota || 1))).toLocaleString("id-ID")} / undangan`,
-      status: status,
-      description: description,
+      pricePerUnit: `Rp ${Math.round(numericPrice / (quota || 1)).toLocaleString("id-ID")} / undangan`,
+      status,
+      descriptions: finalDescriptions,
+      description: finalDescriptions.join(" • "),
       quota: Number(quota) || 1,
-      tierTemplateLabel: tierTemplateLabel,
-      allowedTiers: allowedTiers,
+      tierTemplateLabel: formatTierTemplateLabel(sortedTiers),
+      allowedTiers: sortedTiers,
+      accessibleTemplates: buildAccessibleTemplates(sortedTiers),
       updatedAt: "Baru saja",
       history: [
         {
-          title: `Detail package ${cleanName} diperbarui`,
+          title: changeSummaryTitle,
           time: "Baru saja oleh Admin InviteU",
         },
         ...pkg.history,
@@ -92,20 +156,28 @@ export default function AdminEditPackagePage() {
     };
 
     updatePackage(updated);
-    setIsSavedToast(true);
+    showAppToast({
+      title: "Perubahan package berhasil disimpan",
+      subtitle: `Package ${cleanName} (${tierCode}) · Rp ${numericPrice.toLocaleString("id-ID")} telah diperbarui`,
+      variant: "success",
+    });
 
     setTimeout(() => {
       router.push(`/admin/packages/${pkg.id}`);
-    }, 800);
+    }, 600);
   };
 
-  // Format tier list for the live preview bullet
-  const formattedTiers =
-    allowedTiers.length === 3
-      ? "Basic, Medium, dan Pro"
-      : allowedTiers.length === 2
-      ? `${allowedTiers[0]} dan ${allowedTiers[1]}`
-      : allowedTiers[0] || "Basic";
+  const displayName = packageName.replace(/^Package\s+/i, "").trim() || pkg.name;
+  const numericPreviewPrice = parseInt(price.replace(/\D/g, ""), 10);
+  const formattedPreviewPrice = Number.isFinite(numericPreviewPrice) && numericPreviewPrice > 0
+    ? `Rp ${numericPreviewPrice.toLocaleString("id-ID")}`
+    : `Rp ${pkg.rawPrice.toLocaleString("id-ID")}`;
+
+  const allowedBullet = formatAllowedTiersBullet(allowedTiers, false);
+  const lockedBullet = formatLockedTiersBullet(allowedTiers, false);
+  const previewDescriptions = descriptions
+    .map((d) => d.trim())
+    .filter((d) => d.length > 0);
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
@@ -155,12 +227,12 @@ export default function AdminEditPackagePage() {
                 </label>
                 <select
                   value={tierCode}
-                  onChange={(e) => setTierCode(e.target.value as "Basic" | "Medium" | "Pro")}
+                  onChange={(e) => setTierCode(e.target.value as PackageTierCode)}
                   className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638] bg-white cursor-pointer"
                 >
-                  <option value="Basic">Basic</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Pro">Pro</option>
+                  <option value="Tier 1">Tier 1</option>
+                  <option value="Tier 2">Tier 2</option>
+                  <option value="Tier 3">Tier 3</option>
                 </select>
               </div>
             </div>
@@ -194,17 +266,50 @@ export default function AdminEditPackagePage() {
               </div>
             </div>
 
-            {/* Row 3: Deskripsi singkat */}
-            <div>
-              <label className="text-xs font-bold text-[#24140b] block mb-1">
-                Deskripsi singkat
-              </label>
-              <textarea
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
-              />
+            {/* Row 3: Deskripsi (multi-field + tambah field) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[#24140b] block">
+                  Deskripsi
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddDescription}
+                  className="text-[11px] font-bold text-[#24140b] bg-[#faf7f3] hover:bg-[#f5a638]/20 border border-[#e5e0db] px-2.5 py-1 rounded-none transition-colors cursor-pointer"
+                >
+                  + Tambah deskripsi
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {descriptions.map((desc, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={desc}
+                      onChange={(e) => handleDescriptionChange(idx, e.target.value)}
+                      placeholder={`Deskripsi ${idx + 1} (contoh: Undangan aktif 1 bulan sejak publish)`}
+                      className="flex-1 border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDescription(idx)}
+                      disabled={descriptions.length <= 1}
+                      title="Hapus deskripsi"
+                      className={`px-2.5 py-2 border text-xs font-bold rounded-none transition-colors shrink-0 ${
+                        descriptions.length <= 1
+                          ? "border-[#ece7e2] text-neutral-300 bg-neutral-50 cursor-not-allowed"
+                          : "border-[#e5e0db] text-neutral-500 hover:text-[#c5221f] hover:border-[#c5221f] bg-white cursor-pointer"
+                      }`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <span className="text-[11px] text-neutral-400 block font-normal">
+                Setiap baris deskripsi akan tampil sebagai poin keuntungan di kartu package Partner.
+              </span>
             </div>
           </div>
 
@@ -231,84 +336,41 @@ export default function AdminEditPackagePage() {
             </div>
           </div>
 
-          {/* Card 3: Template yang bisa diakses */}
+          {/* Card 3: Tier yang bisa dipakai */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-3">
             <h3 className="text-sm font-bold text-[#24140b]">
-              Template yang bisa diakses
+              Tier yang bisa dipakai
             </h3>
 
             <div className="space-y-2">
-              {/* Basic */}
-              <div
-                onClick={() => toggleTier("Basic")}
-                className="border border-[#e5e0db] rounded-none p-3 flex items-center gap-3 cursor-pointer hover:bg-[#faf7f3] transition-colors"
-              >
-                <div
-                  className={`w-4 h-4 rounded-none flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${
-                    allowedTiers.includes("Basic")
-                      ? "bg-[#24140b] border border-[#24140b]"
-                      : "bg-white border border-[#e5e0db]"
-                  }`}
-                >
-                  {allowedTiers.includes("Basic") && "✓"}
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-[#24140b] block">
-                    Basic
-                  </span>
-                  <span className="text-[11px] text-neutral-400 block font-normal">
-                    10 template
-                  </span>
-                </div>
-              </div>
-
-              {/* Medium */}
-              <div
-                onClick={() => toggleTier("Medium")}
-                className="border border-[#e5e0db] rounded-none p-3 flex items-center gap-3 cursor-pointer hover:bg-[#faf7f3] transition-colors"
-              >
-                <div
-                  className={`w-4 h-4 rounded-none flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${
-                    allowedTiers.includes("Medium")
-                      ? "bg-[#24140b] border border-[#24140b]"
-                      : "bg-white border border-[#e5e0db]"
-                  }`}
-                >
-                  {allowedTiers.includes("Medium") && "✓"}
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-[#24140b] block">
-                    Medium
-                  </span>
-                  <span className="text-[11px] text-neutral-400 block font-normal">
-                    20 template
-                  </span>
-                </div>
-              </div>
-
-              {/* Pro */}
-              <div
-                onClick={() => toggleTier("Pro")}
-                className="border border-[#e5e0db] rounded-none p-3 flex items-center gap-3 cursor-pointer hover:bg-[#faf7f3] transition-colors"
-              >
-                <div
-                  className={`w-4 h-4 rounded-none flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${
-                    allowedTiers.includes("Pro")
-                      ? "bg-[#24140b] border border-[#24140b]"
-                      : "bg-white border border-[#e5e0db]"
-                  }`}
-                >
-                  {allowedTiers.includes("Pro") && "✓"}
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-[#24140b] block">
-                    Pro
-                  </span>
-                  <span className="text-[11px] text-neutral-400 block font-normal">
-                    30 template
-                  </span>
-                </div>
-              </div>
+              {TIER_CHECKBOX_OPTIONS.map((item) => {
+                const isChecked = allowedTiers.includes(item.tier);
+                return (
+                  <div
+                    key={item.tier}
+                    onClick={() => toggleTier(item.tier)}
+                    className="border border-[#e5e0db] rounded-none p-3 flex items-center gap-3 cursor-pointer hover:bg-[#faf7f3] transition-colors"
+                  >
+                    <div
+                      className={`w-4 h-4 rounded-none flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${
+                        isChecked
+                          ? "bg-[#24140b] border border-[#24140b]"
+                          : "bg-white border border-[#e5e0db]"
+                      }`}
+                    >
+                      {isChecked && "✓"}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-[#24140b] block">
+                        {item.tier}
+                      </span>
+                      <span className="text-[11px] text-neutral-400 block font-normal">
+                        {item.subtitle}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -317,57 +379,97 @@ export default function AdminEditPackagePage() {
         {/* RIGHT COLUMN: 4 of 12 cols (~35%)                            */}
         {/* ============================================================ */}
         <div className="lg:col-span-4 space-y-3.5 sm:space-y-4">
-          {/* Card 1: Pratinjau untuk Partner */}
+          {/* Card 1: Pratinjau untuk Partner (Exact Partner Card Design) */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-3">
             <h3 className="text-sm font-bold text-[#24140b]">
               Pratinjau untuk Partner
             </h3>
 
-            {/* Orange Card Preview Matching Gambar 2 Exactly */}
-            <div className="bg-[#f5a638] rounded-none p-5 sm:p-6 text-[#24140b] space-y-4 shadow-none">
-              <div>
-                <h4 className="text-2xl font-black text-[#24140b] tracking-tight">
-                  {tierCode}
-                </h4>
-                <p className="text-xs text-[#24140b]/80 font-medium mt-0.5">
-                  {description || "Untuk vendor volume tinggi"}
-                </p>
-              </div>
+            <div className="bg-[#faf7f2] border border-[#eee7de] p-3.5 sm:p-4">
+              <div className="bg-white border border-[#ece4da] rounded-[4px] p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold tracking-wider uppercase text-[#8c827a]">
+                      {tierCode.toUpperCase()}
+                    </span>
+                    {status === "Nonaktif" && (
+                      <span className="bg-neutral-200 text-neutral-700 text-[10px] font-bold px-2 py-0.5 rounded-[4px]">
+                        Nonaktif
+                      </span>
+                    )}
+                  </div>
 
-              <div className="text-2xl sm:text-3xl font-black text-[#24140b] tracking-tight">
-                Rp {price || "500.000"}
-              </div>
+                  <h4 className="font-serif text-lg font-bold text-[#24140b] mt-0.5">
+                    {displayName}
+                  </h4>
 
-              {/* Bullet Features */}
-              <div className="space-y-2 text-xs font-semibold text-[#24140b]">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#24140b] shrink-0" />
-                  <span>{quota} invitation</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#24140b] shrink-0" />
-                  <span>Template {formattedTiers}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#24140b] shrink-0" />
-                  <span>Add-on Video Greeting tersedia</span>
-                </div>
-              </div>
+                  <div className="mt-2.5 flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-2xl font-extrabold tracking-tight text-[#24140b]">
+                      {formattedPreviewPrice}
+                    </span>
+                    <span className="text-[11px] text-[#8c827a] font-normal">
+                      sekali bayar
+                    </span>
+                  </div>
 
-              {/* 2 Buttons Inside Orange Card: Pilih Package & Lihat Detail */}
-              <div className="flex items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  className="flex-1 bg-[#24140b] hover:bg-black text-white text-xs font-bold py-2.5 px-3 rounded-none transition-colors shadow-2xs text-center cursor-pointer"
-                >
-                  Pilih Package
-                </button>
-                <button
-                  type="button"
-                  className="flex-1 bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold py-2.5 px-3 rounded-none transition-colors shadow-2xs text-center cursor-pointer"
-                >
-                  Lihat Detail
-                </button>
+                  <div className="border-t border-[#ece3d8] my-4" />
+
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-2xl font-extrabold tracking-tight text-[#24140b]">
+                      {quota || 0}
+                    </span>
+                    <span className="text-[11px] text-[#7c6f65] font-normal">
+                      quota publish
+                    </span>
+                  </div>
+
+                  <div className="border-t border-[#ece3d8] my-4" />
+
+                  <ul className="space-y-2.5 text-xs">
+                    {/* First checkmark: Tier yang bisa dipakai */}
+                    <li className="flex items-start gap-2.5 text-[#24140b]">
+                      <span className="text-xs font-bold leading-snug shrink-0 text-[#24140b]">
+                        ✓
+                      </span>
+                      <span className="leading-snug">{allowedBullet}</span>
+                    </li>
+
+                    {/* Locked tiers preview bullet when not all 3 tiers checked */}
+                    {lockedBullet && (
+                      <li className="flex items-start gap-2.5 text-[#9a9087]">
+                        <span className="text-xs font-bold leading-snug shrink-0 text-[#b0a69d]">
+                          ✓
+                        </span>
+                        <span className="leading-snug">{lockedBullet}</span>
+                      </li>
+                    )}
+
+                    {/* Dynamic description bullets */}
+                    {previewDescriptions.map((desc, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-[#24140b]">
+                        <span className="text-xs font-bold leading-snug shrink-0 text-[#24140b]">
+                          ✓
+                        </span>
+                        <span className="leading-snug">{desc}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="space-y-2.5 mt-6">
+                  <button
+                    type="button"
+                    className="block w-full text-center bg-white hover:bg-[#faf6f0] border border-[#3b2111] text-[#24140b] text-xs font-bold py-2.5 rounded-[4px] transition-colors cursor-pointer"
+                  >
+                    Lihat template
+                  </button>
+                  <button
+                    type="button"
+                    className="block w-full text-center bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold py-2.5 rounded-[4px] transition-colors cursor-pointer"
+                  >
+                    Pilih package
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -398,7 +500,7 @@ export default function AdminEditPackagePage() {
 
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-neutral-500">Terakhir diubah</span>
-                <span className="font-bold text-[#24140b]">12 Nov 2026</span>
+                <span className="font-bold text-[#24140b]">{pkg.updatedAt}</span>
               </div>
             </div>
           </div>
@@ -430,14 +532,6 @@ export default function AdminEditPackagePage() {
           </button>
         </div>
       </div>
-
-      {/* Toast Notification */}
-      {isSavedToast && (
-        <div className="fixed bottom-6 right-6 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs font-bold animate-fadeIn z-50 flex items-center gap-2">
-          <span className="text-emerald-400">✓</span>
-          <span>Perubahan package berhasil disimpan!</span>
-        </div>
-      )}
     </div>
   );
 }

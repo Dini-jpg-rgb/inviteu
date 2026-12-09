@@ -37,6 +37,7 @@ import {
   sanitizeTierCopy,
 } from "./utils/tierUtils";
 import { normalizeDesignerStatus } from "./components/DesignerStatusTag";
+import { submitDesignerTemplateToAdmin } from "@/lib/template-workflow-bridge";
 
 export interface SubmissionHistoryItem {
   id: string;
@@ -654,11 +655,72 @@ export function DesignerTemplatesProvider({
     nextId.current = maxId + 1;
   }, []);
 
-  // Deduplicated one-time hydration on first mount
+  // Deduplicated one-time hydration on first mount + cross-tab/cross-role sync listener
   useEffect(() => {
+    const syncFromLatestLocalCache = () => {
+      const cached = loadTemplatesFromLocalStorageCache();
+      if (!cached || cached.length === 0) return;
+
+      setTemplates((prev) => {
+        const prevMap = new Map(prev.map((item) => [item.id, item]));
+        const cachedIds = new Set(cached.map((c) => c.id));
+        const merged = cached.map((cachedItem) => {
+          const existing = prevMap.get(cachedItem.id);
+          if (!existing) return normalizeLoadedTemplate(cachedItem);
+          const cachedTime = new Date(cachedItem.updated_at || 0).getTime();
+          const existingTime = new Date(existing.updated_at || 0).getTime();
+          if (cachedTime >= existingTime) {
+            return normalizeLoadedTemplate({
+              ...existing,
+              ...cachedItem,
+              combinedRawHtml:
+                existing.combinedRawHtml ?? cachedItem.combinedRawHtml,
+              initialCombinedRawHtml:
+                existing.initialCombinedRawHtml ??
+                cachedItem.initialCombinedRawHtml,
+              combinedRawCss: existing.combinedRawCss ?? cachedItem.combinedRawCss,
+              builderDocument:
+                existing.builderDocument ?? cachedItem.builderDocument,
+              photoOverrides: existing.photoOverrides ?? cachedItem.photoOverrides,
+            });
+          }
+          return existing;
+        });
+
+        // Keep any newly added in-memory templates not yet in cache
+        prev.forEach((p) => {
+          if (!cachedIds.has(p.id)) {
+            merged.unshift(p);
+          }
+        });
+
+        inMemoryTemplatesCache = merged;
+        return merged;
+      });
+    };
+
+    const handleStorageEvent = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_designer_templates_cache_v3") {
+        syncFromLatestLocalCache();
+      }
+    };
+
+    window.addEventListener(
+      "inviteu_designer_templates_updated",
+      syncFromLatestLocalCache
+    );
+    window.addEventListener("storage", handleStorageEvent);
+
     if (isMemoryCacheInitialized && inMemoryTemplatesCache) {
+      syncFromLatestLocalCache();
       computeNextId(inMemoryTemplatesCache);
-      return;
+      return () => {
+        window.removeEventListener(
+          "inviteu_designer_templates_updated",
+          syncFromLatestLocalCache
+        );
+        window.removeEventListener("storage", handleStorageEvent);
+      };
     }
 
     let active = true;
@@ -699,6 +761,11 @@ export function DesignerTemplatesProvider({
 
     return () => {
       active = false;
+      window.removeEventListener(
+        "inviteu_designer_templates_updated",
+        syncFromLatestLocalCache
+      );
+      window.removeEventListener("storage", handleStorageEvent);
     };
   }, [computeNextId]);
 
@@ -957,6 +1024,7 @@ export function DesignerTemplatesProvider({
   const submitForReview = useCallback(
     (id: number, note?: string) => {
       const timestamp = new Date().toISOString();
+      let submittedTemplate: LocalDesignerTemplate | null = null;
       mutateTemplates((current) =>
         current.map((template) => {
           const st = normalizeDesignerStatus(template.status);
@@ -975,17 +1043,23 @@ export function DesignerTemplatesProvider({
                   : "Diajukan untuk peninjauan Admin."),
             };
 
-            return {
+            const nextTemplate: LocalDesignerTemplate = {
               ...template,
               status: "in_review",
               rejection_note: null,
               updated_at: timestamp,
               submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
             };
+            submittedTemplate = nextTemplate;
+            return nextTemplate;
           }
           return template;
         })
       );
+
+      if (submittedTemplate) {
+        submitDesignerTemplateToAdmin(submittedTemplate);
+      }
     },
     [mutateTemplates]
   );
@@ -1001,6 +1075,7 @@ export function DesignerTemplatesProvider({
       submitImmediately = true
     ) => {
       const timestamp = new Date().toISOString();
+      let resubmittedTemplate: LocalDesignerTemplate | null = null;
       mutateTemplates((current) =>
         current.map((template) => {
           if (template.id !== targetId) return template;
@@ -1019,7 +1094,7 @@ export function DesignerTemplatesProvider({
               : `Upload ulang (v${nextVersion}) disimpan sebagai Draft.`,
           };
 
-          return {
+          const nextTemplate: LocalDesignerTemplate = {
             ...template,
             ...updatedPayload,
             id: template.id,
@@ -1036,8 +1111,16 @@ export function DesignerTemplatesProvider({
             updated_at: timestamp,
             submissionHistory: [historyEntry, ...(template.submissionHistory || [])],
           };
+          if (submitImmediately) {
+            resubmittedTemplate = nextTemplate;
+          }
+          return nextTemplate;
         })
       );
+
+      if (submitImmediately && resubmittedTemplate) {
+        submitDesignerTemplateToAdmin(resubmittedTemplate, { isReupload: true });
+      }
     },
     [mutateTemplates]
   );
@@ -1237,6 +1320,9 @@ export function DesignerTemplatesProvider({
           direct,
           ...current.filter((t) => t.id !== direct.id),
         ]);
+        if (normalizeDesignerStatus(direct.status) === "in_review") {
+          submitDesignerTemplateToAdmin(direct);
+        }
         return direct.id;
       }
 

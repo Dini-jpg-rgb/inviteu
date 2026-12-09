@@ -1,17 +1,66 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { AdminTemplateItem } from "../data";
 import { MogranLauraInvitation } from "@/app/(designer)/designer/templates/components/MogranLauraInvitation";
 import { BaliTropicalInvitation } from "@/app/(designer)/designer/templates/components/BaliTropicalInvitation";
 import { EmeraldGoldBasicInvitation } from "@/app/(designer)/designer/templates/components/EmeraldGoldBasicInvitation";
 import { JavaneseElegantInvitation } from "@/app/(partner)/templates/components/JavaneseElegantInvitation";
+import { LocalDesignerTemplate } from "@/app/(designer)/designer/DesignerTemplatesContext";
+import {
+  loadTemplatesFromIndexedDB,
+  loadTemplatesFromLocalStorageCache,
+} from "@/lib/designer-storage";
+
+const UnifiedTemplatePreview = dynamic(
+  () =>
+    import("@/components/designer/preview/UnifiedTemplatePreview").then(
+      (m) => m.UnifiedTemplatePreview
+    ),
+  { ssr: false }
+);
 
 interface AdminPhoneMockupProps {
   template: AdminTemplateItem;
 }
 
 export function AdminPhoneMockup({ template }: AdminPhoneMockupProps) {
+  const [designerTemplate, setDesignerTemplate] =
+    useState<LocalDesignerTemplate | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const matchTarget = (list: LocalDesignerTemplate[] | null) => {
+      if (!list || list.length === 0) return null;
+      return (
+        list.find(
+          (item) =>
+            (template.designerTemplateId !== undefined &&
+              item.id === template.designerTemplateId) ||
+            (template.designerSlug && item.slug === template.designerSlug)
+        ) || null
+      );
+    };
+
+    if (template.designerTemplateId || template.designerSlug) {
+      const fast = matchTarget(loadTemplatesFromLocalStorageCache());
+      if (fast && active) setDesignerTemplate(fast);
+
+      loadTemplatesFromIndexedDB().then((idbList) => {
+        if (!active) return;
+        const rich = matchTarget(idbList);
+        if (rich) setDesignerTemplate(rich);
+      });
+    } else {
+      setDesignerTemplate(null);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [template.designerTemplateId, template.designerSlug, template.id]);
+
   const isTraditional =
     template.id === "traditional" ||
     template.theme === "Traditional" ||
@@ -57,9 +106,23 @@ export function AdminPhoneMockup({ template }: AdminPhoneMockupProps) {
             </div>
           </div>
 
-          {/* Truly Scrollable Invitation Content inside Phone Screen (Same as Partner) */}
+          {/* Truly Scrollable Invitation Content inside Phone Screen */}
           <div className="flex-1 w-full overflow-y-auto overflow-x-hidden relative scrollbar-none pt-8 pb-10 select-text">
-            {isJavanese ? (
+            {designerTemplate ? (
+              <UnifiedTemplatePreview
+                template={designerTemplate}
+                device="mobile"
+                simulationData={designerTemplate.defaultSimulationData}
+                photoOverrides={designerTemplate.photoOverrides}
+                mapOverrides={designerTemplate.mapOverrides}
+                videoGreetingMode="disabled"
+                audioUrl={
+                  designerTemplate.audioUrl ||
+                  designerTemplate.backgroundMusic?.url
+                }
+                className="w-full min-h-full bg-white p-0"
+              />
+            ) : isJavanese ? (
               <JavaneseElegantInvitation />
             ) : isEmerald ? (
               <EmeraldGoldBasicInvitation />

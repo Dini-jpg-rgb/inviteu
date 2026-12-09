@@ -2,10 +2,14 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   PackageItemData,
+  DEFAULT_PACKAGE_DESCRIPTIONS,
+  buildAccessibleTemplates,
   getPackagesFromStorage,
   savePackagesToStorage,
+  updatePackage,
   RECENT_PACKAGE_CHANGES,
 } from "./data";
 
@@ -18,6 +22,8 @@ export default function AdminPackagesPage() {
   const [newPkgName, setNewPkgName] = useState("");
   const [newPkgQuota, setNewPkgQuota] = useState(10);
   const [newPkgPrice, setNewPkgPrice] = useState("200.000");
+  const [statusModalPkg, setStatusModalPkg] = useState<PackageItemData | null>(null);
+  const [deactivateReason, setDeactivateReason] = useState("");
 
   const loadPackages = () => {
     setPackages(getPackagesFromStorage());
@@ -39,24 +45,52 @@ export default function AdminPackagesPage() {
       return (
         p.name.toLowerCase().includes(q) ||
         p.tierCode.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q)
+        p.description.toLowerCase().includes(q) ||
+        (p.descriptions || []).some((d) => d.toLowerCase().includes(q))
       );
     }
     return true;
   });
 
-  // Archive / toggle status
-  const handleArchive = (id: string) => {
-    const updated = packages.map((p) => {
-      if (p.id === id) {
-        return {
-          ...p,
-          status: (p.status === "Aktif" ? "Nonaktif" : "Aktif") as "Aktif" | "Nonaktif",
-        };
-      }
-      return p;
+  // Open Nonaktifkan / Aktifkan confirmation modal (matching detail page)
+  const openStatusModal = (pkg: PackageItemData) => {
+    setStatusModalPkg(pkg);
+    setDeactivateReason("");
+  };
+
+  const handleConfirmToggleStatus = () => {
+    if (!statusModalPkg) return;
+    const isDeactivating = statusModalPkg.status === "Aktif";
+    const newStatus: "Aktif" | "Nonaktif" = isDeactivating ? "Nonaktif" : "Aktif";
+    const updatedHistory = [
+      {
+        title: `Package ${statusModalPkg.name} ${
+          isDeactivating ? "dinonaktifkan" : "diaktifkan kembali"
+        }${isDeactivating && deactivateReason.trim() ? `: ${deactivateReason.trim()}` : ""}`,
+        time: "Baru saja oleh Admin InviteU",
+      },
+      ...statusModalPkg.history,
+    ];
+
+    updatePackage({
+      ...statusModalPkg,
+      status: newStatus,
+      updatedAt: "Baru saja",
+      history: updatedHistory,
     });
-    savePackagesToStorage(updated);
+
+    showAppToast({
+      title: isDeactivating
+        ? `Package ${statusModalPkg.name} dinonaktifkan`
+        : `Package ${statusModalPkg.name} diaktifkan kembali`,
+      subtitle: isDeactivating
+        ? "Package tidak lagi tersedia untuk pembelian baru oleh Partner"
+        : "Package kini kembali tersedia dan dapat dibeli oleh Partner",
+      variant: isDeactivating ? "warning" : "success",
+    });
+
+    setStatusModalPkg(null);
+    setDeactivateReason("");
   };
 
   // Add new package
@@ -69,26 +103,22 @@ export default function AdminPackagesPage() {
       id: "pro",
       name: newPkgName.trim(),
       tagline: "Paket kustom baru",
-      tierCode: "Pro",
-      accessLevel: "Level 2",
-      accessLevelSubtitle: "Template Level 1-2",
+      tierCode: "Tier 3",
+      accessLevel: "Tier 3",
+      accessLevelSubtitle: "Template Tier 1 dan 2",
       quota: Number(newPkgQuota) || 10,
       priceText: `Rp ${numericPrice.toLocaleString("id-ID")}`,
       rawPrice: numericPrice,
       pricePerUnit: `Rp ${(Math.round(numericPrice / (newPkgQuota || 1))).toLocaleString("id-ID")} / undangan`,
       activePartners: 0,
       status: "Aktif",
-      description: "Package baru yang ditambahkan oleh Administrator",
+      description: DEFAULT_PACKAGE_DESCRIPTIONS.join(" • "),
+      descriptions: [...DEFAULT_PACKAGE_DESCRIPTIONS],
       createdAt: "27 Nov 2026",
       updatedAt: "27 Nov 2026",
-      tierTemplateLabel: "Level 1 - 2",
-      allowedTiers: ["Basic", "Medium"],
-      accessibleTemplates: [
-        {
-          level: "Basic (6)",
-          templates: ["Basic 1", "Basic 2", "Basic 3", "Basic 4", "Basic 5", "Basic 6"],
-        },
-      ],
+      tierTemplateLabel: "Tier 1 dan 2",
+      allowedTiers: ["Tier 1", "Tier 2"],
+      accessibleTemplates: buildAccessibleTemplates(["Tier 1", "Tier 2"]),
       partners: [],
       history: [
         {
@@ -99,6 +129,11 @@ export default function AdminPackagesPage() {
     };
 
     savePackagesToStorage([...packages, newPkg]);
+    showAppToast({
+      title: `Package ${newPkg.name} berhasil ditambahkan`,
+      subtitle: `${newPkg.priceText} · ${newPkg.quota} invitation publish`,
+      variant: "success",
+    });
     setIsAddModalOpen(false);
     setNewPkgName("");
   };
@@ -161,7 +196,7 @@ export default function AdminPackagesPage() {
             Total package
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            3
+            {packages.length || 3}
           </div>
         </div>
 
@@ -171,7 +206,7 @@ export default function AdminPackagesPage() {
             Package aktif
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            3
+            {packages.length > 0 ? packages.filter((p) => p.status === "Aktif").length : 3}
           </div>
         </div>
 
@@ -330,13 +365,17 @@ export default function AdminPackagesPage() {
                         Edit
                       </Link>
 
-                      {/* Arsipkan Button */}
+                      {/* Nonaktifkan / Aktifkan Button */}
                       <button
                         type="button"
-                        onClick={() => handleArchive(pkg.id)}
-                        className="bg-[#24140b] hover:bg-black text-white rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                        onClick={() => openStatusModal(pkg)}
+                        className={`rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs cursor-pointer ${
+                          pkg.status === "Aktif"
+                            ? "bg-[#24140b] hover:bg-black text-white"
+                            : "bg-[#15803d] hover:bg-[#166534] text-white"
+                        }`}
                       >
-                        {pkg.status === "Aktif" ? "Arsipkan" : "Aktifkan"}
+                        {pkg.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
                       </button>
                     </div>
                   </td>
@@ -362,91 +401,73 @@ export default function AdminPackagesPage() {
               <thead>
                 <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
                   <th className="py-2.5 px-3.5 text-center">Jenis Package</th>
-                  <th className="py-2.5 px-3.5 text-center">Basic</th>
-                  <th className="py-2.5 px-3.5 text-center">Medium</th>
-                  <th className="py-2.5 px-3.5 text-center">Pro</th>
+                  {packages.slice(0, 3).map((p) => (
+                    <th key={p.id} className="py-2.5 px-3.5 text-center">
+                      {p.name}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
                 {/* Quota invitation */}
                 <tr className="hover:bg-[#faf7f3] transition-colors">
                   <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Quota invitation</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">10</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">15</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">20</td>
+                  {packages.slice(0, 3).map((p) => (
+                    <td key={p.id} className="py-2.5 px-3.5 font-bold text-[#24140b]">
+                      {p.quota}
+                    </td>
+                  ))}
                 </tr>
 
                 {/* Harga (sementara) */}
                 <tr className="hover:bg-[#faf7f3] transition-colors">
                   <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Harga (sementara)</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 150.000</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 250.000</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 500.000</td>
+                  {packages.slice(0, 3).map((p) => (
+                    <td key={p.id} className="py-2.5 px-3.5 font-bold text-[#24140b]">
+                      {p.priceText}
+                    </td>
+                  ))}
                 </tr>
 
                 {/* Harga per undangan */}
                 <tr className="hover:bg-[#faf7f3] transition-colors">
                   <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Harga per undangan</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 15.000</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 16.700</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Rp 25.000</td>
+                  {packages.slice(0, 3).map((p) => (
+                    <td key={p.id} className="py-2.5 px-3.5 font-bold text-[#24140b]">
+                      {p.pricePerUnit.replace(/\s*\/\s*undangan$/i, "")}
+                    </td>
+                  ))}
                 </tr>
 
-                {/* Level akses template */}
+                {/* Kode tier */}
                 <tr className="hover:bg-[#faf7f3] transition-colors">
-                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Level akses template</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 1</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 2</td>
-                  <td className="py-2.5 px-3.5 font-bold text-[#24140b]">Level 3</td>
+                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Kode tier</td>
+                  {packages.slice(0, 3).map((p) => (
+                    <td key={p.id} className="py-2.5 px-3.5 font-bold text-[#24140b]">
+                      {p.tierCode}
+                    </td>
+                  ))}
                 </tr>
 
-                {/* Template Level 1 */}
-                <tr className="hover:bg-[#faf7f3] transition-colors">
-                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 1</td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                </tr>
-
-                {/* Template Level 2 */}
-                <tr className="hover:bg-[#faf7f3] transition-colors">
-                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 2</td>
-                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                </tr>
-
-                {/* Template Level 3 */}
-                <tr className="hover:bg-[#faf7f3] transition-colors">
-                  <td className="py-2.5 px-3.5 text-neutral-600 font-medium">Template Level 3</td>
-                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
-                  <td className="py-2.5 px-3.5 text-neutral-400 font-normal">Terkunci</td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
-                      ✓
-                    </span>
-                  </td>
-                </tr>
+                {/* Template Tier 1, 2, 3 */}
+                {(["Tier 1", "Tier 2", "Tier 3"] as const).map((tier) => (
+                  <tr key={tier} className="hover:bg-[#faf7f3] transition-colors">
+                    <td className="py-2.5 px-3.5 text-neutral-600 font-medium">
+                      Template {tier}
+                    </td>
+                    {packages.slice(0, 3).map((p) => (
+                      <td key={p.id} className="py-2.5 px-3.5">
+                        {p.allowedTiers.includes(tier) ? (
+                          <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                            ✓
+                          </span>
+                        ) : (
+                          <span className="text-neutral-400 font-normal">Terkunci</span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -557,6 +578,94 @@ export default function AdminPackagesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 6. MODAL NONAKTIFKAN / AKTIFKAN PACKAGE (SAMA DENGAN DETAIL)   */}
+      {/* ============================================================== */}
+      {statusModalPkg && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
+          <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-[#24140b]">
+                {statusModalPkg.status === "Aktif"
+                  ? `Nonaktifkan package ${statusModalPkg.name}?`
+                  : `Aktifkan kembali package ${statusModalPkg.name}?`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setStatusModalPkg(null)}
+                className="text-neutral-400 hover:text-neutral-800 text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {statusModalPkg.status === "Aktif" ? (
+              <>
+                <div className="space-y-2 text-xs text-neutral-600">
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Package tidak lagi bisa dibeli oleh Partner baru.</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Riwayat transaksi dan data package tidak dihapus.</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
+                    <p>Package bisa diaktifkan kembali kapan saja.</p>
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <label className="text-xs font-bold text-[#24140b] block mb-1">
+                    Alasan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: package diganti dengan tier baru"
+                    value={deactivateReason}
+                    onChange={(e) => setDeactivateReason(e.target.value)}
+                    className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2 text-xs text-neutral-600">
+                <div className="flex items-start gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
+                  <p>Package akan kembali tersedia dan bisa dibeli oleh Partner.</p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
+                  <p>Pengaturan harga, kuota, dan tier template tetap sesuai konfigurasi terakhir.</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-3">
+              <button
+                type="button"
+                onClick={() => setStatusModalPkg(null)}
+                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-5 py-2 rounded-none transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmToggleStatus}
+                className={`text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer ${
+                  statusModalPkg.status === "Aktif"
+                    ? "bg-[#c5221f] hover:bg-[#b01e1b]"
+                    : "bg-[#15803d] hover:bg-[#166534]"
+                }`}
+              >
+                {statusModalPkg.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
+              </button>
+            </div>
           </div>
         </div>
       )}

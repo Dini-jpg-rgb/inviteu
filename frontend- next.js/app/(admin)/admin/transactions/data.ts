@@ -441,6 +441,252 @@ export function getAdminTransactionById(id: string): AdminTransactionItem | unde
   );
 }
 
+function formatNowShortId(): string {
+  const now = new Date();
+  const datePart = now.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return `${datePart}, ${hh}.${mm}`;
+}
+
+function formatNowLogTime(): string {
+  const now = new Date();
+  const datePart = now.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+  });
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return `${datePart} ${hh}.${mm}`;
+}
+
+function readActivePartnerIdentity(): { name: string; email: string } {
+  if (typeof window === "undefined") {
+    return { name: "Undiksha Team", email: "partner@inviteu.id" };
+  }
+  let name = "Undiksha Team";
+  let email = "partner@inviteu.id";
+  try {
+    const savedName = localStorage.getItem("inviteu_partner_name");
+    if (savedName && savedName.trim()) name = savedName.trim();
+    const rawUser = localStorage.getItem("inviteu_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (parsed?.email) email = String(parsed.email);
+      if (!savedName && parsed?.name) name = String(parsed.name);
+    }
+  } catch {
+    // ignore
+  }
+  return { name, email };
+}
+
+export function upsertPartnerTransactionToAdmin(params: {
+  orderId: string;
+  item: string;
+  itemType: "Package" | "Add-on";
+  nominal: number;
+  nominalFormatted: string;
+  metode: string;
+  nomorVa?: string;
+  status: MidtransStatus;
+  invoiceReceiptNumber?: string;
+  note?: string;
+}): void {
+  if (typeof window === "undefined") return;
+  const list = getAdminTransactions();
+  const identity = readActivePartnerIdentity();
+  const cleanOrder = params.orderId.trim();
+  const baseCode = cleanOrder.replace(/^(INV-|REC-|ORD-)/i, "");
+  const timeNow = formatNowShortId();
+  const logTime = formatNowLogTime();
+
+  const statusLabelMap: Record<MidtransStatus, MidtransStatusLabel> = {
+    pending: "Menunggu",
+    settlement: "Berhasil",
+    deny: "Ditolak",
+    expire: "Kedaluwarsa",
+  };
+
+  const existingIdx = list.findIndex(
+    (t) =>
+      t.id.toLowerCase() === cleanOrder.toLowerCase() ||
+      (t.invoiceReceiptNumber || "").toLowerCase().includes(cleanOrder.toLowerCase()) ||
+      (baseCode.length >= 4 &&
+        (t.invoiceReceiptNumber || "").toLowerCase().includes(baseCode.toLowerCase()))
+  );
+
+  if (existingIdx >= 0) {
+    const existing = list[existingIdx];
+    const logDot: TransactionNotificationLog["dot"] =
+      params.status === "settlement"
+        ? "green"
+        : params.status === "pending"
+        ? "orange"
+        : params.status === "deny"
+        ? "red"
+        : "gray";
+
+    const updated: AdminTransactionItem = {
+      ...existing,
+      status: params.status,
+      statusLabel: statusLabelMap[params.status],
+      metode: params.metode || existing.metode,
+      nominal: params.nominal || existing.nominal,
+      nominalFormatted: params.nominalFormatted || existing.nominalFormatted,
+      waktuPembayaran:
+        params.status === "settlement" ? timeNow : existing.waktuPembayaran,
+      fraudStatus:
+        params.status === "settlement" ? "accept" : existing.fraudStatus,
+      invoiceReceiptNumber:
+        params.invoiceReceiptNumber || existing.invoiceReceiptNumber,
+      alasan:
+        params.status === "expire"
+          ? params.note || "Pembayaran dibatalkan oleh partner"
+          : existing.alasan,
+      riwayatNotifikasi: [
+        ...existing.riwayatNotifikasi,
+        {
+          time: logTime,
+          text:
+            params.note ||
+            `Status diperbarui menjadi ${statusLabelMap[params.status]} (${params.status})`,
+          dot: logDot,
+        },
+      ],
+    };
+
+    list[existingIdx] = updated;
+  } else {
+    const ordNumber = `ORD-${cleanOrder.replace(/^(INV-|REC-)/i, "")}`;
+    const logDot: TransactionNotificationLog["dot"] =
+      params.status === "settlement"
+        ? "green"
+        : params.status === "pending"
+        ? "orange"
+        : params.status === "deny"
+        ? "red"
+        : "gray";
+
+    const newItem: AdminTransactionItem = {
+      id: ordNumber,
+      midtransId: `mid-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}`,
+      partner: identity.name,
+      partnerEmail: identity.email,
+      item: params.item,
+      itemType: params.itemType,
+      nominal: params.nominal,
+      nominalFormatted: params.nominalFormatted,
+      metode: params.metode,
+      nomorVa: params.nomorVa,
+      waktu: timeNow,
+      waktuPembayaran: params.status === "settlement" ? timeNow : undefined,
+      batasPembayaran: params.status === "pending" ? "24 jam sejak order" : undefined,
+      fraudStatus: params.status === "settlement" ? "accept" : undefined,
+      invoiceReceiptNumber: params.invoiceReceiptNumber || cleanOrder,
+      status: params.status,
+      statusLabel: statusLabelMap[params.status],
+      alasan: params.status === "expire" ? params.note : undefined,
+      riwayatNotifikasi: [
+        {
+          time: logTime,
+          text:
+            params.note ||
+            (params.status === "settlement"
+              ? `Pembayaran diterima (${params.metode})`
+              : `Order dibuat, menunggu pembayaran (${params.metode})`),
+          dot: logDot,
+        },
+      ],
+    };
+
+    list.unshift(newItem);
+  }
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    window.dispatchEvent(new Event("inviteu_admin_transactions_updated"));
+  } catch (err) {
+    console.error("Failed to upsert partner transaction to admin:", err);
+  }
+}
+
+function syncSettledAdminTransactionToPartner(tx: AdminTransactionItem): void {
+  if (typeof window === "undefined") return;
+  try {
+    const rawInvoices = localStorage.getItem("inviteu_partner_invoices_v4");
+    if (!rawInvoices) return;
+    const invoices = JSON.parse(rawInvoices);
+    if (!Array.isArray(invoices)) return;
+
+    const txRef = (tx.invoiceReceiptNumber || tx.id).toLowerCase();
+    let changed = false;
+    let addedQuota = 0;
+    let upgradedPkg: string | null = null;
+
+    const now = new Date();
+    const fullDateStr = now.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const nextInvoices = invoices.map((inv: Record<string, unknown>) => {
+      const invId = String(inv?.id || "");
+      const invCode = invId.replace(/^(INV-|REC-)/i, "").toLowerCase();
+      const txCode = tx.id.replace(/^ORD-/i, "").toLowerCase();
+      const matches =
+        invId.toLowerCase() === txRef ||
+        txRef.includes(invId.toLowerCase()) ||
+        (invCode.length >= 4 && invCode === txCode);
+
+      if (matches && inv?.status === "unpaid") {
+        changed = true;
+        addedQuota += Number(inv?.quotaAdded || 0);
+        if (typeof inv?.packageId === "string") {
+          upgradedPkg = inv.packageId;
+        }
+        const newId = invId.startsWith("INV-") ? invId.replace("INV-", "REC-") : invId;
+        return {
+          ...inv,
+          id: newId,
+          docType: "receipt",
+          status: "paid",
+          statusLabel: "Lunas",
+          paidAt: fullDateStr,
+          notes: "Pembayaran telah diverifikasi oleh Admin (Midtrans Settlement).",
+        };
+      }
+      return inv;
+    });
+
+    if (changed) {
+      localStorage.setItem("inviteu_partner_invoices_v4", JSON.stringify(nextInvoices));
+      if (addedQuota > 0) {
+        const prevQuota = Number(localStorage.getItem("inviteu_partner_quota_v1") || "0");
+        const nextQuota = Math.max(0, (Number.isNaN(prevQuota) ? 0 : prevQuota) + addedQuota);
+        localStorage.setItem("inviteu_partner_quota_v1", String(nextQuota));
+      }
+      if (upgradedPkg) {
+        const rank: Record<string, number> = { basic: 1, medium: 2, pro: 3, premium: 3 };
+        const curPkg = localStorage.getItem("inviteu_active_package_v2") || "none";
+        if ((rank[upgradedPkg] || 0) >= (rank[curPkg] || 0)) {
+          localStorage.setItem("inviteu_active_package_v2", upgradedPkg);
+        }
+      }
+      window.dispatchEvent(new Event("inviteu_partner_invoices_synced"));
+    }
+  } catch (err) {
+    console.error("Failed to sync settled transaction to partner:", err);
+  }
+}
+
 export function syncTransactionStatus(id: string): AdminTransactionItem | null {
   if (typeof window === "undefined") return null;
   const list = getAdminTransactions();
@@ -478,6 +724,7 @@ export function syncTransactionStatus(id: string): AdminTransactionItem | null {
     } catch (err) {
       console.error("Failed to save updated transaction:", err);
     }
+    syncSettledAdminTransactionToPartner(updated);
     return updated;
   }
 

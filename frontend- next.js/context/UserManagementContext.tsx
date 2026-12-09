@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { getAdminUserStatusByEmail } from "@/app/(admin)/admin/user-management/data";
 
 export interface ManagedUser {
   id: string;
@@ -267,7 +268,9 @@ export function UserManagementProvider({ children }: { children: React.ReactNode
     }
   }, [packages]);
 
-  // Sync across tabs
+  const [adminUsersSyncTick, setAdminUsersSyncTick] = useState(0);
+
+  // Sync across tabs & from Admin User Management (inviteu_admin_users_updated)
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === USERS_STORAGE_KEY && e.newValue) {
@@ -284,9 +287,19 @@ export function UserManagementProvider({ children }: { children: React.ReactNode
           // ignore
         }
       }
+      if (!e.key || e.key === "inviteu_admin_users_exact_v4") {
+        setAdminUsersSyncTick((t) => t + 1);
+      }
+    };
+    const handleAdminUsersUpdated = () => {
+      setAdminUsersSyncTick((t) => t + 1);
     };
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    window.addEventListener("inviteu_admin_users_updated", handleAdminUsersUpdated);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("inviteu_admin_users_updated", handleAdminUsersUpdated);
+    };
   }, []);
 
   // Update Status of any user
@@ -383,26 +396,32 @@ export function UserManagementProvider({ children }: { children: React.ReactNode
 
   const getPartnerStatus = useCallback(
     (emailOrId = "undikshateam@gmail.com") => {
+      void adminUsersSyncTick;
+      const adminStatus = getAdminUserStatusByEmail(emailOrId, "Partner");
+      if (adminStatus === "inactive") return "inactive";
       const p = users.find(
         (u) =>
           u.role === "partner" &&
           (u.email.toLowerCase() === emailOrId.toLowerCase() || u.id === emailOrId)
       );
-      return p ? p.status : "active";
+      return p ? p.status : adminStatus;
     },
-    [users]
+    [users, adminUsersSyncTick]
   );
 
   const getDesignerStatus = useCallback(
     (emailOrId = "designer@inviteu.id") => {
+      void adminUsersSyncTick;
+      const adminStatus = getAdminUserStatusByEmail(emailOrId, "Designer");
+      if (adminStatus === "inactive") return "inactive";
       const d = users.find(
         (u) =>
           u.role === "designer" &&
           (u.email.toLowerCase() === emailOrId.toLowerCase() || u.id === emailOrId)
       );
-      return d ? d.status : "active";
+      return d ? d.status : adminStatus;
     },
-    [users]
+    [users, adminUsersSyncTick]
   );
 
   return (

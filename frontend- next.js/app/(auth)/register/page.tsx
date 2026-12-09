@@ -1,14 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { AuthSplitLayout } from "../components/AuthSplitLayout";
 import { GoogleIcon } from "../components/AuthLayout";
 
-export default function RegisterPage() {
+function RegisterContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const roleParam = searchParams?.get("role");
+  const currentRole: "partner" | "admin" | "designer" =
+    roleParam === "admin" || roleParam === "designer" ? roleParam : "partner";
+
   const { register, isLoading } = useAuth();
 
   const [businessName, setBusinessName] = useState("");
@@ -22,6 +27,20 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const portalLabel =
+    currentRole === "admin"
+      ? "Portal Admin"
+      : currentRole === "designer"
+      ? "Portal Designer"
+      : "Portal Partner";
+
+  const loginHref =
+    currentRole === "admin"
+      ? "/login/admin"
+      : currentRole === "designer"
+      ? "/login/designer"
+      : "/login";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,11 +87,72 @@ export default function RegisterPage() {
     }
   };
 
+  // Admin & Designer hanya memiliki pendaftaran via Google (tanpa pendaftaran manual)
+  if (currentRole === "admin" || currentRole === "designer") {
+    const roleTitle = currentRole === "admin" ? "Admin" : "Designer";
+    return (
+      <AuthSplitLayout
+        showcaseTheme={currentRole === "designer" ? "sage" : "orange"}
+        bannerTitle={
+          currentRole === "admin"
+            ? "Pusat Kendali Platform."
+            : "Satu link, satu cerita."
+        }
+        bannerSubtitle={
+          currentRole === "admin"
+            ? "Kelola seluruh operasional ekosistem InviteU."
+            : "Buat dan bagikan invitation digital untuk klienmu."
+        }
+        portalLabel={portalLabel}
+        currentRole={currentRole}
+        showRoleSwitcher={true}
+      >
+        <div className="text-center mb-4">
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-zinc-900 tracking-tight leading-tight">
+            Daftar akun {roleTitle}
+          </h1>
+          <p className="text-xs text-zinc-500 font-normal mt-1">
+            Pendaftaran akun {roleTitle} hanya tersedia menggunakan akun Google
+          </p>
+        </div>
+
+        <Link
+          href={`/login/google?role=${currentRole}&mode=register`}
+          className="block w-full"
+        >
+          <button
+            type="button"
+            className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-800 font-semibold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <GoogleIcon />
+            <span>Lanjutkan dengan Google</span>
+          </button>
+        </Link>
+
+        <div className="mt-4 rounded-[4px] border border-[#ece4da] bg-[#faf6f0] px-3.5 py-2.5 text-[11px] text-[#6b5a4d] leading-relaxed">
+          Pendaftaran manual tidak tersedia untuk role {roleTitle}. Akun yang didaftarkan melalui Google akan otomatis tercatat di User Management.
+        </div>
+
+        <div className="text-center mt-5 text-xs text-zinc-500">
+          Sudah punya akun?{" "}
+          <Link
+            href={loginHref}
+            className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
+          >
+            Masuk
+          </Link>
+        </div>
+      </AuthSplitLayout>
+    );
+  }
+
   return (
     <AuthSplitLayout
       bannerTitle="Setiap cerita layak dirayakan."
       bannerSubtitle="Daftar sekali, buat invitation kapan saja."
       portalLabel="Portal Partner"
+      currentRole="partner"
+      showRoleSwitcher={true}
     >
       {/* Title & Subtitle */}
       <div className="text-center mb-3">
@@ -86,7 +166,7 @@ export default function RegisterPage() {
 
       {/* Error Alert */}
       {error && (
-        <div className="mb-2.5 p-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+        <div className="mb-2.5 p-2 rounded-[4px] bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
           <svg className="w-4 h-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
@@ -95,10 +175,10 @@ export default function RegisterPage() {
       )}
 
       {/* Lanjutkan dengan Google Button */}
-      <Link href="/login/google?role=partner" className="block w-full mb-2">
+      <Link href="/login/google?role=partner&mode=register" className="block w-full mb-2">
         <button
           type="button"
-          className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-2 px-4 rounded-xl shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-2 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
         >
           <GoogleIcon />
           <span>Lanjutkan dengan Google</span>
@@ -125,7 +205,7 @@ export default function RegisterPage() {
             onChange={(e) => setBusinessName(e.target.value)}
             placeholder="Studio Kumtura"
             required
-            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+            className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
           />
         </div>
 
@@ -141,7 +221,7 @@ export default function RegisterPage() {
               onChange={(e) => setPicName(e.target.value)}
               placeholder="Ben Abednego"
               required
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
             />
           </div>
           <div>
@@ -154,7 +234,7 @@ export default function RegisterPage() {
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0812 3456 7890"
               required
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
             />
           </div>
         </div>
@@ -170,7 +250,7 @@ export default function RegisterPage() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="benabednego@studiokumtura.id"
             required
-            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+            className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
           />
         </div>
 
@@ -187,7 +267,7 @@ export default function RegisterPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="........"
                 required
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
               />
               <button
                 type="button"
@@ -210,7 +290,7 @@ export default function RegisterPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="........"
                 required
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
               />
               <button
                 type="button"
@@ -241,7 +321,7 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 mt-1"
+          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-xs transition cursor-pointer disabled:opacity-60 mt-1"
         >
           {isLoading ? "Mendaftarkan..." : "Daftar"}
         </button>
@@ -258,5 +338,13 @@ export default function RegisterPage() {
         </Link>
       </div>
     </AuthSplitLayout>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <RegisterContent />
+    </Suspense>
   );
 }
