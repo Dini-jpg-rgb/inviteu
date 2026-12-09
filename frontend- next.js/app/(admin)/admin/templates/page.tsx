@@ -32,10 +32,17 @@ function AdminTemplateManagementContent() {
     const handleUpdated = () => {
       loadTemplates();
     };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_templates_exact_v12") {
+        loadTemplates();
+      }
+    };
 
     window.addEventListener("inviteu_admin_templates_updated", handleUpdated);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("inviteu_admin_templates_updated", handleUpdated);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 

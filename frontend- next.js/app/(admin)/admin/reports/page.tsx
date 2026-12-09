@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import { AdminCalendarFilter } from "../components/AdminCalendarFilter";
 import {
   DateRangeSelection,
@@ -497,6 +498,9 @@ export default function AdminReportsPage() {
   const [usageStatusFilter, setUsageStatusFilter] = useState<string>("Semua status");
   const [packageFilter, setPackageFilter] = useState<string>("Semua package");
   const [comparePrev, setComparePrev] = useState<boolean>(true);
+  const [activeSalesPointIndex, setActiveSalesPointIndex] = useState<number>(7);
+  const [isDraggingSalesChart, setIsDraggingSalesChart] = useState<boolean>(false);
+  const salesChartSvgRef = useRef<SVGSVGElement>(null);
 
   // Export modal states (Gambar 4)
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
@@ -507,7 +511,6 @@ export default function AdminReportsPage() {
     metode: true,
     perbandingan: true,
   });
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const activeRange = rangeByTab[activeTab];
   const isDefault = isDefaultReportRange(activeRange);
@@ -675,6 +678,74 @@ export default function AdminReportsPage() {
   const currentPath = buildSmoothCurve(currentPts);
   const prevPath = buildSmoothCurve(prevPts);
 
+  const salesPointsCount = currentPts.length;
+  const safeSalesIdx = Math.min(activeSalesPointIndex, Math.max(0, salesPointsCount - 1));
+  const activeSalesCurrPt = currentPts[safeSalesIdx] || { x: plotL, y: plotB };
+  const activeSalesPrevPt = prevPts[safeSalesIdx] || { x: plotL, y: plotB };
+  const activeSalesCurrVal = salesChart.current[safeSalesIdx] ?? 0;
+  const activeSalesPrevVal = salesChart.prev[safeSalesIdx] ?? 0;
+  const activeSalesLabel = salesChart.labels[safeSalesIdx] ?? "";
+
+  useEffect(() => {
+    // Select peak point whenever date range series updates
+    if (salesChart.current.length === 0) return;
+    let peakIdx = 0;
+    for (let i = 1; i < salesChart.current.length; i++) {
+      if (salesChart.current[i] > salesChart.current[peakIdx]) {
+        peakIdx = i;
+      }
+    }
+    setActiveSalesPointIndex(peakIdx);
+  }, [salesChart]);
+
+  const formatJutaShort = (val: number) => {
+    if (val <= 0) return "Rp 0";
+    if (val < 1) return `Rp ${Math.round(val * 1000)} rb`;
+    return `Rp ${val.toFixed(1).replace(".", ",")} jt`;
+  };
+
+  const updateSalesPointFromClientX = (clientX: number) => {
+    const svg = salesChartSvgRef.current;
+    if (!svg || salesPointsCount <= 1) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    const svgX = ((clientX - rect.left) / rect.width) * chartSvgW;
+    const clampedX = Math.max(plotL, Math.min(plotR, svgX));
+    const ratio = (clampedX - plotL) / (plotR - plotL);
+    const nearestIdx = Math.round(ratio * (salesPointsCount - 1));
+    setActiveSalesPointIndex(Math.max(0, Math.min(salesPointsCount - 1, nearestIdx)));
+  };
+
+  const handleSalesPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingSalesChart(true);
+    updateSalesPointFromClientX(e.clientX);
+  };
+
+  const handleSalesPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDraggingSalesChart) return;
+    updateSalesPointFromClientX(e.clientX);
+  };
+
+  const handleSalesPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isDraggingSalesChart) {
+      setIsDraggingSalesChart(false);
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const salesTooltipLeftPct = (activeSalesCurrPt.x / chartSvgW) * 100;
+  const salesTooltipTopPct = Math.max(
+    4,
+    Math.min(54, (activeSalesCurrPt.y / chartSvgH) * 100 - 12)
+  );
+  const alignSalesTooltipRight = salesTooltipLeftPct > 68;
+
   // CSV Download helper
   const triggerCsvDownload = (filename: string, csvContent: string) => {
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -702,8 +773,11 @@ export default function AdminReportsPage() {
       `laporan_penjualan_${activePeriodLabel.replace(/\s+/g, "_")}.csv`,
       header + rows + totalLine
     );
-    setToastMsg("Tabel Rincian per item berhasil diunduh (CSV)");
-    setTimeout(() => setToastMsg(null), 3500);
+    showAppToast({
+      title: "Tabel Rincian per item berhasil diunduh",
+      subtitle: `Format CSV · Periode ${activePeriodLabel}`,
+      variant: "success",
+    });
   };
 
   const handleConfirmExport = () => {
@@ -732,15 +806,18 @@ export default function AdminReportsPage() {
           csv
         );
       }
-      setToastMsg(
-        `Laporan ${activeTabDisplayName} (${activePeriodLabel}) berhasil diexport ke CSV`
-      );
+      showAppToast({
+        title: `Laporan ${activeTabDisplayName} berhasil diexport`,
+        subtitle: `Format CSV · Periode ${activePeriodLabel}`,
+        variant: "success",
+      });
     } else {
-      setToastMsg(
-        `Laporan ${activeTabDisplayName} (${activePeriodLabel}) berhasil disiapkan sebagai PDF`
-      );
+      showAppToast({
+        title: `Laporan ${activeTabDisplayName} siap sebagai PDF`,
+        subtitle: `Periode ${activePeriodLabel} · siap disimpan atau dicetak`,
+        variant: "success",
+      });
     }
-    setTimeout(() => setToastMsg(null), 3500);
   };
 
   const toggleInclude = (key: string) => {
@@ -783,16 +860,6 @@ export default function AdminReportsPage() {
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed top-5 right-5 z-50 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs flex items-center gap-2 animate-fadeIn">
-          <svg className="w-4 h-4 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMsg}</span>
-        </div>
-      )}
-
       {/* ============================================================== */}
       {/* 1. TOP HEADER (Title, Subtitle, Orange Export Button)          */}
       {/* ============================================================== */}
@@ -1018,8 +1085,13 @@ export default function AdminReportsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
             {/* Pendapatan Line Chart Card */}
             <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <h2 className="text-sm font-bold text-[#24140b]">Pendapatan</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-bold text-[#24140b]">Pendapatan</h2>
+                  <span className="text-[10px] text-neutral-400 font-normal">
+                    Geser titik untuk lihat detail
+                  </span>
+                </div>
 
                 <div className="flex items-center gap-4 text-[11px] text-[#5e544d]">
                   <div className="flex items-center gap-1.5">
@@ -1035,11 +1107,18 @@ export default function AdminReportsPage() {
                 </div>
               </div>
 
-              <div className="w-full h-[205px]">
+              <div className="relative w-full h-[205px] touch-none select-none">
                 <svg
+                  ref={salesChartSvgRef}
                   viewBox={`0 0 ${chartSvgW} ${chartSvgH}`}
-                  className="w-full h-full overflow-visible"
+                  className={`w-full h-full overflow-visible ${
+                    isDraggingSalesChart ? "cursor-grabbing" : "cursor-grab"
+                  }`}
                   fill="none"
+                  onPointerDown={handleSalesPointerDown}
+                  onPointerMove={handleSalesPointerMove}
+                  onPointerUp={handleSalesPointerUp}
+                  onPointerCancel={handleSalesPointerUp}
                 >
                   <text x="6" y="12" fill="#8c827a" fontSize="9.5" fontWeight="400">
                     juta Rp
@@ -1070,6 +1149,17 @@ export default function AdminReportsPage() {
                     );
                   })}
 
+                  {/* Vertical dashed guide line at active scrubbed point */}
+                  <line
+                    x1={activeSalesCurrPt.x}
+                    y1={plotT}
+                    x2={activeSalesCurrPt.x}
+                    y2={plotB}
+                    stroke="#d6c8bb"
+                    strokeWidth="1.2"
+                    strokeDasharray="2 2"
+                  />
+
                   {comparePrev && (
                     <path
                       d={prevPath}
@@ -1088,19 +1178,81 @@ export default function AdminReportsPage() {
                     strokeLinejoin="round"
                   />
 
-                  {salesChart.labels.map((lbl, idx) => (
-                    <text
-                      key={`${lbl}-${idx}`}
-                      x={currentPts[idx].x}
-                      y="174"
-                      fill="#8c827a"
-                      fontSize={salesChart.labels.length > 10 ? "8" : "9"}
-                      textAnchor="middle"
-                    >
-                      {lbl}
-                    </text>
-                  ))}
+                  {/* Previous Period Active Dot */}
+                  {comparePrev && (
+                    <circle
+                      cx={activeSalesPrevPt.x}
+                      cy={activeSalesPrevPt.y}
+                      r="3.2"
+                      fill="#ffffff"
+                      stroke="#9e958d"
+                      strokeWidth="1.8"
+                    />
+                  )}
+
+                  {/* Draggable Marker Halo & Circle Node on Current Period Curve */}
+                  <circle
+                    cx={activeSalesCurrPt.x}
+                    cy={activeSalesCurrPt.y}
+                    r={isDraggingSalesChart ? "10.5" : "8.5"}
+                    fill="#3c2213"
+                    fillOpacity={isDraggingSalesChart ? "0.14" : "0.08"}
+                  />
+                  <circle
+                    cx={activeSalesCurrPt.x}
+                    cy={activeSalesCurrPt.y}
+                    r="5"
+                    fill="#ffffff"
+                    stroke="#3c2213"
+                    strokeWidth="2.5"
+                  />
+
+                  {salesChart.labels.map((lbl, idx) => {
+                    const isSelected = idx === safeSalesIdx;
+                    return (
+                      <text
+                        key={`${lbl}-${idx}`}
+                        x={currentPts[idx].x}
+                        y="174"
+                        fill={isSelected ? "#24140b" : "#8c827a"}
+                        fontSize={salesChart.labels.length > 10 ? "8" : "9"}
+                        fontWeight={isSelected ? "700" : "400"}
+                        textAnchor="middle"
+                        className="cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveSalesPointIndex(idx);
+                        }}
+                      >
+                        {lbl}
+                      </text>
+                    );
+                  })}
                 </svg>
+
+                {/* Dynamic Callout Card following the draggable circle */}
+                <div
+                  className="absolute bg-white border border-[#e5e0db] rounded-none px-2.5 py-1.5 shadow-2xs pointer-events-none transition-[left,top] duration-75"
+                  style={{
+                    left: alignSalesTooltipRight
+                      ? `calc(${salesTooltipLeftPct}% - 10px)`
+                      : `calc(${salesTooltipLeftPct}% + 10px)`,
+                    top: `${salesTooltipTopPct}%`,
+                    transform: alignSalesTooltipRight ? "translateX(-100%)" : "none",
+                  }}
+                >
+                  <span className="text-[9px] text-neutral-400 block leading-tight whitespace-nowrap">
+                    {activeSalesLabel}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#24140b] block leading-tight whitespace-nowrap mt-0.5">
+                    Periode ini: {formatJutaShort(activeSalesCurrVal)}
+                  </span>
+                  {comparePrev && (
+                    <span className="text-[9.5px] text-[#7a7068] font-medium block leading-tight whitespace-nowrap mt-0.5">
+                      Periode sblm: {formatJutaShort(activeSalesPrevVal)}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 

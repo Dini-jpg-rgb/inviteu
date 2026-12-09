@@ -60,7 +60,7 @@ function LoginFormContent() {
 
       {/* Error Alert */}
       {error && (
-        <div className="mb-2.5 p-2 px-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2 shadow-2xs">
+        <div className="mb-2.5 p-2 px-3 rounded-[4px] bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2 shadow-2xs">
           <svg className="w-4 h-4 shrink-0 text-red-500 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
@@ -99,7 +99,7 @@ function LoginFormContent() {
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder="benabednego@email.com"
             required
-            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+            className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
           />
         </div>
 
@@ -115,7 +115,7 @@ function LoginFormContent() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="........"
               required
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 pr-16 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-16 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
             />
             <button
               type="button"
@@ -141,13 +141,16 @@ function LoginFormContent() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2 px-4 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60"
+          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2 px-4 rounded-[4px] shadow-xs transition cursor-pointer disabled:opacity-60"
         >
           {isLoading ? "Memproses..." : "Masuk"}
         </button>
+      </form>
 
+      {/* Fixed-height Secondary Actions Slot (Keeps all role forms aligned) */}
+      <div className="mt-2.5 min-h-[82px]">
         {/* Divider "atau" */}
-        <div className="flex items-center gap-3 my-2">
+        <div className="flex items-center gap-3 mb-2.5">
           <div className="h-[1px] bg-zinc-200 flex-1" />
           <span className="text-zinc-400 text-[10px] font-normal">atau</span>
           <div className="h-[1px] bg-zinc-200 flex-1" />
@@ -157,23 +160,23 @@ function LoginFormContent() {
         <Link href="/login/google?role=partner" className="block w-full">
           <button
             type="button"
-            className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-1.5 px-4 rounded-xl shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-1.5 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <GoogleIcon />
             <span>Masuk dengan Google</span>
           </button>
         </Link>
-      </form>
 
-      {/* Footer Register Link (Hanya untuk Partner) */}
-      <div className="text-center mt-2.5 text-xs text-zinc-500">
-        Belum punya akun?{" "}
-        <Link
-          href="/register"
-          className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
-        >
-          Daftar
-        </Link>
+        {/* Footer Register Link (Hanya untuk Partner) */}
+        <div className="text-center mt-2.5 text-xs text-zinc-500">
+          Belum punya akun?{" "}
+          <Link
+            href="/register"
+            className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
+          >
+            Daftar
+          </Link>
+        </div>
       </div>
     </AuthSplitLayout>
   );

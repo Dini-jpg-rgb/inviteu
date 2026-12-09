@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AddonItemData,
   AddonStatus,
@@ -31,7 +32,6 @@ export default function AdminEditAddonPage() {
   const [maxVideos, setMaxVideos] = useState<number>(1);
   const [videoSource, setVideoSource] = useState<string>("Unggah file");
   const [partnerTermsText, setPartnerTermsText] = useState<string>("");
-  const [isSavedToast, setIsSavedToast] = useState(false);
 
   useEffect(() => {
     const data = getAddonById(rawId);
@@ -95,10 +95,14 @@ export default function AdminEditAddonPage() {
     };
 
     updateAddon(updated);
-    setIsSavedToast(true);
+    showAppToast({
+      title: "Perubahan add-on berhasil disimpan",
+      subtitle: `${updated.name} · ${formatRupiah(updated.price)} per undangan`,
+      variant: "success",
+    });
     setTimeout(() => {
       router.push(`/admin/add-on/${addon.id}`);
-    }, 800);
+    }, 600);
   };
 
   return (
@@ -431,14 +435,6 @@ export default function AdminEditAddonPage() {
           </button>
         </div>
       </div>
-
-      {/* Saved Toast */}
-      {isSavedToast && (
-        <div className="fixed bottom-6 right-6 bg-[#24140b] text-white px-4 py-2.5 rounded-none shadow-lg text-xs font-bold z-50 flex items-center gap-2">
-          <span className="text-emerald-400">✓</span>
-          <span>Perubahan add-on berhasil disimpan!</span>
-        </div>
-      )}
     </div>
   );
 }

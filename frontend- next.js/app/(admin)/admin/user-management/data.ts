@@ -1,5 +1,5 @@
 export type UserRole = "Admin" | "Designer" | "Partner";
-export type UserStatus = "Aktif" | "Nonaktif" | "Menunggu verifikasi";
+export type UserStatus = "Aktif" | "Nonaktif";
 
 export interface UserTransactionItem {
   orderId: string;
@@ -375,7 +375,7 @@ export const INITIAL_USER_LIST: AdminUserItem[] = [
     package: "-",
     lastActive: "Hari ini, 07.30",
     createdAt: "11 Nov 2026",
-    status: "Menunggu verifikasi",
+    status: "Aktif",
     initials: "TU",
     avatarBg: "bg-[#c29665]",
     totalPaid: "Rp 0",
@@ -450,7 +450,13 @@ export function getAdminUsers(): AdminUserItem[] {
     const raw = localStorage.getItem(USER_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((u) =>
+          (u?.status as string) === "Menunggu verifikasi"
+            ? { ...u, status: "Aktif" as UserStatus }
+            : u
+        );
+      }
     }
   } catch (e) {
     console.error("Failed to read admin users:", e);
@@ -477,6 +483,22 @@ export function getAdminUserById(id: string): AdminUserItem {
       u.fullName.toLowerCase().includes(id.toLowerCase())
   );
   return found || list[6]; // Fallback to Ben Undiksha / Ben Abednego
+}
+
+export function getAdminUserStatusByEmail(
+  email?: string,
+  role?: UserRole
+): "active" | "inactive" {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) return "active";
+  const list = getAdminUsers();
+  const matched = list.find((u) => {
+    const emailMatch = u.email.toLowerCase() === cleanEmail;
+    if (!emailMatch) return false;
+    return role ? u.role === role : true;
+  });
+  if (!matched) return "active";
+  return matched.status === "Nonaktif" ? "inactive" : "active";
 }
 
 export function toggleUserStatus(id: string, newStatus: UserStatus, reason?: string): void {
@@ -508,5 +530,147 @@ export function toggleUserStatus(id: string, newStatus: UserStatus, reason?: str
 export function addNewAdminUser(newUser: AdminUserItem): void {
   const list = getAdminUsers();
   list.unshift(newUser);
+  saveAdminUsers(list);
+}
+
+const MONTHS_SHORT_ID = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+function formatIndonesianDateShort(date: Date): string {
+  return `${date.getDate()} ${MONTHS_SHORT_ID[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+export function upsertRegisteredAdminUser(params: {
+  name: string;
+  email: string;
+  role: "partner" | "admin" | "designer";
+  phone?: string;
+  businessName?: string;
+  authProvider?: "google" | "password";
+}): void {
+  const list = getAdminUsers();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const roleLabel: UserRole =
+    params.role === "admin"
+      ? "Admin"
+      : params.role === "designer"
+      ? "Designer"
+      : "Partner";
+
+  const existingIdx = list.findIndex(
+    (u) => u.email.toLowerCase() === cleanEmail && u.role === roleLabel
+  );
+
+  if (existingIdx >= 0) {
+    const existing = list[existingIdx];
+    list[existingIdx] = {
+      ...existing,
+      lastActive: "Hari ini, Baru saja",
+      activities: [
+        {
+          title:
+            params.authProvider === "google"
+              ? `Login menggunakan Google (${roleLabel})`
+              : `Login akun (${roleLabel})`,
+          time: "Baru saja",
+        },
+        ...existing.activities,
+      ],
+    };
+    saveAdminUsers(list);
+    return;
+  }
+
+  const displayName =
+    params.name.trim() ||
+    cleanEmail
+      .split("@")[0]
+      .replace(/[._-]+/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "US";
+
+  const avatarPalette: Record<UserRole, string> = {
+    Admin: "bg-[#24140b]",
+    Designer: "bg-[#e3963e]",
+    Partner: "bg-[#c29665]",
+  };
+
+  const todayStr = formatIndonesianDateShort(new Date());
+  const methodDesc =
+    params.authProvider === "google"
+      ? `Registrasi akun ${roleLabel} via Google`
+      : `Registrasi akun ${roleLabel}`;
+
+  const newEntry: AdminUserItem = {
+    id: `${params.role}-${Date.now()}`,
+    name: displayName,
+    fullName: displayName,
+    email: cleanEmail,
+    role: roleLabel,
+    package: "-",
+    lastActive: "Hari ini, Baru saja",
+    createdAt: todayStr,
+    status: "Aktif",
+    initials,
+    avatarBg: avatarPalette[roleLabel],
+    totalPaid: "Rp 0",
+    businessProfile: {
+      businessName:
+        roleLabel === "Partner"
+          ? params.businessName?.trim() || displayName
+          : roleLabel === "Admin"
+          ? "InviteU Internal"
+          : "Tim Desain InviteU",
+      personInCharge: displayName,
+      email: cleanEmail,
+      phone: params.phone?.trim() || "-",
+      city: "-",
+      registeredDate: todayStr,
+    },
+    activePackage:
+      roleLabel === "Partner"
+        ? {
+            name: "-",
+            price: "Rp 0",
+            quotaUsed: 0,
+            quotaMax: 0,
+            remainingText: "Belum berlangganan",
+            purchaseDate: "-",
+            tierTemplate: "-",
+            addonText: "-",
+          }
+        : {
+            name: roleLabel === "Admin" ? "Admin Internal" : "Designer Internal",
+            price: "Rp 0",
+            quotaUsed: 0,
+            quotaMax: 999,
+            remainingText: roleLabel === "Admin" ? "Akses Penuh" : "Akses Katalog & Aset",
+            purchaseDate: todayStr,
+            tierTemplate: "Semua Tier",
+            addonText: roleLabel === "Admin" ? "Semua Add-on" : "-",
+          },
+    transactions: [],
+    activities: [{ title: methodDesc, time: "Baru saja" }],
+  };
+
+  list.unshift(newEntry);
   saveAdminUsers(list);
 }

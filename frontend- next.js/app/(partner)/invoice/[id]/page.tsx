@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { usePartner, PACKAGE_CONFIG } from "@/context/PartnerContext";
@@ -11,48 +11,81 @@ export default function InvoiceReceiptDetailPage() {
   const rawId = (params?.id as string) || "";
   const decodedId = decodeURIComponent(rawId);
 
-  const { getInvoiceById, cancelInvoice } = usePartner();
+  const {
+    activePackage,
+    quotaBalance,
+    getInvoiceById,
+    cancelInvoice,
+    lang,
+    setLang,
+  } = usePartner();
+  const isEn = lang === "EN";
   const invoice = getInvoiceById(decodedId);
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // Read partner name & phone from localStorage if customized
   const [partnerName, setPartnerName] = useState("Undiksha Team");
-  const [partnerPhone, setPartnerPhone] = useState("0812 3456 7890");
+  const [partnerEmail, setPartnerEmail] = useState("partner@undiksha.example");
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(85270);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     try {
       const savedName = localStorage.getItem("inviteu_partner_name");
       if (savedName) setPartnerName(savedName);
-      const savedPhone = localStorage.getItem("inviteu_partner_phone");
-      if (savedPhone) setPartnerPhone(savedPhone);
+      const savedEmail = localStorage.getItem("inviteu_partner_email");
+      if (savedEmail) setPartnerEmail(savedEmail);
     } catch {
       // ignore
     }
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+  useEffect(() => {
+    if (!invoice || invoice.status !== "unpaid") return;
+    const timer = setInterval(() => {
+      setSecondsRemaining((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [invoice]);
+
+  const deadlineFormatted = useMemo(() => {
+    const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    return d.toLocaleDateString(isEn ? "en-US" : "id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }, [isEn]);
+
+  const formatTimer = (totalSecs: number) => {
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    return `${hrs.toString().padStart(2, "0")}:${mins
+      .toString()
+      .padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
   if (!invoice) {
     return (
-      <div className="max-w-2xl mx-auto py-12 text-center space-y-4">
-        <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 font-bold text-xl flex items-center justify-center mx-auto border border-rose-200">
+      <div className="max-w-2xl mx-auto py-14 text-center space-y-4 text-[#24140b]">
+        <div className="w-12 h-12 rounded-full bg-[#f8e1e1] text-[#a32a2a] font-bold text-lg flex items-center justify-center mx-auto">
           !
         </div>
-        <h2 className="text-base font-bold text-zinc-900">
-          Dokumen Tidak Ditemukan
+        <h2 className="font-serif text-xl font-bold">
+          {isEn ? "Document not found" : "Dokumen tidak ditemukan"}
         </h2>
-        <p className="text-xs text-zinc-500 max-w-md mx-auto">
-          Nomor invoice atau receipt <code className="bg-zinc-100 px-1 py-0.5 rounded font-mono text-zinc-800">{decodedId}</code> tidak ditemukan di dalam sistem.
+        <p className="text-xs text-[#7c6f65] max-w-md mx-auto">
+          {isEn
+            ? `Document ${decodedId} was not found in your payment history.`
+            : `Nomor dokumen ${decodedId} tidak ditemukan di riwayat pembayaran kamu.`}
         </p>
         <div className="pt-2">
-          <Link href="/invoice">
-            <button className="bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer">
-              ← Kembali ke Riwayat Pembayaran
-            </button>
+          <Link
+            href="/invoice"
+            className="inline-block px-5 py-2.5 rounded-[4px] bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold transition-colors"
+          >
+            {isEn
+              ? "← Back to Invoices & Payment History"
+              : "← Kembali ke Invoice & Riwayat Pembayaran"}
           </Link>
         </div>
       </div>
@@ -62,251 +95,442 @@ export default function InvoiceReceiptDetailPage() {
   const isReceipt = invoice.docType === "receipt" || invoice.status === "paid";
   const isCancelled = invoice.status === "cancelled";
   const isUnpaid = invoice.status === "unpaid";
+  const isAddon = invoice.itemType === "addon";
 
-  const handlePayNow = () => {
-    // Arahkan ke halaman menunggu pembayaran
+  const pkgMeta = PACKAGE_CONFIG[invoice.packageId] || PACKAGE_CONFIG.medium;
+  const pkgDisplayName = isEn ? `${pkgMeta.shortName} Package` : pkgMeta.name;
+  const currentActiveTier = activePackage
+    ? PACKAGE_CONFIG[activePackage]?.tierNumber
+    : null;
+  const displayDate = invoice.fullDate || invoice.date;
+
+  const handleContinuePayment = () => {
     router.push(
-      `/packages/payment?pkg=${invoice.packageId}&invoiceId=${encodeURIComponent(invoice.id)}`
+      `/packages/payment?pkg=${invoice.packageId}&invoiceId=${encodeURIComponent(
+        invoice.id
+      )}`
     );
   };
 
-  const handleCancelNow = () => {
-    if (confirm(`Apakah Anda yakin ingin membatalkan tagihan ${invoice.id}?`)) {
-      cancelInvoice(invoice.id);
-      showToast("Tagihan berhasil dibatalkan. Status kini menjadi Batal.");
-    }
-  };
-
-  const handlePrintDownload = () => {
-    window.print();
-  };
-
-  const packageMeta = PACKAGE_CONFIG[invoice.packageId] || {
-    name: invoice.packageShortName,
-    fullName: invoice.packageName,
-    quotaText: invoice.quotaText,
-    features: invoice.packageFeatures,
-    price: invoice.amount,
-    numericPrice: invoice.numericAmount,
+  const handleConfirmCancel = () => {
+    cancelInvoice(invoice.id);
+    setShowCancelConfirm(false);
   };
 
   return (
-    <div className="space-y-3.5 pb-4 max-w-3xl mx-auto print:max-w-none print:w-full print:m-0 print:p-0 print:space-y-0">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-6 right-6 z-50 rounded-xl bg-emerald-600 px-4 py-2.5 text-white text-xs font-semibold shadow-lg flex items-center gap-2 animate-in fade-in no-print print:hidden">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <div className="space-y-5 max-w-6xl mx-auto pb-12 select-none text-[#24140b] print:max-w-none print:p-0">
+      {/* 1. TOP HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pt-0.5">
+        <div>
+          <Link
+            href="/invoice"
+            className="inline-block text-xs text-[#7c6f65] hover:text-[#24140b] underline underline-offset-2 mb-2 transition-colors print:hidden"
+          >
+            {isEn
+              ? "← Invoices & Payment History"
+              : "← Invoice & Riwayat Pembayaran"}
+          </Link>
 
-      {/* Top Bar Navigation (Hidden in Print) */}
-      <div className="flex items-center justify-between gap-3 pt-0.5 no-print print:hidden">
-        <Link
-          href="/invoice"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8a5b32] hover:text-[#5a391c] transition-colors"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          <span>Kembali ke Invoice &amp; Riwayat Pembayaran</span>
-        </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-[#24140b] tracking-tight leading-tight">
+              {invoice.id}
+            </h1>
 
-        {/* Action Button: Download PDF / Cetak */}
-        <button
-          type="button"
-          onClick={handlePrintDownload}
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-        >
-          <svg className="w-3.5 h-3.5 text-zinc-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-          </svg>
-          <span>Download PDF / Cetak</span>
-        </button>
-      </div>
-
-      {/* ============================================================== */}
-      {/* BERSIH & RAPI: DOKUMEN INVOICE / RECEIPT TANPA KATA-KATA AI    */}
-      {/* ============================================================== */}
-      <div className="bg-white rounded-2xl border border-[#ede3d5] shadow-xs p-5 sm:p-6 space-y-4 print:border print:border-zinc-300 print:shadow-none print:p-6 print:m-0 print:w-full print:rounded-none">
-        {/* Document Header Area */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#ede3d5]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2d1b11] text-amber-300 font-bold text-xs shadow-2xs shrink-0">
-              IU
-            </div>
-            <div>
-              <div className="text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                {isReceipt ? "Kuitansi Pembayaran" : isCancelled ? "Invoice Dibatalkan" : "Tagihan Invoice"}
-              </div>
-              <div className="text-base sm:text-lg font-black font-mono text-zinc-900 tracking-tight">
-                {invoice.id}
-              </div>
-            </div>
+            {isReceipt ? (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#dff2e6] text-[#1f6e43] text-[11px] font-semibold">
+                {isEn ? "Paid" : "Lunas"}
+              </span>
+            ) : isCancelled ? (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#f8e1e1] text-[#a32a2a] text-[11px] font-semibold">
+                {isEn ? "Cancelled" : "Batal"}
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#fce8bf] text-[#5c3d10] text-[11px] font-semibold">
+                {isEn ? "Awaiting payment" : "Menunggu pembayaran"}
+              </span>
+            )}
           </div>
 
-          {/* Right Status Badge */}
-          <div className="flex flex-col sm:items-end gap-1">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                isReceipt
-                  ? "bg-[#eaf7f0] text-emerald-800 border-emerald-300"
-                  : isCancelled
-                  ? "bg-rose-50 text-rose-800 border-rose-300"
-                  : "bg-[#fef5e7] text-amber-800 border-amber-300"
+          <p className="text-xs text-[#7c6f65] font-normal mt-1">
+            {isReceipt ? "Receipt" : "Invoice"} · {displayDate}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 self-start sm:self-center print:hidden">
+          <div className="inline-flex items-center rounded-[4px] border border-[#e5dcd0] bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setLang("ID")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "ID"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
               }`}
             >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isReceipt ? "bg-emerald-600" : isCancelled ? "bg-rose-600" : "bg-amber-600 animate-pulse"
-                }`}
-              />
-              <span className="uppercase tracking-wider">
-                {isReceipt ? "Lunas" : isCancelled ? "Batal" : "Menunggu Pembayaran"}
-              </span>
-            </span>
-
-            <div className="text-[11px] text-zinc-500 font-medium">
-              Tanggal: <strong className="text-zinc-700">{invoice.date}</strong>
-              {invoice.paidAt && (
-                <span className="ml-2 text-emerald-700">
-                  • Lunas: <strong>{invoice.paidAt}</strong>
-                </span>
-              )}
-              {invoice.cancelledAt && (
-                <span className="ml-2 text-rose-700">
-                  • Batal: <strong>{invoice.cancelledAt}</strong>
-                </span>
-              )}
-            </div>
+              ID
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("EN")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "EN"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+              }`}
+            >
+              EN
+            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-2 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-xs font-bold text-[#24140b] transition-colors cursor-pointer"
+          >
+            {isEn ? "Download PDF" : "Unduh PDF"}
+          </button>
         </div>
+      </div>
 
-        {/* Information Grid: Ditagihkan Kepada & Diterbitkan Oleh */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-[#faf6f0] border border-[#ede3d5] space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              Ditagihkan Kepada:
-            </p>
-            <div className="font-bold text-xs text-zinc-900">
-              {partnerName}
-            </div>
-            <div className="text-[11px] text-zinc-600">
-              undikshateam@gmail.com
-            </div>
-            <div className="text-[11px] text-zinc-600 font-mono">
-              {partnerPhone}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-[#faf6f0] border border-[#ede3d5] space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              Diterbitkan Oleh:
-            </p>
-            <div className="font-bold text-xs text-zinc-900">
-              PT InviteU Digital Nusantara
-            </div>
-            <div className="text-[11px] text-zinc-600">
-              billing@inviteu.id
-            </div>
-            <div className="text-[11px] text-zinc-700 font-semibold pt-0.5">
-              Metode: {invoice.paymentMethod}
-            </div>
-          </div>
-        </div>
-
-        {/* PACKAGE DETAILS & FINANCIAL SETTLEMENT TABLE */}
-        <div className="rounded-xl border border-[#ede3d5] overflow-hidden text-xs">
-          {/* Header */}
-          <div className="bg-[#faf6f0] px-4 py-2 flex items-center justify-between text-[10px] font-bold text-zinc-600 uppercase tracking-wider border-b border-[#ede3d5]">
-            <span>Rincian Paket</span>
-            <span>Nominal</span>
-          </div>
-
-          {/* Package Info Row */}
-          <div className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* 2. TWO-COLUMN LAYOUT */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT DOCUMENT CARD */}
+        <div className="lg:col-span-8 bg-white rounded-[4px] border border-[#ece4da] p-6 sm:p-7 print:border-zinc-300">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#f0e8df]">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-xs sm:text-sm text-zinc-900">
-                  {packageMeta.name}
-                </span>
-                <span className="bg-[#fef5e7] text-amber-800 border border-[#fae2c0] text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  {packageMeta.quotaText}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                {packageMeta.features}
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                {isEn ? "BILLED TO" : "DITAGIHKAN KEPADA"}
+              </p>
+              <p className="text-sm font-bold text-[#24140b] mt-1">
+                {partnerName}
+              </p>
+              <p className="text-xs text-[#7c6f65] mt-0.5">{partnerEmail}</p>
+            </div>
+
+            <div className="sm:text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                {isEn ? "ISSUED BY" : "DITERBITKAN OLEH"}
+              </p>
+              <p className="font-serif italic font-bold text-lg text-[#24140b] mt-1">
+                InviteU
               </p>
             </div>
-            <div className="text-sm sm:text-base font-bold text-zinc-900 shrink-0">
-              {packageMeta.price}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                {isEn ? "PAYMENT METHOD" : "METODE PEMBAYARAN"}
+              </p>
+              <p className="text-xs font-medium text-[#24140b] mt-1">
+                {invoice.paymentMethod}
+              </p>
+            </div>
+
+            <div>
+              {isUnpaid && (
+                <>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                    {isEn ? "PAY BEFORE" : "BAYAR SEBELUM"}
+                  </p>
+                  <p className="text-xs text-[#24140b] mt-1">
+                    {deadlineFormatted} · {isEn ? "left" : "sisa"}{" "}
+                    <span className="font-bold tabular-nums">
+                      {formatTimer(secondsRemaining)}
+                    </span>
+                  </p>
+                </>
+              )}
+
+              {isReceipt && (
+                <>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                    {isEn ? "PAID ON" : "DIBAYAR PADA"}
+                  </p>
+                  <p className="text-xs font-medium text-[#24140b] mt-1">
+                    {invoice.paidAt || displayDate}
+                  </p>
+                </>
+              )}
+
+              {isCancelled && (
+                <>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                    {isEn ? "CANCELLED ON" : "DIBATALKAN PADA"}
+                  </p>
+                  <p className="text-xs font-medium text-[#a32a2a] mt-1">
+                    {invoice.cancelledAt || displayDate}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Total Tagihan Line */}
-          <div className="px-4 py-3 bg-[#faf6f0] border-t border-[#ede3d5] flex items-center justify-between">
-            <span className="text-xs uppercase font-bold tracking-wider text-[#2d1b11]">
-              {isReceipt ? "Total Pembayaran" : "Total Tagihan"}
-            </span>
-            <span className="text-base sm:text-lg font-black text-[#2d1b11] tracking-tight">
-              {packageMeta.price}
-            </span>
+          <div className="mt-2">
+            <div className="grid grid-cols-12 pb-2.5 border-b border-[#ece4da] text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+              <div className="col-span-6">ITEM</div>
+              <div className="col-span-3">QUOTA</div>
+              <div className="col-span-3 text-right">
+                {isEn ? "PRICE" : "HARGA"}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 py-4 border-b border-[#f0e8df] text-xs items-center">
+              <div className="col-span-6 font-medium text-[#24140b]">
+                {isAddon ? (
+                  invoice.packageName
+                ) : (
+                  <>
+                    {pkgDisplayName}{" "}
+                    <span className="text-[#8c827a] font-normal">
+                      (Tier {pkgMeta.tierNumber})
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="col-span-3 text-[#24140b]">
+                {isAddon ? (isEn ? "1 invitation" : "1 undangan") : pkgMeta.quota}
+              </div>
+              <div className="col-span-3 text-right font-medium text-[#24140b]">
+                {invoice.amount}
+              </div>
+            </div>
+
+            <div className="pt-4 flex items-center justify-between">
+              <span className="text-sm font-bold text-[#24140b]">Total</span>
+              <span className="text-base sm:text-lg font-extrabold text-[#24140b]">
+                {invoice.amount}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Action Buttons for Unpaid or Cancelled State (Disembunyikan saat dicetak) */}
-        {isUnpaid && (
-          <div className="rounded-xl border border-[#fae2c0] bg-[#fffaf2] p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print print:hidden">
-            <div className="text-zinc-700">
-              <span className="font-bold text-[#92400e]">Status: Menunggu Pembayaran.</span> Selesaikan transaksi untuk mengaktifkan kuota paket.
-            </div>
+        {/* RIGHT STATUS & QUOTA CARD */}
+        <div className="lg:col-span-4 bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6 print:hidden">
+          {isUnpaid && (
+            <>
+              <h2 className="text-sm font-bold text-[#24140b]">
+                {isEn ? "Quota after payment" : "Quota setelah dibayar"}
+              </h2>
+              <p className="text-[11px] text-[#7c6f65] mt-1 leading-relaxed">
+                {isEn
+                  ? "New quota will be added once payment is confirmed."
+                  : "Quota baru ditambahkan setelah pembayaran terkonfirmasi."}
+              </p>
 
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+              <div className="mt-4 divide-y divide-[#f2eae0] text-xs">
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[#7c6f65]">
+                    {isEn ? "Incoming quota" : "Quota yang akan masuk"}
+                  </span>
+                  <span className="font-semibold text-[#24140b]">
+                    + {pkgMeta.quota}
+                  </span>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[#7c6f65]">
+                    {isEn
+                      ? "Total quota after payment"
+                      : "Total quota setelah bayar"}
+                  </span>
+                  <span className="font-semibold text-[#24140b]">
+                    {quotaBalance + pkgMeta.quota}
+                  </span>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[#7c6f65]">
+                    {isEn ? "Active tier" : "Tier aktif"}
+                  </span>
+                  <span className="font-semibold text-[#24140b]">
+                    {currentActiveTier && currentActiveTier !== pkgMeta.tierNumber
+                      ? `Tier ${currentActiveTier} → Tier ${pkgMeta.tierNumber}`
+                      : `Tier ${pkgMeta.tierNumber}`}
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={handleCancelNow}
-                className="bg-white hover:bg-zinc-50 text-rose-700 border border-rose-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                onClick={handleContinuePayment}
+                className="mt-5 w-full bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold py-2.5 rounded-[4px] transition-colors cursor-pointer"
               >
-                Batalkan Tagihan
+                {isEn ? "Continue payment" : "Lanjutkan pembayaran"}
               </button>
-              <button
-                type="button"
-                onClick={handlePayNow}
-                className="bg-[#f5a638] hover:bg-[#e09228] text-white text-xs font-bold px-4 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer flex items-center gap-1"
-              >
-                <span>Bayar Sekarang</span>
-                <span>→</span>
-              </button>
-            </div>
-          </div>
-        )}
 
-        {isCancelled && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print print:hidden">
-            <div className="text-rose-800">
-              <span className="font-bold">Status: Tagihan Telah Dibatalkan.</span>
-            </div>
-
-            <div className="shrink-0 self-end sm:self-auto">
-              <Link href={`/packages/checkout?pkg=${invoice.packageId}`}>
-                <button className="bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer">
-                  Beli Paket Baru
+              {!showCancelConfirm ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCancelConfirm(true)}
+                  className="mt-3 w-full text-center text-[11px] text-[#7c6f65] hover:text-[#a32a2a] underline underline-offset-2 transition-colors cursor-pointer"
+                >
+                  {isEn ? "Cancel invoice" : "Batalkan tagihan"}
                 </button>
-              </Link>
-            </div>
-          </div>
-        )}
+              ) : (
+                <div className="mt-3 rounded-[4px] border border-[#f2c8c8] bg-[#fdf5f5] p-3 text-xs space-y-2.5">
+                  <p className="text-[11px] text-[#7f1d1d] leading-relaxed">
+                    {isEn ? (
+                      <>
+                        Are you sure you want to cancel invoice{" "}
+                        <strong>{invoice.id}</strong>? Its status will change to{" "}
+                        <strong>Cancelled</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Yakin ingin membatalkan tagihan{" "}
+                        <strong>{invoice.id}</strong>? Status akan berubah
+                        menjadi <strong>Batal</strong>.
+                      </>
+                    )}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleConfirmCancel}
+                      className="flex-1 py-1.5 rounded-[4px] bg-[#a32a2a] hover:bg-[#821f1f] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      {isEn ? "Yes, Cancel" : "Ya, Batalkan"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelConfirm(false)}
+                      className="flex-1 py-1.5 rounded-[4px] border border-[#d6c9b8] bg-white hover:bg-[#faf6f0] text-[#24140b] text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      {isEn ? "Close" : "Tutup"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
 
-        {/* Footer Seal & Reference ID */}
-        <div className="pt-2 border-t border-zinc-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[10px] text-zinc-400">
-          <div>
-            Dokumen resmi diterbitkan oleh InviteU Platform.
-          </div>
-          <div className="font-mono text-zinc-500">
-            INVITEU-BILLING-{invoice.id}
-          </div>
+          {isReceipt && (
+            <>
+              {isAddon ? (
+                <>
+                  <h2 className="text-sm font-bold text-[#24140b]">
+                    {isEn ? "Add-on status" : "Status add-on"}
+                  </h2>
+                  <p className="text-[11px] text-[#7c6f65] mt-1 leading-relaxed">
+                    {isEn
+                      ? "This add-on is active on the linked invitation."
+                      : "Add-on sudah aktif pada undangan terkait."}
+                  </p>
+
+                  <div className="mt-4 divide-y divide-[#f2eae0] text-xs">
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">Add-on</span>
+                      <span className="font-semibold text-[#24140b]">
+                        Video Greeting
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">
+                        {isEn ? "Applies to" : "Berlaku untuk"}
+                      </span>
+                      <span className="font-semibold text-[#24140b]">
+                        {isEn ? "1 invitation" : "1 undangan"}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">Status</span>
+                      <span className="font-semibold text-[#1f6e43]">
+                        {isEn ? "Active" : "Aktif"}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-sm font-bold text-[#24140b]">
+                    {isEn ? "Your quota" : "Quota kamu"}
+                  </h2>
+                  <p className="text-[11px] text-[#7c6f65] mt-1 leading-relaxed">
+                    {isEn
+                      ? "Quota has been credited to your account."
+                      : "Quota sudah masuk ke akunmu."}
+                  </p>
+
+                  <div className="mt-4 divide-y divide-[#f2eae0] text-xs">
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">
+                        {isEn ? "Quota added" : "Quota ditambahkan"}
+                      </span>
+                      <span className="font-semibold text-[#24140b]">
+                        + {pkgMeta.quota}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">
+                        {isEn
+                          ? "Total quota after purchase"
+                          : "Total quota setelah beli"}
+                      </span>
+                      <span className="font-semibold text-[#24140b]">
+                        {invoice.totalQuotaAfter ??
+                          (quotaBalance > 0 ? quotaBalance : pkgMeta.quota)}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[#7c6f65]">
+                        {isEn ? "Active tier" : "Tier aktif"}
+                      </span>
+                      <span className="font-semibold text-[#24140b]">
+                        Tier {pkgMeta.tierNumber}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {isCancelled && (
+            <>
+              <h2 className="text-sm font-bold text-[#24140b]">
+                {isEn ? "Invoice cancelled" : "Tagihan dibatalkan"}
+              </h2>
+              <p className="text-[11px] text-[#7c6f65] mt-1 leading-relaxed">
+                {isEn
+                  ? "Payment was not completed, so no quota was added to your account."
+                  : "Pembayaran tidak diselesaikan sehingga quota tidak ditambahkan ke akunmu."}
+              </p>
+
+              <div className="mt-4 divide-y divide-[#f2eae0] text-xs">
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[#7c6f65]">
+                    {isEn ? "Invoice status" : "Status tagihan"}
+                  </span>
+                  <span className="font-semibold text-[#a32a2a]">
+                    {isEn ? "Cancelled" : "Batal"}
+                  </span>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[#7c6f65]">
+                    {isEn ? "Quota credited" : "Quota masuk"}
+                  </span>
+                  <span className="font-semibold text-[#24140b]">0</span>
+                </div>
+                <div className="py-2.5 flex items-start justify-between gap-3">
+                  <span className="text-[#7c6f65] shrink-0">
+                    {isEn ? "Notes" : "Keterangan"}
+                  </span>
+                  <span className="font-medium text-[#24140b] text-right">
+                    {isEn
+                      ? "Payment was not completed before the deadline or was cancelled."
+                      : invoice.notes ||
+                        "Tagihan dibatalkan sebelum pembayaran diterima."}
+                  </span>
+                </div>
+              </div>
+
+              <Link
+                href={`/packages/payment?pkg=${invoice.packageId}`}
+                className="mt-5 block w-full text-center bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold py-2.5 rounded-[4px] transition-colors"
+              >
+                {isEn ? "Buy package again" : "Beli package lagi"}
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>

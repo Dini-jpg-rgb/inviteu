@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AddonItemData,
   AddonStatus,
@@ -54,6 +55,17 @@ export default function AdminAddonDetailPage() {
     setIsDeactivateModalOpen(false);
     setIsActivateModalOpen(false);
     setDeactivateReason("");
+    showAppToast({
+      title:
+        nextStatus === "Nonaktif"
+          ? `Add-on ${addon.name} dinonaktifkan`
+          : `Add-on ${addon.name} diaktifkan kembali`,
+      subtitle:
+        nextStatus === "Nonaktif"
+          ? "Add-on tidak lagi ditawarkan pada pembelian undangan baru"
+          : "Add-on kini kembali tersedia untuk dibeli oleh Partner",
+      variant: nextStatus === "Nonaktif" ? "warning" : "success",
+    });
   };
 
   return (

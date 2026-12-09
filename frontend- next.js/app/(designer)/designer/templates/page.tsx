@@ -709,9 +709,17 @@ export default function DesignerTemplatesPage() {
           open={isImportModalOpen}
           onCancel={() => setIsImportModalOpen(false)}
           existingTemplates={templates}
-          onImportComplete={(importedTemplate) => {
-            importTemplate(importedTemplate);
-            message.success(`Template "${importedTemplate.name}" berhasil ditambahkan.`);
+          onImportComplete={(importedTemplate, mode) => {
+            const nextStatus = mode === "submit" ? "in_review" : "draft";
+            importTemplate({
+              ...importedTemplate,
+              status: nextStatus,
+            });
+            message.success(
+              mode === "submit"
+                ? `Template "${importedTemplate.name}" berhasil diajukan ke Admin untuk direview.`
+                : `Template "${importedTemplate.name}" disimpan sebagai Draft.`
+            );
             router.push(`/designer/templates/${importedTemplate.id}`);
           }}
         />

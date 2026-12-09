@@ -146,7 +146,21 @@ export default function DesignerDashboardPage() {
   );
 
   const queueTemplates = useMemo(() => {
+    // Baseline initial seed items all have dates <= 2026-11-12; real workflow actions
+    // (newly submitted, rejected, or approved by Admin) always appear at top newest-first.
+    const liveCutoffMs = new Date("2026-11-20T00:00:00Z").getTime();
+
     const prioritized = [...templates].sort((a, b) => {
+      const aTime = new Date(a.updated_at).getTime();
+      const bTime = new Date(b.updated_at).getTime();
+      const aIsLive = !Number.isNaN(aTime) && aTime > liveCutoffMs;
+      const bIsLive = !Number.isNaN(bTime) && bTime > liveCutoffMs;
+
+      if (aIsLive !== bIsLive) return aIsLive ? -1 : 1;
+      if (aIsLive && bIsLive && aTime !== bTime) {
+        return bTime - aTime;
+      }
+
       const rank = (t: LocalDesignerTemplate) => {
         const s = normalizeDesignerStatus(t.status);
         if (s === "rejected" || Boolean(t.rejection_note)) return 0;
@@ -156,7 +170,7 @@ export default function DesignerDashboardPage() {
       };
       const diff = rank(a) - rank(b);
       if (diff !== 0) return diff;
-      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      return bTime - aTime;
     });
     return prioritized.slice(0, 5);
   }, [templates]);
@@ -834,8 +848,16 @@ export default function DesignerDashboardPage() {
                   : `Perbaikan "${imported.name}" disimpan sebagai Draft.`
               );
             } else {
-              importTemplate(imported);
-              message.success(`Template "${imported.name}" berhasil ditambahkan.`);
+              const nextStatus = mode === "submit" ? "in_review" : "draft";
+              importTemplate({
+                ...imported,
+                status: nextStatus,
+              });
+              message.success(
+                mode === "submit"
+                  ? `Template "${imported.name}" berhasil diajukan ke Admin untuk direview.`
+                  : `Template "${imported.name}" disimpan sebagai Draft.`
+              );
             }
             setIsImportModalOpen(false);
             setReuploadTarget(null);

@@ -1,3 +1,5 @@
+import { syncAdminDecisionToDesigner } from "@/lib/template-workflow-bridge";
+
 export type AdminTemplateStatus = "pending_review" | "published" | "rejected" | "draft";
 export type AdminTemplateTier = "Pro" | "Medium" | "Basic";
 
@@ -10,6 +12,8 @@ export interface TemplateVersionHistory {
 
 export interface AdminTemplateItem {
   id: string;
+  designerTemplateId?: number;
+  designerSlug?: string;
   name: string;
   avatarLabel: string;
   thumbnail: string;
@@ -21,6 +25,7 @@ export interface AdminTemplateItem {
   designer: string;
   status: AdminTemplateStatus;
   updatedAt: string;
+  updatedTimestamp?: number;
   submittedAt: string;
   widgets: string[];
   versions: TemplateVersionHistory[];
@@ -474,6 +479,7 @@ export function updateAdminTemplateStatus(
     rejectionReason: newStatus === "rejected" ? reason : undefined,
     versions: newVersions,
     updatedAt: "Hari ini",
+    updatedTimestamp: Date.now(),
   };
 
   list[index] = updated;
@@ -483,5 +489,11 @@ export function updateAdminTemplateStatus(
   } catch (err) {
     console.error("Failed to save templates to localStorage:", err);
   }
+
+  // Sync Admin approve/reject decision back to Designer & Partner
+  if (newStatus === "published" || newStatus === "rejected") {
+    syncAdminDecisionToDesigner(updated);
+  }
+
   return updated;
 }

@@ -12,6 +12,8 @@ export interface User {
   phone?: string;
   role: Role;
   status: "active" | "inactive" | "suspended";
+  auth_provider?: "password" | "google";
+  has_password?: boolean;
   created_at?: string;
   updated_at?: string;
 }

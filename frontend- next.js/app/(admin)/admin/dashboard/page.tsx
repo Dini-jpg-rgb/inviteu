@@ -104,6 +104,7 @@ export default function AdminDashboardPage() {
   // =========================================================================
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [showAllNotifs, setShowAllNotifs] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = () => {
@@ -113,9 +114,16 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     loadNotifications();
     const handleNotifUpdate = () => loadNotifications();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_notifications_v1") {
+        loadNotifications();
+      }
+    };
     window.addEventListener("inviteu_admin_notifications_updated", handleNotifUpdate);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("inviteu_admin_notifications_updated", handleNotifUpdate);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
@@ -397,7 +405,7 @@ export default function AdminDashboardPage() {
 
         {/* Top Right: Notification Bell & Single Unified Calendar Filter */}
         <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
-          {/* Notification Bell Button with Popover Dropdown */}
+          {/* Notification Bell Button with Popover Dropdown (Matching Partner Notification Design) */}
           <div className="relative" ref={notifRef}>
             <button
               type="button"
@@ -407,113 +415,200 @@ export default function AdminDashboardPage() {
               }}
               aria-label="Buka Notifikasi Admin"
               title="Notifikasi Aktivitas"
-              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer relative shadow-2xs ${
+              className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                 isNotifOpen
-                  ? "bg-[#24140b] text-white border-[#24140b]"
-                  : "bg-white hover:bg-[#faf7f3] text-[#24140b] border-[#e5e0db]"
+                  ? "bg-[#faf6f0] border-[#3b2111] text-[#24140b]"
+                  : "bg-white border-[#e5dcd0] text-[#24140b] hover:bg-[#faf6f0]"
               }`}
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.9}
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={1.8}
                   d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
                 />
               </svg>
 
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[#dc2626] rounded-full ring-2 ring-white" />
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#f5a638] text-[#24140b] text-[10px] font-extrabold flex items-center justify-center border-2 border-[#fbf8f3] leading-none">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
               )}
             </button>
 
             {/* Popover Dropdown Menu */}
             {isNotifOpen && (
-              <div className="absolute right-0 mt-2 w-[330px] sm:w-[370px] bg-white border border-[#e5e0db] rounded-none shadow-xl z-50 overflow-hidden animate-fadeIn text-left">
-                <div className="px-4 py-3 border-b border-[#e5e0db] bg-[#faf7f3] flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#24140b]">Notifikasi</span>
-                    {unreadCount > 0 && (
-                      <span className="bg-[#dc2626] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                        {unreadCount} Baru
-                      </span>
-                    )}
-                  </div>
-                  {unreadCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleMarkAllAsRead}
-                      className="text-[11px] font-semibold text-[#f5a638] hover:text-[#d98218] transition-colors cursor-pointer"
-                    >
-                      Tandai semua dibaca
-                    </button>
-                  )}
+              <div className="absolute right-0 mt-2 w-[330px] sm:w-[375px] bg-white border border-[#e6ddd1] rounded-[4px] shadow-xl z-50 overflow-hidden animate-fadeIn text-left">
+                {/* Header */}
+                <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-[#efe7dc] bg-white">
+                  <h3 className="text-sm font-bold text-[#24140b]">Notifikasi</h3>
+                  <button
+                    type="button"
+                    onClick={handleMarkAllAsRead}
+                    disabled={unreadCount === 0}
+                    className={`text-[11px] font-medium underline underline-offset-2 transition-colors ${
+                      unreadCount === 0
+                        ? "text-[#b5aba1] cursor-default no-underline"
+                        : "text-[#5e544d] hover:text-[#24140b] cursor-pointer"
+                    }`}
+                  >
+                    Tandai semua dibaca
+                  </button>
                 </div>
 
-                <div className="max-h-[300px] overflow-y-auto divide-y divide-neutral-100 no-scrollbar">
+                {/* Body grouped by HARI INI & SEBELUMNYA */}
+                <div
+                  className={`overflow-y-auto transition-all ${
+                    showAllNotifs ? "max-h-[480px]" : "max-h-[380px]"
+                  }`}
+                >
                   {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-neutral-400">
-                      Tidak ada notifikasi saat ini
+                    <div className="px-4 py-10 text-center">
+                      <p className="text-xs font-semibold text-[#24140b]">
+                        Tidak ada notifikasi saat ini
+                      </p>
+                      <p className="text-[11px] text-[#8c827a] mt-1">
+                        Notifikasi pembayaran partner dan review template dari designer akan muncul di sini.
+                      </p>
                     </div>
                   ) : (
-                    notifications.slice(0, 5).map((notif) => {
-                      const isPayment = notif.type === "payment";
-                      return (
-                        <div
-                          key={notif.id}
-                          onClick={() => handleNotificationClick(notif)}
-                          className={`p-3 transition-colors cursor-pointer flex items-start gap-2.5 ${
-                            notif.unread
-                              ? "bg-amber-50/40 hover:bg-amber-50/70"
-                              : "hover:bg-[#faf7f3]"
-                          }`}
-                        >
-                          <div
-                            className={`w-7 h-7 rounded-none flex items-center justify-center shrink-0 text-xs ${
-                              isPayment
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                    (() => {
+                      const visibleNotifs = showAllNotifs
+                        ? notifications
+                        : notifications.slice(0, 4);
+                      const isTodayNotif = (n: AdminNotification) => {
+                        const t = n.time.toLowerCase();
+                        return (
+                          t.includes("menit") ||
+                          t.includes("jam") ||
+                          t.includes("baru") ||
+                          t.includes("hari ini")
+                        );
+                      };
+                      const todayNotifs = visibleNotifs.filter(isTodayNotif);
+                      const earlierNotifs = visibleNotifs.filter((n) => !isTodayNotif(n));
+
+                      const renderAdminNotifRow = (notif: AdminNotification) => {
+                        const isPayment = notif.type === "payment";
+                        return (
+                          <button
+                            key={notif.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(notif)}
+                            className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer border-b border-[#f0e8de] last:border-b-0 ${
+                              notif.unread
+                                ? "bg-[#fffaf2] hover:bg-[#fef4e4] border-l-[3px] border-l-[#f5a638]"
+                                : "bg-white hover:bg-[#fdfbf8] border-l-[3px] border-l-transparent"
                             }`}
                           >
-                            {isPayment ? (
-                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                              </svg>
-                            ) : (
-                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                              </svg>
-                            )}
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1 mb-0.5">
-                              <h4 className="text-xs font-bold text-[#24140b] truncate">
-                                {notif.title}
-                              </h4>
-                              {notif.unread && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#dc2626] shrink-0" />
+                            {/* Keep Admin payment & template review icons inside Partner-style circle */}
+                            <div
+                              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                                isPayment
+                                  ? "bg-[#e3f4e8] text-[#1f7a3f]"
+                                  : "bg-[#fcebd0] text-[#b46a14]"
+                              }`}
+                            >
+                              {isPayment ? (
+                                <svg
+                                  className="w-4 h-4"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth={2}
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                                  />
+                                </svg>
+                              ) : (
+                                <svg
+                                  className="w-4 h-4"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth={2}
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                                  />
+                                </svg>
                               )}
                             </div>
-                            <p className="text-[10px] text-neutral-500 line-clamp-1">
-                              {notif.subtitle}
-                            </p>
-                          </div>
-                        </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-bold text-[#24140b] leading-snug">
+                                  {notif.title}
+                                </p>
+                                <span
+                                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-[4px] shrink-0 ${
+                                    isPayment
+                                      ? "bg-[#e3f4e8] text-[#1f7a3f]"
+                                      : "bg-[#fce8bf] text-[#7a4f0a]"
+                                  }`}
+                                >
+                                  {notif.badgeText}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#6d6259] leading-snug mt-0.5 line-clamp-2">
+                                {notif.subtitle}
+                              </p>
+                              <span className="text-[10px] text-[#9a8f85] block mt-1">
+                                {notif.time}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      };
+
+                      return (
+                        <>
+                          {todayNotifs.length > 0 && (
+                            <div>
+                              <div className="px-4 py-1.5 bg-[#f5efe6] text-[10px] font-bold tracking-wider uppercase text-[#7c6f65]">
+                                HARI INI
+                              </div>
+                              <div>{todayNotifs.map(renderAdminNotifRow)}</div>
+                            </div>
+                          )}
+
+                          {earlierNotifs.length > 0 && (
+                            <div>
+                              <div className="px-4 py-1.5 bg-[#f5efe6] text-[10px] font-bold tracking-wider uppercase text-[#7c6f65]">
+                                SEBELUMNYA
+                              </div>
+                              <div>{earlierNotifs.map(renderAdminNotifRow)}</div>
+                            </div>
+                          )}
+                        </>
                       );
-                    })
+                    })()
                   )}
                 </div>
 
-                <div className="p-2 border-t border-[#e5e0db] bg-[#faf7f3] text-center">
-                  <Link
-                    href="/admin/notifications"
-                    onClick={() => setIsNotifOpen(false)}
-                    className="block w-full py-1 text-xs font-bold text-[#24140b] hover:text-[#f5a638] transition-colors"
-                  >
-                    Lihat Semua Notifikasi →
-                  </Link>
-                </div>
+                {/* Footer */}
+                {notifications.length > 4 && (
+                  <div className="px-4 py-2.5 border-t border-[#efe7dc] bg-white text-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllNotifs((prev) => !prev)}
+                      className="text-xs font-bold text-[#24140b] hover:text-[#5e544d] underline underline-offset-2 transition-colors cursor-pointer"
+                    >
+                      {showAllNotifs ? "Tampilkan lebih sedikit" : "Lihat semua"}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

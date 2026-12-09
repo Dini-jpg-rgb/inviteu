@@ -14,8 +14,9 @@ export interface SidebarProps {
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { logout } = useAuth();
-  const { activePackage } = usePartner();
+  const { logout, user } = useAuth();
+  const { activePackage, quotaBalance, lang } = usePartner();
+  const isEn = lang === "EN";
 
   const [partnerName, setPartnerName] = useState("Undiksha Team");
 
@@ -23,7 +24,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     const syncProfile = () => {
       try {
         const savedName = localStorage.getItem("inviteu_partner_name");
-        if (savedName) setPartnerName(savedName);
+        if (savedName && savedName.trim()) {
+          setPartnerName(savedName);
+        } else if (user?.name && user.name.trim()) {
+          setPartnerName(user.name);
+        }
       } catch {
         // ignore
       }
@@ -36,20 +41,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       window.removeEventListener("inviteu_profile_updated", syncProfile);
       window.removeEventListener("storage", syncProfile);
     };
-  }, []);
-
-  const activePackageName =
-    activePackage === "basic"
-      ? "Basic"
-      : activePackage === "medium"
-      ? "Medium"
-      : activePackage === "pro" || activePackage === "premium"
-      ? "Pro"
-      : "";
-
-  const maxQuota = activePackage === "medium" ? 15 : activePackage === "pro" ? 20 : 10;
-  const usedQuota = activePackage === "medium" ? 13 : 8;
-  const remainingQuota = Math.max(0, maxQuota - usedQuota);
+  }, [user?.name]);
 
   // Menu order matching Gambar 1 & Gambar 2 exactly:
   // Dashboard -> Package -> Template -> My Invitations -> Invoice & Pembayaran
@@ -67,7 +59,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       ),
     },
     {
-      name: "Package",
+      name: isEn ? "Packages" : "Package",
       href: "/packages",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -76,7 +68,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       ),
     },
     {
-      name: "Template",
+      name: isEn ? "Templates" : "Template",
       href: "/templates",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -96,11 +88,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       ),
     },
     {
-      name: "Invoice & Pembayaran",
+      name: isEn ? "Invoices & Payment History" : "Invoice & Riwayat Pembayaran",
       href: "/invoice",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
       ),
     },
@@ -120,9 +112,8 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed md:sticky top-0 inset-y-0 left-0 z-50 md:z-auto w-[220px] md:w-[210px] shrink-0 h-screen overflow-y-auto bg-[#2d180d] text-[#e3d1c4] p-3.5 flex flex-col justify-between border-r border-[#3e2214] select-none shadow-2xl md:shadow-none transition-transform duration-300 ease-in-out print:hidden ${
-          isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        }`}
+        className={`fixed md:sticky top-0 inset-y-0 left-0 z-50 md:z-auto w-[220px] md:w-[210px] shrink-0 h-screen overflow-y-auto bg-[#2d180d] text-[#e3d1c4] p-3.5 flex flex-col justify-between border-r border-[#3e2214] select-none shadow-2xl md:shadow-none transition-transform duration-300 ease-in-out print:hidden ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+          }`}
       >
         <div className="flex flex-col gap-4 relative">
           {/* Mobile Close Button (✕) */}
@@ -174,90 +165,75 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
               return (
                 <Link
-                  key={item.name}
+                  key={item.href}
                   href={item.href}
                   onClick={() => onClose?.()}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                    isActive
-                      ? "bg-[#f5a638] text-[#24140b] font-bold shadow-xs"
-                      : "text-[#e0cec0] hover:bg-white/5 hover:text-white"
-                  }`}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-[4px] text-xs font-semibold transition-all duration-150 ${isActive
+                    ? "bg-[#f5a638] text-[#24140b] font-bold shadow-xs"
+                    : "text-[#e0cec0] hover:bg-white/5 hover:text-white"
+                    }`}
                 >
                   {item.icon}
-                  <span className="truncate">{item.name}</span>
+                  <span className="leading-snug">{item.name}</span>
                 </Link>
               );
             })}
           </nav>
         </div>
 
-        {/* Bottom Area: Package Status Card & User Profile Card (Matches Gambar 1 & 2) */}
+        {/* Bottom Area: Package Status Card & User Profile Card */}
         <div className="mt-auto pt-4 space-y-2.5">
           {!activePackage ? (
-            <div className="rounded-xl p-3.5 border border-[#4a2c1c] bg-[#3a2214]/90 text-[#e3d1c4] space-y-1.5 select-none">
+            <div className="rounded-[4px] p-3.5 border border-[#4a2c1c] bg-[#3a2214]/90 text-[#e3d1c4] space-y-1.5 select-none">
               <p className="text-[9px] uppercase tracking-wider text-[#b59c8b] font-semibold">
                 PACKAGE
               </p>
               <h4 className="text-xs font-bold text-white leading-snug">
-                Belum ada package
+                {isEn ? "No active package" : "Belum ada package"}
               </h4>
               <Link
                 href="/packages"
                 onClick={() => onClose?.()}
                 className="text-[11px] text-[#f5a638] hover:underline font-bold inline-block pt-0.5"
               >
-                Lihat Package →
+                {isEn ? "View Packages →" : "Lihat Package →"}
               </Link>
             </div>
           ) : (
-            <div className="bg-white rounded-xl p-3.5 shadow-xs border border-[#3e2417]/15 space-y-1.5 text-zinc-900 select-none">
-              <p className="text-[10px] text-zinc-500 font-medium leading-none">
-                Package aktif
+            <div className="rounded-[4px] p-3.5 border border-[#4a2c1c] bg-[#3a2214]/90 text-[#e3d1c4] space-y-1 select-none">
+              <p className="text-[9px] uppercase tracking-wider text-[#b59c8b] font-semibold">
+                {isEn ? "REMAINING QUOTA" : "SISA QUOTA"}
               </p>
-              <h4
+              <p
                 suppressHydrationWarning
-                className="text-xs font-bold text-zinc-900 leading-tight"
+                className="text-xl font-extrabold text-white leading-tight"
               >
-                {activePackageName}
-              </h4>
-
-              <div className="space-y-1 pt-0.5">
-                <div className="flex items-center justify-between text-[10px] text-zinc-500 font-medium">
-                  <span>Quota invitation</span>
-                  <span className="font-bold text-zinc-800 text-[10px]">
-                    {usedQuota} / {maxQuota}
-                  </span>
-                </div>
-
-                <div className="w-full h-1.5 rounded-full bg-[#f0e6d8] overflow-hidden">
-                  <div
-                    suppressHydrationWarning
-                    className="h-full bg-[#f5a638] rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, (usedQuota / maxQuota) * 100))}%`,
-                    }}
-                  />
-                </div>
-
-                <div className="text-[10px] text-zinc-500 font-medium pt-0.5">
-                  <span suppressHydrationWarning>Sisa {remainingQuota}</span>
-                </div>
-              </div>
+                {quotaBalance}
+              </p>
+              <p className="text-[10px] text-[#c5b0a2] leading-snug">
+                {isEn ? "Active quota" : "Quota aktif"}
+              </p>
+              <Link
+                href="/packages"
+                onClick={() => onClose?.()}
+                className="text-[11px] text-[#f5a638] hover:underline font-bold inline-block pt-1"
+              >
+                {isEn ? "View Packages →" : "Lihat Package →"}
+              </Link>
             </div>
           )}
 
-          {/* Bottom White Profile Card matching Gambar 1 & 2 */}
+          {/* Bottom White Profile Card */}
           <div
-            className={`bg-white rounded-xl p-3.5 shadow-xs border transition-all space-y-2.5 ${
-              isProfileActive
-                ? "border-[#f5a638] ring-2 ring-[#f5a638]/50"
-                : "border-[#e8dfd5]"
-            }`}
+            className={`bg-white rounded-[4px] p-3.5 shadow-xs border transition-all space-y-2.5 ${isProfileActive
+              ? "border-[#f5a638] ring-2 ring-[#f5a638]/50"
+              : "border-[#e8dfd5]"
+              }`}
           >
             <Link
               href="/profile"
               onClick={() => onClose?.()}
-              title="Buka Profil Partner"
+              title={isEn ? "Open Partner Profile" : "Buka Profil Partner"}
               className="block group cursor-pointer"
             >
               <h4
@@ -274,11 +250,15 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             <div>
               <button
                 type="button"
-                onClick={() => logout()}
-                title="Keluar dari akun"
-                className="bg-white hover:bg-neutral-50 border border-[#e0d8ce] text-[#24140b] font-semibold text-[11px] px-3.5 py-1 rounded-md transition-colors cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose?.();
+                  logout("/login");
+                }}
+                title={isEn ? "Sign out of account" : "Keluar dari akun"}
+                className="bg-white hover:bg-neutral-50 border border-[#e0d8ce] text-[#24140b] font-semibold text-[11px] px-3.5 py-1 rounded-[4px] transition-colors cursor-pointer"
               >
-                Keluar
+                {isEn ? "Sign Out" : "Keluar"}
               </button>
             </div>
           </div>

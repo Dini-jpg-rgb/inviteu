@@ -298,7 +298,6 @@ export default function AdminUserManagementPage() {
             <option value="Semua status">Semua status</option>
             <option value="Aktif">Aktif</option>
             <option value="Nonaktif">Nonaktif</option>
-            <option value="Menunggu verifikasi">Menunggu verifikasi</option>
           </select>
 
           {/* Dropdown: Semua package */}
@@ -331,7 +330,6 @@ export default function AdminUserManagementPage() {
             <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
               {filteredUsers.slice((currentPage - 1) * 10, currentPage * 10).map((u) => {
                 const isNonaktif = u.status === "Nonaktif";
-                const isPending = u.status === "Menunggu verifikasi";
 
                 return (
                   <tr key={u.id} className="hover:bg-[#faf7f3] transition-colors">
@@ -398,11 +396,7 @@ export default function AdminUserManagementPage() {
                       <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
                         <span
                           className={`w-2 h-2 rounded-full ${
-                            isNonaktif
-                              ? "bg-[#dc2626]"
-                              : isPending
-                              ? "bg-[#f59e0b]"
-                              : "bg-[#15803d]"
+                            isNonaktif ? "bg-[#dc2626]" : "bg-[#15803d]"
                           }`}
                         />
                         {u.status}
@@ -420,8 +414,8 @@ export default function AdminUserManagementPage() {
                           Detail
                         </Link>
 
-                        {/* Nonaktifkan Button (Only shown if status !== Nonaktif and status !== Menunggu verifikasi) */}
-                        {!isNonaktif && !isPending && (
+                        {/* Nonaktifkan Button (Only shown if status !== Nonaktif) */}
+                        {!isNonaktif && (
                           <button
                             type="button"
                             onClick={() => setDeactivatingUser(u)}
