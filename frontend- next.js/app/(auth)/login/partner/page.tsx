@@ -3,7 +3,9 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import { AuthSplitLayout } from "../../components/AuthSplitLayout";
 import { GoogleIcon } from "../../components/AuthLayout";
 
@@ -27,16 +29,32 @@ function LoginFormContent() {
     const cleanPassword = password.trim();
 
     if (!cleanIdentifier || !cleanPassword) {
-      setError("Email atau username dan password wajib diisi");
+      const msg = "Email dan password wajib diisi";
+      setError(msg);
+      showAppToast({ title: "Data belum lengkap", subtitle: msg, variant: "warning" });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier)) {
+      const msg = "Masukkan alamat email yang valid untuk masuk.";
+      setError(msg);
+      showAppToast({ title: "Format email tidak valid", subtitle: msg, variant: "warning" });
       return;
     }
 
     const res = await login(cleanIdentifier, cleanPassword, true, "partner");
 
     if (res.success) {
+      showAppToast({
+        title: "Berhasil masuk",
+        subtitle: "Selamat datang kembali di Portal Partner InviteU.",
+        variant: "success",
+      });
       router.push(callbackUrl);
     } else {
-      setError(res.message || "Gagal masuk. Periksa kembali email dan password Anda.");
+      const msg = res.message || "Gagal masuk. Periksa kembali email dan password Anda.";
+      setError(msg);
+      showAppToast({ title: "Gagal masuk", subtitle: msg, variant: "danger" });
     }
   };
 
@@ -115,14 +133,19 @@ function LoginFormContent() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="........"
               required
-              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-16 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-10 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
+              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1.5 text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
             >
-              {showPassword ? "Tutup" : "Tampilkan"}
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Eye className="w-4 h-4" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>

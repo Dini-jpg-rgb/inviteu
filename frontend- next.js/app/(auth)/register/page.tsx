@@ -3,7 +3,9 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import { AuthSplitLayout } from "../components/AuthSplitLayout";
 import { GoogleIcon } from "../components/AuthLayout";
 
@@ -53,22 +55,38 @@ function RegisterContent() {
     const cleanPass = password.trim();
 
     if (!cleanBiz || !cleanPic || !cleanPhone || !cleanEmail || !cleanPass) {
-      setError("Semua kolom formulir pendaftaran wajib diisi");
+      const msg = "Semua kolom formulir pendaftaran wajib diisi";
+      setError(msg);
+      showAppToast({ title: "Data belum lengkap", subtitle: msg, variant: "warning" });
       return;
     }
 
-    if (cleanPass.length < 6) {
-      setError("Password minimal 6 karakter");
+    if (cleanPhone.length > 50) {
+      const msg = "Nomor telepon maksimal 50 karakter";
+      setError(msg);
+      showAppToast({ title: "Nomor telepon tidak valid", subtitle: msg, variant: "warning" });
+      return;
+    }
+
+    const passByteLength = new TextEncoder().encode(cleanPass).length;
+    if (passByteLength < 8 || passByteLength > 72) {
+      const msg = "Password harus terdiri dari 8 hingga 72 karakter";
+      setError(msg);
+      showAppToast({ title: "Password tidak valid", subtitle: msg, variant: "warning" });
       return;
     }
 
     if (cleanPass !== confirmPassword.trim()) {
-      setError("Konfirmasi password tidak cocok");
+      const msg = "Konfirmasi password tidak cocok";
+      setError(msg);
+      showAppToast({ title: "Password tidak cocok", subtitle: msg, variant: "warning" });
       return;
     }
 
     if (!agreeTerms) {
-      setError("Anda harus menyetujui syarat dan ketentuan");
+      const msg = "Anda harus menyetujui syarat dan ketentuan";
+      setError(msg);
+      showAppToast({ title: "Persetujuan diperlukan", subtitle: msg, variant: "warning" });
       return;
     }
 
@@ -81,13 +99,29 @@ function RegisterContent() {
     });
 
     if (res.success) {
-      router.push("/dashboard");
+      if (res.autoLoggedIn !== false) {
+        showAppToast({
+          title: "Pendaftaran berhasil",
+          subtitle: "Akun Partner Anda aktif. Mengalihkan ke dashboard...",
+          variant: "success",
+        });
+        router.push("/dashboard");
+      } else {
+        showAppToast({
+          title: "Pendaftaran berhasil",
+          subtitle: res.message || "Silakan masuk menggunakan akun yang baru dibuat.",
+          variant: "info",
+        });
+        router.push("/login");
+      }
     } else {
-      setError(res.message || "Gagal melakukan pendaftaran akun partner");
+      const msg = res.message || "Gagal melakukan pendaftaran akun partner";
+      setError(msg);
+      showAppToast({ title: "Pendaftaran gagal", subtitle: msg, variant: "danger" });
     }
   };
 
-  // Admin & Designer hanya memiliki pendaftaran via Google (tanpa pendaftaran manual)
+  // Admin & Designer hanya memiliki fitur Login (tanpa pendaftaran maupun Google Auth)
   if (currentRole === "admin" || currentRole === "designer") {
     const roleTitle = currentRole === "admin" ? "Admin" : "Designer";
     return (
@@ -109,39 +143,25 @@ function RegisterContent() {
       >
         <div className="text-center mb-4">
           <h1 className="font-serif text-xl sm:text-2xl font-bold text-zinc-900 tracking-tight leading-tight">
-            Daftar akun {roleTitle}
+            Pendaftaran Tidak Tersedia
           </h1>
           <p className="text-xs text-zinc-500 font-normal mt-1">
-            Pendaftaran akun {roleTitle} hanya tersedia menggunakan akun Google
+            Portal {roleTitle} hanya menyediakan akses masuk menggunakan akun yang telah terdaftar
           </p>
         </div>
 
-        <Link
-          href={`/login/google?role=${currentRole}&mode=register`}
-          className="block w-full"
-        >
+        <div className="mb-4 rounded-[4px] border border-[#ece4da] bg-[#faf6f0] px-3.5 py-2.5 text-[11px] text-[#6b5a4d] leading-relaxed text-center">
+          Pendaftaran mandiri tidak tersedia untuk role {roleTitle}. Silakan masuk melalui halaman login {roleTitle} menggunakan kredensial yang diberikan administrator.
+        </div>
+
+        <Link href={loginHref} className="block w-full">
           <button
             type="button"
-            className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-800 font-semibold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2.5 cursor-pointer"
+            className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-xs transition cursor-pointer"
           >
-            <GoogleIcon />
-            <span>Lanjutkan dengan Google</span>
+            Masuk ke Portal {roleTitle}
           </button>
         </Link>
-
-        <div className="mt-4 rounded-[4px] border border-[#ece4da] bg-[#faf6f0] px-3.5 py-2.5 text-[11px] text-[#6b5a4d] leading-relaxed">
-          Pendaftaran manual tidak tersedia untuk role {roleTitle}. Akun yang didaftarkan melalui Google akan otomatis tercatat di User Management.
-        </div>
-
-        <div className="text-center mt-5 text-xs text-zinc-500">
-          Sudah punya akun?{" "}
-          <Link
-            href={loginHref}
-            className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
-          >
-            Masuk
-          </Link>
-        </div>
       </AuthSplitLayout>
     );
   }
@@ -267,14 +287,19 @@ function RegisterContent() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="........"
                 required
-                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-10 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
+                aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1.5 text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
               >
-                {showPassword ? "Tutup" : "Lihat"}
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -290,14 +315,23 @@ function RegisterContent() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="........"
                 required
-                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-14 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+                className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-10 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
+                aria-label={
+                  showConfirmPassword
+                    ? "Sembunyikan konfirmasi password"
+                    : "Tampilkan konfirmasi password"
+                }
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1.5 text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
               >
-                {showConfirmPassword ? "Tutup" : "Lihat"}
+                {showConfirmPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -320,8 +354,8 @@ function RegisterContent() {
         {/* Daftar Button */}
         <button
           type="submit"
-          disabled={isLoading}
-          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-xs transition cursor-pointer disabled:opacity-60 mt-1"
+          disabled={!agreeTerms || isLoading}
+          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#24140b] mt-1"
         >
           {isLoading ? "Mendaftarkan..." : "Daftar"}
         </button>

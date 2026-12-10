@@ -3,9 +3,10 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import { AuthSplitLayout } from "../../components/AuthSplitLayout";
-import { GoogleIcon } from "../../components/AuthLayout";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -24,18 +25,26 @@ function AdminLoginForm() {
     const cleanPassword = password.trim();
 
     if (!cleanEmail || !cleanPassword) {
-      setError("Email dan password admin wajib diisi");
+      const msg = "Email dan password admin wajib diisi";
+      setError(msg);
+      showAppToast({ title: "Data belum lengkap", subtitle: msg, variant: "warning" });
       return;
     }
 
     const res = await login(cleanEmail, cleanPassword, true, "admin");
 
     if (res.success && res.role === "admin") {
+      showAppToast({
+        title: "Berhasil masuk",
+        subtitle: "Selamat datang di Portal Admin InviteU.",
+        variant: "success",
+      });
       router.push("/admin/dashboard");
     } else {
-      setError(
-        res.message || "Akses admin ditolak. Pastikan email dan password terdaftar benar."
-      );
+      const msg =
+        res.message || "Akses admin ditolak. Pastikan email dan password terdaftar benar.";
+      setError(msg);
+      showAppToast({ title: "Gagal masuk", subtitle: msg, variant: "danger" });
     }
   };
 
@@ -112,14 +121,19 @@ function AdminLoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="........"
               required
-              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-16 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3 py-1.5 pr-10 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
+              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center p-1.5 text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
             >
-              {showPassword ? "Tutup" : "Tampilkan"}
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Eye className="w-4 h-4" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
@@ -143,38 +157,6 @@ function AdminLoginForm() {
           {isLoading ? "Memverifikasi..." : "Masuk"}
         </button>
       </form>
-
-      {/* Fixed-height Secondary Actions Slot (Keeps all role forms aligned) */}
-      <div className="mt-2.5 min-h-[82px]">
-        {/* Divider "atau" */}
-        <div className="flex items-center gap-3 mb-2.5">
-          <div className="h-[1px] bg-zinc-200 flex-1" />
-          <span className="text-zinc-400 text-[10px] font-normal">atau</span>
-          <div className="h-[1px] bg-zinc-200 flex-1" />
-        </div>
-
-        {/* Masuk dengan Google Button (Admin role) */}
-        <Link href="/login/google?role=admin" className="block w-full">
-          <button
-            type="button"
-            className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-1.5 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <GoogleIcon />
-            <span>Masuk dengan Google</span>
-          </button>
-        </Link>
-
-        {/* Footer Register Link (Daftar Admin via Google) */}
-        <div className="text-center mt-2.5 text-xs text-zinc-500">
-          Belum punya akun?{" "}
-          <Link
-            href="/register?role=admin"
-            className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
-          >
-            Daftar
-          </Link>
-        </div>
-      </div>
     </AuthSplitLayout>
   );
 }

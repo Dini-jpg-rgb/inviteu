@@ -4,29 +4,90 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { User, Partner } from "@/types/database";
 import { upsertRegisteredAdminUser } from "@/app/(admin)/admin/user-management/data";
+import {
+  ApiError,
+  AUTH_PARTNER_STORAGE_KEY,
+  AUTH_TOKEN_STORAGE_KEY,
+  AUTH_USER_STORAGE_KEY,
+  clearStoredAuthSession,
+  DEFAULT_SESSION_MAX_AGE_SECONDS,
+  getStoredAuthToken,
+  isLegacyMockToken,
+  readCookieValue,
+  setAuthCookies,
+} from "@/lib/api-client";
+import {
+  AuthRole,
+  BackendAuthUser,
+  getMeApi,
+  loginApi,
+  logoutApi,
+  mapAuthErrorMessage,
+  registerApi,
+} from "@/lib/auth-api";
 
-const USER_PASSWORDS_STORAGE_KEY = "inviteu_user_passwords_v1";
+const LEGACY_USER_PASSWORDS_STORAGE_KEY = "inviteu_user_passwords_v1";
 
-function readUserPasswords(): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(USER_PASSWORDS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return parsed;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
+function mapBackendUserToFrontendUser(backendUser: BackendAuthUser): User {
+  return {
+    id: backendUser.id,
+    name: backendUser.name,
+    email: backendUser.email,
+    phone: backendUser.phone ?? undefined,
+    role: backendUser.role,
+    status: backendUser.status,
+    auth_provider: "password",
+    has_password: true,
+  };
 }
 
-function saveUserPasswordForEmail(email: string, password: string): void {
+function buildPartnerMetadata(
+  userData: User,
+  businessNameOverride?: string
+): Partner | null {
+  if (userData.role !== "partner") return null;
+
+  let existingBusinessName = "";
+  if (!businessNameOverride && typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(AUTH_PARTNER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<Partner>;
+        if (
+          parsed &&
+          String(parsed.user_id) === String(userData.id) &&
+          typeof parsed.nama_bisnis === "string"
+        ) {
+          existingBusinessName = parsed.nama_bisnis;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    id: `partner_${userData.id}`,
+    user_id: userData.id,
+    nama_bisnis: businessNameOverride?.trim() || existingBusinessName || userData.name,
+    phone: userData.phone ?? undefined,
+    status: userData.status === "active" ? "active" : "inactive",
+  };
+}
+
+function syncRoleDisplayName(userData: User): void {
   if (typeof window === "undefined") return;
   try {
-    const map = readUserPasswords();
-    map[email.trim().toLowerCase()] = password;
-    localStorage.setItem(USER_PASSWORDS_STORAGE_KEY, JSON.stringify(map));
+    if (userData.role === "admin") {
+      localStorage.setItem("inviteu_admin_name", userData.name);
+      window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
+    } else if (userData.role === "designer") {
+      localStorage.setItem("inviteu_designer_name", userData.name);
+      window.dispatchEvent(new Event("inviteu_designer_profile_updated"));
+    } else if (userData.role === "partner") {
+      localStorage.setItem("inviteu_partner_name", userData.name);
+      window.dispatchEvent(new Event("inviteu_profile_updated"));
+    }
   } catch {
     // ignore
   }
@@ -52,37 +113,20 @@ interface AuthContextType {
     remember?: boolean,
     selectedRole?: "partner" | "admin" | "designer"
   ) => Promise<{ success: boolean; role?: "partner" | "admin" | "designer"; message?: string }>;
-  loginWithGoogle: (params: {
-    name: string;
-    email: string;
-    role: "partner" | "admin" | "designer";
-  }) => Promise<{ success: boolean; role: "partner" | "admin" | "designer" }>;
+  loginWithGoogle: (
+    expectedRole?: AuthRole
+  ) => Promise<{ success: boolean; role?: AuthRole; message?: string }>;
   updateUserPassword: (
     newPassword: string,
     currentPassword?: string
   ) => { success: boolean; message?: string };
-  register: (data: RegisterPartnerData) => Promise<{ success: boolean; message?: string }>;
-  logout: (redirectTo?: unknown) => void;
+  register: (
+    data: RegisterPartnerData
+  ) => Promise<{ success: boolean; autoLoggedIn?: boolean; message?: string }>;
+  logout: (redirectTo?: unknown) => Promise<void> | void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
-
-// Helper untuk set cookie
-function setAuthCookies(token: string, role: string, remember = false) {
-  const maxAge = remember ? COOKIE_MAX_AGE : 60 * 60 * 24; // 1 hari jika tidak remember
-  document.cookie = `token=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
-  document.cookie = `role=${role}; path=/; max-age=${maxAge}; SameSite=Lax`;
-}
-
-// Helper untuk hapus cookie
-function removeAuthCookies() {
-  document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
-  document.cookie = "role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
-  document.cookie = "token=; path=/; max-age=0; SameSite=Lax";
-  document.cookie = "role=; path=/; max-age=0; SameSite=Lax";
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -91,351 +135,224 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
-  // Load auth state saat aplikasi pertama kali dimuat
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect */
-    try {
-      const storedToken = localStorage.getItem("inviteu_token");
-      const storedUser = localStorage.getItem("inviteu_user");
-      const storedPartner = localStorage.getItem("inviteu_partner");
+  const persistAuthSession = (
+    authToken: string,
+    userData: User,
+    partnerData: Partner | null,
+    expiresInSeconds = DEFAULT_SESSION_MAX_AGE_SECONDS
+  ) => {
+    setUser(userData);
+    setPartner(partnerData);
+    setToken(authToken);
 
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-        if (storedPartner) {
-          setPartner(JSON.parse(storedPartner));
+    setAuthCookies(authToken, userData.role, expiresInSeconds);
+    try {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, authToken);
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(userData));
+      if (partnerData) {
+        localStorage.setItem(AUTH_PARTNER_STORAGE_KEY, JSON.stringify(partnerData));
+      } else {
+        localStorage.removeItem(AUTH_PARTNER_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+
+    syncRoleDisplayName(userData);
+  };
+
+  // Load & verifikasi auth state ke GET /api/v1/users/me saat aplikasi dimuat
+  useEffect(() => {
+    let isMounted = true;
+
+    const hydrateSession = async () => {
+      try {
+        try {
+          localStorage.removeItem(LEGACY_USER_PASSWORDS_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+
+        const storedToken = readCookieValue("token")?.trim() || getStoredAuthToken();
+        if (!storedToken || isLegacyMockToken(storedToken)) {
+          if (storedToken) {
+            clearStoredAuthSession();
+          }
+          if (isMounted) {
+            setToken(null);
+            setUser(null);
+            setPartner(null);
+            setIsLoading(false);
+          }
+          return;
+        }
+
+        // Hydrate cache lokal terlebih dahulu agar UI tidak berkedip
+        const storedUserRaw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+        const storedPartnerRaw = localStorage.getItem(AUTH_PARTNER_STORAGE_KEY);
+        if (isMounted) {
+          setToken(storedToken);
+          if (storedUserRaw) {
+            try {
+              setUser(JSON.parse(storedUserRaw));
+            } catch {
+              // ignore corrupt cache
+            }
+          }
+          if (storedPartnerRaw) {
+            try {
+              setPartner(JSON.parse(storedPartnerRaw));
+            } catch {
+              // ignore corrupt cache
+            }
+          }
+        }
+
+        // Validasi JWT dan segarkan profil user dari backend Golang
+        const meData = await getMeApi(storedToken);
+        if (!isMounted) return;
+
+        const freshUser = mapBackendUserToFrontendUser(meData.user);
+        const freshPartner = buildPartnerMetadata(freshUser);
+        persistAuthSession(storedToken, freshUser, freshPartner);
+      } catch (err) {
+        if (!isMounted) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearStoredAuthSession();
+          setToken(null);
+          setUser(null);
+          setPartner(null);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
         }
       }
-    } catch (e) {
-      console.error("Gagal membaca auth state:", e);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    void hydrateSession();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const login = async (
     email: string,
     password: string,
-    remember = false,
-    selectedRole?: "partner" | "admin" | "designer"
+    _remember = false,
+    selectedRole?: AuthRole
   ) => {
     setIsLoading(true);
     try {
-      // 1. Coba hubungi backend jika tersedia
-      const apiUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-      let loginSuccess = false;
-      let userData: User | null = null;
-      let partnerData: Partner | null = null;
-      let authToken = "";
+      const loginData = await loginApi({
+        email: email.trim().toLowerCase(),
+        password,
+      });
 
-      if (apiUrl) {
-        try {
-          const res = await fetch(`${apiUrl}/auth/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password, role: selectedRole }),
-          });
-          if (res.ok) {
-            const json = await res.json();
-            authToken = json.token;
-            userData = json.user;
-            partnerData = json.partner;
-            loginSuccess = true;
-          }
-        } catch {
-          // Backend offline, fallback ke simulasi development
-        }
-      }
+      const backendUser = loginData.user;
 
-      // 2. Fallback mode offline/development agar FE langsung bisa dites
-      if (!loginSuccess) {
-        await new Promise((r) => setTimeout(r, 400)); // Simulasi network delay
-
-        const cleanEmail = email.trim().toLowerCase();
-        const cleanPassword = password.trim();
-        const savedPasswords = readUserPasswords();
-
-        // Akun terdaftar resmi sesuai spesifikasi
-        const registeredUsers: Record<
-          string,
-          { password: string; role: "partner" | "admin" | "designer"; name: string; business?: string }
-        > = {
-          "admin@gmail.com": {
-            password: "111111",
-            role: "admin",
-            name: "Superadmin InviteU",
-          },
-          "designer@gmail.com": {
-            password: "222222",
-            role: "designer",
-            name: "Lead Designer InviteU",
-          },
-          "partner@gmail.com": {
-            password: "333333",
-            role: "partner",
-            name: "Dwi Mahardika (Partner)",
-            business: "Mahardika Wedding Planner",
-          },
-          // Dukungan akun inviteu.id sebelumnya
-          "admin@inviteu.id": {
-            password: "password123",
-            role: "admin",
-            name: "Superadmin InviteU",
-          },
-          "designer@inviteu.id": {
-            password: "password123",
-            role: "designer",
-            name: "Lead Designer InviteU",
-          },
-          "partner@inviteu.id": {
-            password: "password123",
-            role: "partner",
-            name: "Artha Wedding Partner",
-            business: "Artha Wedding & Event",
-          },
+      // Isolasi Ketat Role per Portal: tolak jika role akun tidak sesuai portal login
+      if (selectedRole && backendUser.role !== selectedRole) {
+        const roleNames: Record<AuthRole, string> = {
+          partner: "Partner",
+          admin: "Admin",
+          designer: "Designer",
         };
-
-        // 1. Cek apakah email terdaftar di sistem
-        const registeredUser = registeredUsers[cleanEmail];
-        const savedCustomPassword = savedPasswords[cleanEmail];
-
-        if (registeredUser) {
-          // Isolasi Ketat Role: Jika halaman login dikhususkan untuk role tertentu, tolak jika role tidak cocok
-          if (selectedRole && registeredUser.role !== selectedRole) {
-            setIsLoading(false);
-            const roleNames: Record<string, string> = {
-              partner: "Partner",
-              admin: "Admin",
-              designer: "Designer",
-            };
-            return {
-              success: false,
-              message: `Akses Ditolak: Akun '${cleanEmail}' adalah akun ${roleNames[registeredUser.role]}, tidak dapat masuk di halaman ${roleNames[selectedRole]}. Silakan gunakan link login khusus ${roleNames[registeredUser.role]}.`,
-            };
-          }
-
-          const expectedPassword = savedCustomPassword ?? registeredUser.password;
-          if (cleanPassword !== expectedPassword) {
-            setIsLoading(false);
-            return {
-              success: false,
-              message: `Kata sandi salah untuk akun ${registeredUser.role}. Silakan periksa kembali.`,
-            };
-          }
-
-          authToken = `mock_token_${Date.now()}`;
-          const targetRole = registeredUser.role;
-
-          if (targetRole === "admin") {
-            userData = {
-              id: "user_admin_01",
-              name: registeredUser.name,
-              email: cleanEmail,
-              role: "admin",
-              status: "active",
-              auth_provider: "password",
-              has_password: true,
-            };
-            partnerData = null;
-          } else if (targetRole === "designer") {
-            userData = {
-              id: "user_designer_01",
-              name: registeredUser.name,
-              email: cleanEmail,
-              role: "designer",
-              status: "active",
-              auth_provider: "password",
-              has_password: true,
-            };
-            partnerData = null;
-          } else {
-            userData = {
-              id: "user_partner_01",
-              name: registeredUser.name,
-              email: cleanEmail,
-              role: "partner",
-              status: "active",
-              auth_provider: "password",
-              has_password: true,
-            };
-            partnerData = {
-              id: "partner_01",
-              user_id: "user_partner_01",
-              nama_bisnis: registeredUser.business || "Mitra Partner InviteU",
-              status: "active",
-              active_package_id: "pkg_pro",
-            };
-          }
-
-          loginSuccess = true;
-        } else {
-          // Jika akun Google / baru sudah mengatur password di profil, izinkan login di semua role
-          if (savedCustomPassword) {
-            if (cleanPassword !== savedCustomPassword) {
-              setIsLoading(false);
-              return {
-                success: false,
-                message: "Kata sandi salah. Silakan periksa kembali.",
-              };
-            }
-          } else if (selectedRole === "admin" || selectedRole === "designer") {
-            setIsLoading(false);
-            return {
-              success: false,
-              message: `Akun ${selectedRole} belum memiliki password atau belum terdaftar. Silakan masuk melalui Google.`,
-            };
-          }
-
-          // Akun partner umum / pendaftaran baru (fallback)
-          if (cleanPassword.length < 6) {
-            setIsLoading(false);
-            return { success: false, message: "Kata sandi minimal 6 karakter" };
-          }
-
-          const targetRole: "partner" | "admin" | "designer" =
-            selectedRole ||
-            (cleanEmail.includes("admin")
-              ? "admin"
-              : cleanEmail.includes("designer")
-              ? "designer"
-              : "partner");
-
-          authToken = `mock_token_${Date.now()}`;
-          userData = {
-            id: `user_${Date.now()}`,
-            name: cleanEmail.split("@")[0].toUpperCase(),
-            email: cleanEmail,
-            role: targetRole,
-            status: "active",
-            auth_provider: "password",
-            has_password: true,
-          };
-
-          if (targetRole === "partner") {
-            partnerData = {
-              id: `partner_${Date.now()}`,
-              user_id: userData.id,
-              nama_bisnis: "Bisnis Partner Saya",
-              status: "active",
-            };
-          } else {
-            partnerData = null;
-          }
-
-          loginSuccess = true;
-        }
-      }
-
-      if (userData && authToken) {
-        setUser(userData);
-        setPartner(partnerData);
-        setToken(authToken);
-
-        // Simpan ke Cookies & LocalStorage
-        setAuthCookies(authToken, userData.role, remember);
-        localStorage.setItem("inviteu_token", authToken);
-        localStorage.setItem("inviteu_user", JSON.stringify(userData));
-        if (partnerData) {
-          localStorage.setItem("inviteu_partner", JSON.stringify(partnerData));
-        } else {
-          localStorage.removeItem("inviteu_partner");
-        }
-
-        try {
-          if (userData.role === "admin") {
-            localStorage.setItem("inviteu_admin_name", userData.name);
-            window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
-          } else if (userData.role === "designer") {
-            localStorage.setItem("inviteu_designer_name", userData.name);
-            window.dispatchEvent(new Event("inviteu_designer_profile_updated"));
-          } else if (userData.role === "partner") {
-            localStorage.setItem("inviteu_partner_name", userData.name);
-            window.dispatchEvent(new Event("inviteu_profile_updated"));
-          }
-        } catch {
-          // ignore
-        }
-
         setIsLoading(false);
-        return { success: true, role: userData.role as "partner" | "admin" | "designer" };
+        return {
+          success: false,
+          message: `Akses Ditolak: Akun '${backendUser.email}' adalah akun ${roleNames[backendUser.role]}, tidak dapat masuk di halaman ${roleNames[selectedRole]}. Silakan gunakan link login khusus ${roleNames[backendUser.role]}.`,
+        };
       }
 
+      const userData = mapBackendUserToFrontendUser(backendUser);
+      const partnerData = buildPartnerMetadata(userData);
+      const maxAge =
+        typeof loginData.expires_in === "number" && loginData.expires_in > 0
+          ? loginData.expires_in
+          : DEFAULT_SESSION_MAX_AGE_SECONDS;
+
+      persistAuthSession(loginData.token, userData, partnerData, maxAge);
+
       setIsLoading(false);
-      return { success: false, message: "Terjadi kesalahan saat masuk" };
-    } catch {
+      return { success: true, role: backendUser.role };
+    } catch (err) {
       setIsLoading(false);
-      return { success: false, message: "Gagal terhubung ke server" };
+      return {
+        success: false,
+        message: mapAuthErrorMessage(err, "Terjadi kesalahan saat masuk"),
+      };
     }
   };
 
-  const loginWithGoogle = async ({
-    name,
-    email,
-    role,
-  }: {
-    name: string;
-    email: string;
-    role: "partner" | "admin" | "designer";
-  }) => {
+  const loginWithGoogle = async (expectedRole?: AuthRole) => {
     setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 350));
-
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanName = name.trim() || cleanEmail.split("@")[0];
-    const savedPasswords = readUserPasswords();
-    const hasCustomPassword = Boolean(savedPasswords[cleanEmail]);
-
-    const authToken = `mock_google_token_${Date.now()}`;
-    const userData: User = {
-      id: `user_google_${role}_${Date.now()}`,
-      name: cleanName,
-      email: cleanEmail,
-      role,
-      status: "active",
-      auth_provider: "google",
-      has_password: hasCustomPassword,
-    };
-
-    const partnerData: Partner | null =
-      role === "partner"
-        ? {
-            id: `partner_google_${Date.now()}`,
-            user_id: userData.id,
-            nama_bisnis: cleanName,
-            status: "active",
-          }
-        : null;
-
-    setUser(userData);
-    setPartner(partnerData);
-    setToken(authToken);
-
-    setAuthCookies(authToken, role, true);
-    localStorage.setItem("inviteu_token", authToken);
-    localStorage.setItem("inviteu_user", JSON.stringify(userData));
-    if (partnerData) {
-      localStorage.setItem("inviteu_partner", JSON.stringify(partnerData));
-    } else {
-      localStorage.removeItem("inviteu_partner");
-    }
-
     try {
-      if (role === "admin") localStorage.setItem("inviteu_admin_name", cleanName);
-      if (role === "designer") localStorage.setItem("inviteu_designer_name", cleanName);
-      if (role === "partner") localStorage.setItem("inviteu_partner_name", cleanName);
-    } catch {
-      // ignore
+      // Prioritaskan cookie "token" terbaru yang diset oleh /api/auth/google/callback
+      const authToken = readCookieValue("token")?.trim() || getStoredAuthToken();
+
+      if (!authToken || isLegacyMockToken(authToken)) {
+        clearStoredAuthSession();
+        setUser(null);
+        setPartner(null);
+        setToken(null);
+        setIsLoading(false);
+        return {
+          success: false,
+          message: "Token autentikasi Google tidak ditemukan. Silakan masuk kembali.",
+        };
+      }
+
+      const meData = await getMeApi(authToken);
+      const backendUser = meData.user;
+
+      if (expectedRole && backendUser.role !== expectedRole) {
+        const roleNames: Record<AuthRole, string> = {
+          partner: "Partner",
+          admin: "Admin",
+          designer: "Designer",
+        };
+        clearStoredAuthSession();
+        setUser(null);
+        setPartner(null);
+        setToken(null);
+        setIsLoading(false);
+        return {
+          success: false,
+          message: `Akses Ditolak: Akun '${backendUser.email}' adalah akun ${roleNames[backendUser.role]}, tidak dapat masuk di halaman ${roleNames[expectedRole]}. Silakan gunakan halaman login khusus ${roleNames[backendUser.role]}.`,
+        };
+      }
+
+      const userData: User = {
+        ...mapBackendUserToFrontendUser(backendUser),
+        auth_provider: "google",
+      };
+      const partnerData = buildPartnerMetadata(userData);
+
+      persistAuthSession(authToken, userData, partnerData, DEFAULT_SESSION_MAX_AGE_SECONDS);
+
+      upsertRegisteredAdminUser({
+        name: userData.name,
+        email: userData.email,
+        role: backendUser.role,
+        phone: userData.phone ?? undefined,
+        authProvider: "google",
+      });
+
+      setIsLoading(false);
+      return { success: true, role: backendUser.role };
+    } catch (err) {
+      clearStoredAuthSession();
+      setUser(null);
+      setPartner(null);
+      setToken(null);
+      setIsLoading(false);
+      return {
+        success: false,
+        message: mapAuthErrorMessage(err, "Gagal memverifikasi sesi Google."),
+      };
     }
-
-    upsertRegisteredAdminUser({
-      name: cleanName,
-      email: cleanEmail,
-      role,
-      authProvider: "google",
-    });
-
-    setIsLoading(false);
-    return { success: true, role };
   };
 
   const updateUserPassword = (newPassword: string, currentPassword?: string) => {
@@ -447,28 +364,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: "Kata sandi baru minimal 8 karakter." };
     }
 
-    const cleanEmail = user.email.trim().toLowerCase();
-    const savedPasswords = readUserPasswords();
     const alreadyHasPassword = user.has_password !== false;
-
-    if (alreadyHasPassword) {
-      if (!currentPassword || !currentPassword.trim()) {
-        return { success: false, message: "Masukkan kata sandi saat ini." };
-      }
-      const existingSaved = savedPasswords[cleanEmail];
-      if (existingSaved && currentPassword.trim() !== existingSaved) {
-        return { success: false, message: "Kata sandi saat ini tidak sesuai." };
-      }
+    if (alreadyHasPassword && (!currentPassword || !currentPassword.trim())) {
+      return { success: false, message: "Masukkan kata sandi saat ini." };
     }
 
-    saveUserPasswordForEmail(cleanEmail, cleanNew);
     const updatedUser: User = {
       ...user,
       has_password: true,
     };
     setUser(updatedUser);
     try {
-      localStorage.setItem("inviteu_user", JSON.stringify(updatedUser));
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(updatedUser));
     } catch {
       // ignore
     }
@@ -478,79 +385,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (data: RegisterPartnerData) => {
     setIsLoading(true);
     try {
-      await new Promise((r) => setTimeout(r, 700));
-
       const cleanEmail = data.email.trim().toLowerCase();
-      saveUserPasswordForEmail(cleanEmail, data.password.trim());
+      const cleanName = data.name.trim();
+      const cleanPhone = data.phone?.trim();
+      const cleanBusinessName = data.nama_bisnis.trim();
 
-      const authToken = `mock_token_${Date.now()}`;
-      const newUser: User = {
-        id: `user_${Date.now()}`,
-        name: data.name,
+      // 1. Daftarkan akun ke backend Golang (POST /api/v1/auth/register)
+      await registerApi({
+        name: cleanName,
         email: cleanEmail,
-        phone: data.phone,
-        role: "partner",
-        status: "active",
-        auth_provider: "password",
-        has_password: true,
-      };
-
-      const newPartner: Partner = {
-        id: `partner_${Date.now()}`,
-        user_id: newUser.id,
-        nama_bisnis: data.nama_bisnis,
-        phone: data.phone,
-        status: "active",
-      };
-
-      setUser(newUser);
-      setPartner(newPartner);
-      setToken(authToken);
-
-      setAuthCookies(authToken, "partner", true);
-      localStorage.setItem("inviteu_token", authToken);
-      localStorage.setItem("inviteu_user", JSON.stringify(newUser));
-      localStorage.setItem("inviteu_partner", JSON.stringify(newPartner));
-      try {
-        localStorage.setItem("inviteu_partner_name", data.name);
-        window.dispatchEvent(new Event("inviteu_profile_updated"));
-      } catch {
-        // ignore
-      }
-
-      upsertRegisteredAdminUser({
-        name: data.name,
-        email: cleanEmail,
-        role: "partner",
-        phone: data.phone,
-        businessName: data.nama_bisnis,
-        authProvider: "password",
+        password: data.password,
+        phone: cleanPhone,
       });
 
+      // 2. Auto-login ke backend Golang (POST /api/v1/auth/login) untuk memperoleh JWT asli
+      try {
+        const loginData = await loginApi({
+          email: cleanEmail,
+          password: data.password,
+        });
+
+        const newUser = mapBackendUserToFrontendUser(loginData.user);
+        const newPartner = buildPartnerMetadata(newUser, cleanBusinessName);
+        const maxAge =
+          typeof loginData.expires_in === "number" && loginData.expires_in > 0
+            ? loginData.expires_in
+            : DEFAULT_SESSION_MAX_AGE_SECONDS;
+
+        persistAuthSession(loginData.token, newUser, newPartner, maxAge);
+
+        upsertRegisteredAdminUser({
+          name: newUser.name,
+          email: newUser.email,
+          role: "partner",
+          phone: newUser.phone ?? undefined,
+          businessName: cleanBusinessName,
+          authProvider: "password",
+        });
+
+        setIsLoading(false);
+        return { success: true, autoLoggedIn: true };
+      } catch {
+        // Fallback aman: akun sudah tercatat di backend (201), arahkan ke /login
+        setIsLoading(false);
+        return {
+          success: true,
+          autoLoggedIn: false,
+          message: "Pendaftaran berhasil! Silakan masuk menggunakan akun yang baru dibuat.",
+        };
+      }
+    } catch (err) {
       setIsLoading(false);
-      return { success: true };
-    } catch {
-      setIsLoading(false);
-      return { success: false, message: "Gagal melakukan pendaftaran akun partner" };
+      return {
+        success: false,
+        message: mapAuthErrorMessage(err, "Gagal melakukan pendaftaran akun partner"),
+      };
     }
   };
 
-  const logout = (redirectTo?: unknown) => {
+  const logout = async (redirectTo?: unknown) => {
     const targetUrl =
       typeof redirectTo === "string" && redirectTo.trim()
         ? redirectTo
         : "/login";
+
+    const activeToken = token || getStoredAuthToken();
+    if (activeToken && !isLegacyMockToken(activeToken)) {
+      try {
+        await logoutApi(activeToken);
+      } catch {
+        // Tetap lanjutkan pembersihan sesi lokal meski request logout gagal
+      }
+    }
+
     setUser(null);
     setPartner(null);
     setToken(null);
-    removeAuthCookies();
-    try {
-      localStorage.removeItem("inviteu_token");
-      localStorage.removeItem("inviteu_user");
-      localStorage.removeItem("inviteu_partner");
-    } catch {
-      // ignore
-    }
+    clearStoredAuthSession();
+
     if (typeof window !== "undefined") {
       window.location.replace(targetUrl);
     } else {
