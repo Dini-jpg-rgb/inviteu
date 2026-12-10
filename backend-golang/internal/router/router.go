@@ -39,6 +39,7 @@ func SetupRouter(
 		api.POST("/auth/login", handlers.Login(pool, jwtSecret))
 		api.GET("/auth/google", handlers.GoogleLogin(pool, googleCfg))
 		api.GET("/auth/google/callback", handlers.GoogleCallback(pool, googleCfg))
+		api.POST("/auth/google/exchange", handlers.GoogleExchange())
 		api.POST("/auth/forgot-password", handlers.ForgotPassword(pool, appEnv))
 		api.POST("/auth/reset-password", handlers.ResetPassword(pool))
 

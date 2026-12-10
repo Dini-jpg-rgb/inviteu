@@ -212,7 +212,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const meData = await getMeApi(storedToken);
         if (!isMounted) return;
 
-        const freshUser = mapBackendUserToFrontendUser(meData.user);
+        let cachedAuthProvider: "password" | "google" | undefined;
+        let cachedHasPassword: boolean | undefined;
+        try {
+          const latestCachedRaw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+          if (latestCachedRaw) {
+            const parsedCached = JSON.parse(latestCachedRaw) as Partial<User>;
+            if (String(parsedCached.id) === String(meData.user.id)) {
+              cachedAuthProvider = parsedCached.auth_provider;
+              cachedHasPassword = parsedCached.has_password;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        const freshUser: User = {
+          ...mapBackendUserToFrontendUser(meData.user),
+          ...(cachedAuthProvider ? { auth_provider: cachedAuthProvider } : {}),
+          ...(typeof cachedHasPassword === "boolean"
+            ? { has_password: cachedHasPassword }
+            : {}),
+        };
         const freshPartner = buildPartnerMetadata(freshUser);
         persistAuthSession(storedToken, freshUser, freshPartner);
       } catch (err) {

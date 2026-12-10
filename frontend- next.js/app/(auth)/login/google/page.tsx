@@ -7,6 +7,44 @@ import { useAuth } from "@/context/AuthContext";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import { AuthSplitLayout } from "../../components/AuthSplitLayout";
 
+function formatGoogleAuthError(raw?: string | null): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) {
+    return "Autentikasi Google gagal. Silakan coba lagi.";
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("already exists")) {
+    return "Email ini sudah terdaftar secara manual. Silakan masuk menggunakan email dan password Anda.";
+  }
+  if (lower.includes("only available for partner")) {
+    return "Login dengan Google hanya tersedia untuk akun Partner.";
+  }
+  if (lower.includes("not active")) {
+    return "Akun Anda tidak aktif. Silakan hubungi administrator InviteU.";
+  }
+  if (lower.includes("cancelled") || lower.includes("denied")) {
+    return "Login dengan Google dibatalkan.";
+  }
+  if (lower.includes("invalid oauth state") || lower.includes("expired google login code")) {
+    return "Sesi verifikasi Google tidak valid atau sudah kedaluwarsa. Silakan coba lagi.";
+  }
+  if (lower.includes("not configured")) {
+    return "Autentikasi Google belum dikonfigurasi pada server backend.";
+  }
+  if (lower.includes("email is not verified")) {
+    return "Email akun Google Anda belum terverifikasi.";
+  }
+  return trimmed;
+}
+
+function sanitizeCallbackUrl(raw?: string | null): string {
+  if (!raw) return "/dashboard";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return "/dashboard";
+  if (trimmed.startsWith("/login") || trimmed.startsWith("/register")) return "/dashboard";
+  return trimmed;
+}
+
 function GoogleAuthFlowContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -16,6 +54,7 @@ function GoogleAuthFlowContent() {
   const isRegisterMode = searchParams?.get("mode") === "register";
   const statusParam = searchParams?.get("status");
   const messageParam = searchParams?.get("message");
+  const callbackUrl = sanitizeCallbackUrl(searchParams?.get("callbackUrl"));
 
   const { loginWithGoogle } = useAuth();
   const hasTriggeredRef = useRef(false);
@@ -23,7 +62,7 @@ function GoogleAuthFlowContent() {
     statusParam === "success"
       ? "Memverifikasi sesi Google Anda..."
       : statusParam === "error"
-      ? messageParam || "Autentikasi Google gagal. Mengalihkan kembali..."
+      ? formatGoogleAuthError(messageParam)
       : "Mengarahkan ke halaman autentikasi Google..."
   );
 
@@ -46,8 +85,7 @@ function GoogleAuthFlowContent() {
     hasTriggeredRef.current = true;
 
     if (statusParam === "error") {
-      const errorMsg =
-        messageParam?.trim() || "Autentikasi Google gagal. Silakan coba lagi.";
+      const errorMsg = formatGoogleAuthError(messageParam);
       setStatusMessage(errorMsg);
       showAppToast({
         title: "Autentikasi Google gagal",
@@ -58,22 +96,28 @@ function GoogleAuthFlowContent() {
       return;
     }
 
+    if (role !== "partner") {
+      const errorMsg = "Login dengan Google hanya tersedia untuk akun Partner.";
+      setStatusMessage(errorMsg);
+      showAppToast({
+        title: "Autentikasi Google tidak tersedia",
+        subtitle: errorMsg,
+        variant: "warning",
+      });
+      router.replace(backLoginUrl);
+      return;
+    }
+
     if (statusParam === "success") {
       const finalizeGoogleLogin = async () => {
-        const res = await loginWithGoogle(role);
-        if (res.success && res.role) {
-          const targetDashboard =
-            res.role === "admin"
-              ? "/admin/dashboard"
-              : res.role === "designer"
-              ? "/designer/dashboard"
-              : "/dashboard";
+        const res = await loginWithGoogle("partner");
+        if (res.success && res.role === "partner") {
           showAppToast({
             title: "Berhasil masuk dengan Google",
-            subtitle: `Selamat datang di ${portalLabel} InviteU.`,
+            subtitle: "Selamat datang di Portal Partner InviteU.",
             variant: "success",
           });
-          router.replace(targetDashboard);
+          router.replace(callbackUrl);
         } else {
           const errorMsg =
             res.message || "Gagal memverifikasi sesi Google. Silakan coba lagi.";
@@ -83,7 +127,7 @@ function GoogleAuthFlowContent() {
             subtitle: errorMsg,
             variant: "danger",
           });
-          router.replace(backLoginUrl);
+          router.replace("/login");
         }
       };
 
@@ -91,17 +135,19 @@ function GoogleAuthFlowContent() {
       return;
     }
 
-    // Inisiasi OAuth Google nyata melalui Next.js Route Handler proxy
-    const oauthStartUrl = `/api/auth/google?role=${encodeURIComponent(role)}${
-      isRegisterMode ? "&mode=register" : ""
-    }`;
-    window.location.replace(oauthStartUrl);
+    // Inisiasi OAuth Google nyata melalui Next.js Route Handler -> Backend Golang
+    const params = new URLSearchParams({ role: "partner" });
+    if (isRegisterMode) params.set("mode", "register");
+    if (callbackUrl && callbackUrl !== "/dashboard") {
+      params.set("callbackUrl", callbackUrl);
+    }
+    window.location.replace(`/api/auth/google?${params.toString()}`);
   }, [
     backLoginUrl,
+    callbackUrl,
     isRegisterMode,
     loginWithGoogle,
     messageParam,
-    portalLabel,
     role,
     router,
     statusParam,

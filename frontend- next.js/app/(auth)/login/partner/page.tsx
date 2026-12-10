@@ -180,7 +180,14 @@ function LoginFormContent() {
         </div>
 
         {/* Masuk dengan Google Button */}
-        <Link href="/login/google?role=partner" className="block w-full">
+        <Link
+          href={
+            callbackUrl && callbackUrl !== "/dashboard"
+              ? `/login/google?role=partner&callbackUrl=${encodeURIComponent(callbackUrl)}`
+              : "/login/google?role=partner"
+          }
+          className="block w-full"
+        >
           <button
             type="button"
             className="w-full bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-700 font-semibold text-xs py-1.5 px-4 rounded-[4px] shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"

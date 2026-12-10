@@ -31,6 +31,7 @@ func main() {
 		ClientID:     cfg.GoogleClientID,
 		ClientSecret: cfg.GoogleClientSecret,
 		RedirectURL:  cfg.GoogleRedirectURL,
+		FrontendURL:  cfg.FrontendURL,
 		JWTSecret:    cfg.JWTSecret,
 		AppEnv:       cfg.AppEnv,
 	}
