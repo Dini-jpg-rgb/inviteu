@@ -58,8 +58,8 @@ func TestWrapCORS(t *testing.T) {
 		if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 			t.Fatalf("expected Allow-Credentials true, got %q", got)
 		}
-		if got := w.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Authorization") || !strings.Contains(got, "Range") {
-			t.Fatalf("expected Allow-Headers to include Authorization and Range, got %q", got)
+		if got := w.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Authorization") || !strings.Contains(got, "Range") || !strings.Contains(got, "Idempotency-Key") {
+			t.Fatalf("expected Allow-Headers to include Authorization, Range, and Idempotency-Key, got %q", got)
 		}
 	})
 

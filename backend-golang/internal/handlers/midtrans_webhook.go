@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"backend-golang/internal/middleware"
 	"backend-golang/internal/payment"
 )
 
@@ -139,10 +141,7 @@ func MidtransNotification(
 				return
 			}
 
-			// Jika fraud_status tersedia, hanya accept yang boleh
-			// diproses sebagai pembayaran berhasil.
-			if payload.FraudStatus != "" &&
-				payload.FraudStatus != "accept" {
+			if payload.FraudStatus != "" && payload.FraudStatus != "accept" {
 				c.JSON(http.StatusOK, gin.H{
 					"status": "ignored",
 					"reason": "Fraud status is not accepted",
@@ -151,16 +150,211 @@ func MidtransNotification(
 			}
 		}
 
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+		finalStatus, httpErrStatus, errMsg := applyMidtransPaymentUpdate(
+			c.Request.Context(),
+			pool,
+			payload,
+			newStatus,
+		)
+		if httpErrStatus != 0 {
+			c.JSON(httpErrStatus, gin.H{
+				"error": errMsg,
+			})
+			return
+		}
+		_ = finalStatus
+
+		c.JSON(http.StatusOK, notificationResult{
+			Status: "notification processed",
+		})
+	}
+}
+
+// CheckOrderPaymentStatus queries Midtrans Core API for the latest payment status
+// of a partner's order and applies settlement/expiry/cancellation updates atomically.
+func CheckOrderPaymentStatus(
+	pool *pgxpool.Pool,
+	client *payment.MidtransClient,
+) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if pool == nil || client == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"success": false,
+				"message": "Payment service is not configured",
+			})
+			return
+		}
+
+		userIDVal, ok := c.Get(middleware.UserIDKey)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": "Authentication required",
+			})
+			return
+		}
+		userID, ok := userIDVal.(int64)
+		if !ok || userID <= 0 {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": "Invalid authenticated user",
+			})
+			return
+		}
+
+		orderID, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
+		if err != nil || orderID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Invalid order ID",
+			})
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+		defer cancel()
+
+		var (
+			paymentNumber string
+			paymentStatus string
+			orderStatus   string
+			paymentMethod *string
+		)
+		err = pool.QueryRow(ctx, `
+			SELECT p.payment_number, p.status, o.status, p.payment_method
+			FROM payments p
+			JOIN orders o ON o.id = p.order_id
+			WHERE o.id = $1 AND o.user_id = $2
+			ORDER BY p.id DESC
+			LIMIT 1
+		`, orderID, userID).Scan(&paymentNumber, &paymentStatus, &orderStatus, &paymentMethod)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{
+				"success": false,
+				"message": "Payment not found for this order",
+			})
+			return
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not retrieve payment record",
+			})
+			return
+		}
+
+		if paymentStatus != "paid" && paymentStatus != "cancelled" && paymentStatus != "expired" {
+			txStatus, checkErr := client.CheckTransactionStatus(paymentNumber)
+			if checkErr == nil && txStatus != nil {
+				txStatusLower := strings.ToLower(strings.TrimSpace(txStatus.TransactionStatus))
+				fraudLower := strings.ToLower(strings.TrimSpace(txStatus.FraudStatus))
+				if newStatus, recognized := mapMidtransStatus(txStatusLower, fraudLower); recognized {
+					payload := MidtransNotificationPayload{
+						OrderID:           paymentNumber,
+						StatusCode:        strings.TrimSpace(txStatus.StatusCode),
+						GrossAmount:       strings.TrimSpace(txStatus.GrossAmount),
+						TransactionID:     strings.TrimSpace(txStatus.TransactionID),
+						TransactionStatus: txStatusLower,
+						PaymentType:       strings.TrimSpace(txStatus.PaymentType),
+						FraudStatus:       fraudLower,
+					}
+					if payload.TransactionID != "" && payload.GrossAmount != "" {
+						// Status sukses harus memiliki status_code 200.
+		if newStatus == "paid" {
+			if payload.StatusCode != "200" {
+				c.JSON(http.StatusOK, gin.H{
+					"status": "ignored",
+					"reason": "Invalid success status code",
+				})
+				return
+			}
+
+			if payload.FraudStatus != "" && payload.FraudStatus != "accept" {
+				c.JSON(http.StatusOK, gin.H{
+					"status": "ignored",
+					"reason": "Fraud status is not accepted",
+				})
+				return
+			}
+		}
+
+		finalStatus, httpErrStatus, errMsg := applyMidtransPaymentUpdate(
+							ctx,
+							pool,
+							payload,
+							newStatus,
+						)
+						if httpErrStatus != 0 {
+							c.JSON(httpErrStatus, gin.H{
+								"success": false,
+								"message": errMsg,
+							})
+							return
+						}
+						paymentStatus = finalStatus
+					}
+				}
+			}
+		}
+
+		// Read latest status + remaining quota after update
+		var remainingQuota int64
+		_ = pool.QueryRow(ctx, `
+			SELECT p.status, o.status, p.payment_method
+			FROM payments p
+			JOIN orders o ON o.id = p.order_id
+			WHERE o.id = $1 AND o.user_id = $2
+			ORDER BY p.id DESC
+			LIMIT 1
+		`, orderID, userID).Scan(&paymentStatus, &orderStatus, &paymentMethod)
+
+		_ = pool.QueryRow(ctx, `
+			SELECT COALESCE(SUM(GREATEST(invitation_quota - invitation_used, 0)), 0)
+			FROM partner_packages
+			WHERE user_id = $1
+			  AND status = 'active'
+			  AND (started_at IS NULL OR started_at <= CURRENT_TIMESTAMP)
+			  AND (expired_at IS NULL OR expired_at > CURRENT_TIMESTAMP)
+		`, userID).Scan(&remainingQuota)
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Payment status checked",
+			"data": gin.H{
+				"order_id":        orderID,
+				"payment_number":  paymentNumber,
+				"payment_status":  paymentStatus,
+				"order_status":    orderStatus,
+				"payment_method":  paymentMethod,
+				"remaining_quota": remainingQuota,
+			},
+		})
+	}
+}
+
+func applyMidtransPaymentUpdate(
+	parentCtx context.Context,
+	pool *pgxpool.Pool,
+	payload MidtransNotificationPayload,
+	newStatus string,
+) (string, int, string) {
+		// Status sukses harus memiliki status_code 200.
+		if newStatus == "paid" {
+			if payload.StatusCode != "200" {
+				return "", http.StatusOK, ""
+			}
+			if payload.FraudStatus != "" && payload.FraudStatus != "accept" {
+				return "", http.StatusOK, ""
+			}
+		}
+
+		ctx, cancel := context.WithTimeout(parentCtx, 10*time.Second)
 		defer cancel()
 
 		tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
 		if err != nil {
 			log.Printf("Midtrans webhook: begin transaction failed: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Could not begin payment transaction",
-			})
-			return
+			return "", http.StatusInternalServerError, "Could not begin payment transaction"
 		}
 		defer func() {
 			_ = tx.Rollback(context.Background())
@@ -193,24 +387,15 @@ func MidtransNotification(
 		)
 
 		if errors.Is(err, pgx.ErrNoRows) {
-			c.JSON(http.StatusNotFound, gin.H{
-				"error": "Payment not found",
-			})
-			return
+			return "", http.StatusNotFound, "Payment not found"
 		}
 		if err != nil {
 			log.Printf("Midtrans webhook: retrieve payment failed: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Could not retrieve payment",
-			})
-			return
+			return "", http.StatusInternalServerError, "Could not retrieve payment"
 		}
 
 		if !strings.EqualFold(paymentProvider, "midtrans") {
-			c.JSON(http.StatusConflict, gin.H{
-				"error": "Payment provider mismatch",
-			})
-			return
+			return "", http.StatusConflict, "Payment provider mismatch"
 		}
 
 		// Bandingkan nominal sebagai NUMERIC di PostgreSQL, bukan float64.
@@ -219,16 +404,10 @@ func MidtransNotification(
 			SELECT $1::numeric = $2::numeric
 		`, currentAmount, payload.GrossAmount).Scan(&amountMatches)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "Could not validate payment amount",
-			})
-			return
+			return "", http.StatusBadRequest, "Could not validate payment amount"
 		}
 		if !amountMatches {
-			c.JSON(http.StatusConflict, gin.H{
-				"error": "Payment amount mismatch",
-			})
-			return
+			return "", http.StatusConflict, "Payment amount mismatch"
 		}
 
 		// Jangan izinkan satu payment_number berpindah ke transaksi
@@ -236,19 +415,13 @@ func MidtransNotification(
 		if currentTransaction != nil &&
 			*currentTransaction != "" &&
 			*currentTransaction != payload.TransactionID {
-			c.JSON(http.StatusConflict, gin.H{
-				"error": "Transaction ID mismatch",
-			})
-			return
+			return "", http.StatusConflict, "Transaction ID mismatch"
 		}
 
 		finalStatus := nextPaymentStatus(currentStatus, newStatus)
 		responseJSON, err := json.Marshal(payload)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Could not encode notification",
-			})
-			return
+			return "", http.StatusInternalServerError, "Could not encode notification"
 		}
 
 		var paidAt any
@@ -298,14 +471,10 @@ func MidtransNotification(
 
 		if err != nil {
 			log.Printf("Midtrans webhook: update payment failed: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Could not update payment",
-			})
-			return
+			return "", http.StatusInternalServerError, "Could not update payment"
 		}
 
 		if finalStatus == "paid" {
-			// Ambil order ID untuk memperbarui status order dan invoice.
 			var orderID int64
 
 			err = tx.QueryRow(ctx, `
@@ -316,10 +485,7 @@ func MidtransNotification(
 
 			if err != nil {
 				log.Printf("Midtrans webhook: retrieve order ID failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not retrieve order",
-				})
-				return
+				return "", http.StatusInternalServerError, "Could not retrieve order"
 			}
 
 			_, err = tx.Exec(ctx, `
@@ -332,10 +498,7 @@ func MidtransNotification(
 
 			if err != nil {
 				log.Printf("Midtrans webhook: update order failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not update order",
-				})
-				return
+				return "", http.StatusInternalServerError, "Could not update order"
 			}
 
 			tierCaps := detectTierSchemaCapabilities(ctx, tx)
@@ -352,8 +515,6 @@ func MidtransNotification(
 				allowedTiers    []int16
 			}
 
-			// Proses setiap item berdasarkan jenisnya.
-			// Query ini mendukung order yang memiliki lebih dari satu item.
 			itemQuery := `
 				SELECT
 					o.id,
@@ -394,10 +555,7 @@ func MidtransNotification(
 			rows, err := tx.Query(ctx, itemQuery, orderID)
 			if err != nil {
 				log.Printf("Midtrans webhook: retrieve order items failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not retrieve order items",
-				})
-				return
+				return "", http.StatusInternalServerError, "Could not retrieve order items"
 			}
 
 			orderItems := make([]webhookOrderItemRow, 0)
@@ -416,20 +574,14 @@ func MidtransNotification(
 				)
 				if err != nil {
 					rows.Close()
-					c.JSON(http.StatusInternalServerError, gin.H{
-						"error": "Could not read order item",
-					})
-					return
+					return "", http.StatusInternalServerError, "Could not read order item"
 				}
 				orderItems = append(orderItems, row)
 			}
 			if err = rows.Err(); err != nil {
 				rows.Close()
 				log.Printf("Midtrans webhook: iterate order items failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not iterate order items",
-				})
-				return
+				return "", http.StatusInternalServerError, "Could not iterate order items"
 			}
 			rows.Close()
 
@@ -455,10 +607,7 @@ func MidtransNotification(
 							itemOrderID,
 							orderItemID,
 						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Package entitlement data is invalid",
-						})
-						return
+						return "", http.StatusInternalServerError, "Package entitlement data is invalid"
 					}
 
 					if tierCaps.hasPartnerPackageTiers {
@@ -469,18 +618,12 @@ func MidtransNotification(
 								WHERE package_id = $1
 							`, itemReferenceID).Scan(&allowedTiers); err != nil {
 								log.Printf("Midtrans webhook: fallback package tiers failed: %v", err)
-								c.JSON(http.StatusInternalServerError, gin.H{
-									"error": "Could not resolve package template tiers",
-								})
-								return
+								return "", http.StatusInternalServerError, "Could not resolve package template tiers"
 							}
 						}
 						if len(allowedTiers) == 0 {
 							log.Printf("Midtrans webhook: empty allowed_template_tiers for orderID=%d itemID=%d", itemOrderID, orderItemID)
-							c.JSON(http.StatusInternalServerError, gin.H{
-								"error": "Package tier entitlement data is invalid",
-							})
-							return
+							return "", http.StatusInternalServerError, "Package tier entitlement data is invalid"
 						}
 
 						_, err = tx.Exec(ctx, `
@@ -515,13 +658,9 @@ func MidtransNotification(
 						)
 						if err != nil {
 							log.Printf("Midtrans webhook: grant package entitlement failed: %v", err)
-							c.JSON(http.StatusInternalServerError, gin.H{
-								"error": "Could not grant package entitlement",
-							})
-							return
+							return "", http.StatusInternalServerError, "Could not grant package entitlement"
 						}
 
-						// PRD v7.0 Bab 4.2: Automatic tier upgrade for remaining active quota
 						purchasedMaxTier := maxTemplateTier(allowedTiers)
 						if purchasedMaxTier > 0 {
 							_, err = tx.Exec(ctx, `
@@ -540,10 +679,7 @@ func MidtransNotification(
 							`, allowedTiers, userID, purchasedMaxTier)
 							if err != nil {
 								log.Printf("Midtrans webhook: automatic tier upgrade failed for user %d: %v", userID, err)
-								c.JSON(http.StatusInternalServerError, gin.H{
-									"error": "Could not upgrade existing package tiers",
-								})
-								return
+								return "", http.StatusInternalServerError, "Could not upgrade existing package tiers"
 							}
 						}
 					} else {
@@ -575,14 +711,8 @@ func MidtransNotification(
 							durationMonths,
 						)
 						if err != nil {
-							log.Printf(
-								"Midtrans webhook: grant package entitlement failed: %v",
-								err,
-							)
-							c.JSON(http.StatusInternalServerError, gin.H{
-								"error": "Could not grant package entitlement",
-							})
-							return
+							log.Printf("Midtrans webhook: grant package entitlement failed: %v", err)
+							return "", http.StatusInternalServerError, "Could not grant package entitlement"
 						}
 					}
 
@@ -593,13 +723,9 @@ func MidtransNotification(
 							itemOrderID,
 							orderItemID,
 						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Add-on entitlement data is invalid",
-						})
-						return
+						return "", http.StatusInternalServerError, "Add-on entitlement data is invalid"
 					}
 
-					// Baca tipe billing untuk menentukan masa berlaku.
 					var billingType string
 					err = tx.QueryRow(ctx, `
 						SELECT billing_type
@@ -608,19 +734,11 @@ func MidtransNotification(
 					`, itemReferenceID).Scan(&billingType)
 
 					if err != nil {
-						rows.Close()
-						log.Printf(
-							"Midtrans webhook: retrieve addon failed: %v",
-							err,
-						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Could not retrieve add-on",
-						})
-						return
+						log.Printf("Midtrans webhook: retrieve addon failed: %v", err)
+						return "", http.StatusInternalServerError, "Could not retrieve add-on"
 					}
 
 					var expiresAt any
-
 					switch billingType {
 					case "one_time":
 						expiresAt = nil
@@ -629,15 +747,8 @@ func MidtransNotification(
 					case "yearly":
 						expiresAt = time.Now().AddDate(1, 0, 0)
 					default:
-						rows.Close()
-						log.Printf(
-							"Midtrans webhook: unsupported addon billing type %q",
-							billingType,
-						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Add-on billing type is invalid",
-						})
-						return
+						log.Printf("Midtrans webhook: unsupported addon billing type %q", billingType)
+						return "", http.StatusInternalServerError, "Add-on billing type is invalid"
 					}
 
 					_, err = tx.Exec(ctx, `
@@ -658,51 +769,21 @@ func MidtransNotification(
 					)
 
 					if err != nil {
-						rows.Close()
-						log.Printf(
-							"Midtrans webhook: grant addon entitlement failed: %v",
-							err,
-						)
-						c.JSON(http.StatusInternalServerError, gin.H{
-							"error": "Could not grant add-on entitlement",
-						})
-						return
+						log.Printf("Midtrans webhook: grant addon entitlement failed: %v", err)
+						return "", http.StatusInternalServerError, "Could not grant add-on entitlement"
 					}
 
 				default:
-					rows.Close()
-					log.Printf(
-						"Midtrans webhook: unsupported order item type %q, orderID=%d",
-						itemType,
-						itemOrderID,
-					)
-					c.JSON(http.StatusInternalServerError, gin.H{
-						"error": "Unsupported order item type",
-					})
-					return
+					log.Printf("Midtrans webhook: unsupported order item type %q, orderID=%d", itemType, itemOrderID)
+					return "", http.StatusInternalServerError, "Unsupported order item type"
 				}
-			}
-
-			rowsErr := rows.Err()
-			rows.Close()
-
-			if rowsErr != nil {
-				log.Printf("Midtrans webhook: iterate order items failed: %v", rowsErr)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not process order items",
-				})
-				return
 			}
 
 			if itemCount == 0 {
 				log.Printf("Midtrans webhook: order has no items, orderID=%d", orderID)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Order has no items",
-				})
-				return
+				return "", http.StatusInternalServerError, "Order has no items"
 			}
 
-			// Invoice mengacu pada orders.id, bukan order_items.id.
 			_, err = tx.Exec(ctx, `
 				UPDATE invoices
 				SET status = 'paid',
@@ -713,25 +794,33 @@ func MidtransNotification(
 
 			if err != nil {
 				log.Printf("Midtrans webhook: update invoice failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": "Could not update invoice status",
-				})
-				return
+				return "", http.StatusInternalServerError, "Could not update invoice status"
 			}
+		} else if finalStatus == "expired" || finalStatus == "cancelled" {
+			targetInvStatus := "cancelled"
+			if finalStatus == "expired" {
+				targetInvStatus = "expired"
+			}
+			_, _ = tx.Exec(ctx, `
+				UPDATE orders
+				SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+				WHERE id = (SELECT order_id FROM payments WHERE id = $1)
+				  AND status = 'pending'
+			`, paymentID)
+			_, _ = tx.Exec(ctx, `
+				UPDATE invoices
+				SET status = $2, updated_at = CURRENT_TIMESTAMP
+				WHERE order_id = (SELECT order_id FROM payments WHERE id = $1)
+				  AND status = 'unpaid'
+			`, paymentID, targetInvStatus)
 		}
 
 		if err := tx.Commit(ctx); err != nil {
 			log.Printf("Midtrans webhook: commit payment update failed: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Could not commit payment update",
-			})
-			return
+			return "", http.StatusInternalServerError, "Could not commit payment update"
 		}
 
-		c.JSON(http.StatusOK, notificationResult{
-			Status: "notification processed",
-		})
-	}
+		return finalStatus, 0, ""
 }
 
 func mapMidtransStatus(

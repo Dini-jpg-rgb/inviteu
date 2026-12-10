@@ -29,7 +29,14 @@ const TIER_LEVELS: Record<string, number> = {
 const ITEMS_PER_PAGE = 8;
 
 function TemplatesContent() {
-  const { activePackage, lang: language, setLang: setLanguage } = usePartner();
+  const {
+    activePackage,
+    allowedTiers,
+    backendPackages,
+    backendTemplates,
+    lang: language,
+    setLang: setLanguage,
+  } = usePartner();
   const isEn = language === "EN";
   const userTier = (activePackage || "").toLowerCase();
   const searchParams = useSearchParams();
@@ -94,6 +101,32 @@ function TemplatesContent() {
   }, []);
 
   const allCatalogTemplates = useMemo<PartnerTemplateItem[]>(() => {
+    const apiTemplates: PartnerTemplateItem[] = backendTemplates.map((bt) => {
+      const tierKey: "basic" | "medium" | "pro" =
+        bt.tier === 3 ? "pro" : bt.tier === 2 ? "medium" : "basic";
+      return {
+        id: `tpl-api-${bt.id}`,
+        name: bt.name,
+        fullName: bt.name,
+        slug: bt.slug,
+        themeSlug: bt.slug,
+        category: bt.category?.name || "Wedding",
+        style: bt.style || "Elegant",
+        color: bt.color || "InviteU Palette",
+        dotColor: "#3b2111",
+        thumbnail: "/templates/elegan_brown/thumbnail.png",
+        sections: "Cover, Event Details, Gallery, RSVP, Digital Gift",
+        description: bt.description || `Template ${bt.name}.`,
+        tier: tierKey,
+        tierBadge:
+          tierKey === "pro"
+            ? "Akun Pro"
+            : tierKey === "medium"
+            ? "Akun Medium"
+            : "Akun Basic",
+      };
+    });
+
     const approvedDesignerTemplates: PartnerTemplateItem[] = adminTemplates
       .filter((t) => Boolean(t.designerTemplateId) && t.status === "published")
       .map((t) => {
@@ -138,8 +171,21 @@ function TemplatesContent() {
           )
       );
 
-    return [...approvedDesignerTemplates, ...PARTNER_TEMPLATES];
-  }, [adminTemplates]);
+    const existingNames = new Set(
+      [...approvedDesignerTemplates, ...PARTNER_TEMPLATES].map((t) =>
+        t.slug.toLowerCase()
+      )
+    );
+    const uniqueApiTemplates = apiTemplates.filter(
+      (t) => !existingNames.has(t.slug.toLowerCase())
+    );
+
+    return [
+      ...approvedDesignerTemplates,
+      ...PARTNER_TEMPLATES,
+      ...uniqueApiTemplates,
+    ];
+  }, [adminTemplates, backendTemplates]);
 
   const availableThemes = useMemo(() => {
     const styles = Array.from(new Set(allCatalogTemplates.map((t) => t.style)));
@@ -215,6 +261,19 @@ function TemplatesContent() {
   };
 
   const isTemplatePackageDeactivated = (tpl: PartnerTemplateItem): boolean => {
+    if (backendPackages.length > 0) {
+      const tierLvl = TIER_LEVELS[tpl.tier || "basic"] || 1;
+      const hasBackendForTier = backendPackages.some((bp) => {
+        if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
+          return bp.allowed_template_tiers.includes(tierLvl);
+        }
+        const lower = bp.name.toLowerCase();
+        if (tierLvl === 3) return lower.includes("pro") || lower.includes("premium");
+        if (tierLvl === 2) return lower.includes("medium") || lower.includes("pro");
+        return true;
+      });
+      if (hasBackendForTier) return false;
+    }
     const pkg = getPackageForTemplateTier(tpl.tier);
     return pkg?.status === "Nonaktif";
   };
@@ -226,8 +285,11 @@ function TemplatesContent() {
 
   const canEditTemplate = (tpl: PartnerTemplateItem) => {
     if (isTemplatePackageDeactivated(tpl)) return false;
-    if (!userTier) return false;
     const tplLevel = TIER_LEVELS[tpl.tier || "basic"] || 1;
+    if (allowedTiers.length > 0) {
+      return allowedTiers.includes(tplLevel);
+    }
+    if (!userTier) return false;
     const userLevel = TIER_LEVELS[userTier] || 0;
     return userLevel >= tplLevel;
   };

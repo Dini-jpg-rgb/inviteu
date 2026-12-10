@@ -60,6 +60,12 @@ func SetupRouter(
 			middleware.AuthRequired(pool, jwtSecret),
 			handlers.UpdateMe(pool),
 		)
+		api.GET(
+			"/users/me/packages",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.GetMyPackages(pool),
+		)
 
 		// Template favorites
 		api.POST(
@@ -133,6 +139,12 @@ func SetupRouter(
 			middleware.RequireRole("partner"),
 			handlers.CreatePayment(pool, midtransClient),
 		)
+		api.POST(
+			"/orders/:id/payments/check",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.CheckOrderPaymentStatus(pool, midtransClient),
+		)
 
 		// Add-on orders and invoices
 		api.POST(
@@ -146,6 +158,12 @@ func SetupRouter(
 			middleware.AuthRequired(pool, jwtSecret),
 			middleware.RequireRole("partner"),
 			handlers.GetInvoices(pool),
+		)
+		api.POST(
+			"/invoices/:id/cancel",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.CancelInvoice(pool),
 		)
 
 		// Add-ons
