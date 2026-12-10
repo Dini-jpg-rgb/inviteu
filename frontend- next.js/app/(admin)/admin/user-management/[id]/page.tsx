@@ -1,123 +1,255 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
 import {
-  AdminUserItem,
-  getAdminUserById,
-  toggleUserStatus,
-} from "../data";
+  AdminTransactionDTO,
+  BackendUserDTO,
+  formatDateID,
+  formatDateTimeID,
+  formatIDR,
+  getAdminUserByIdApi,
+  listAdminTransactionsApi,
+  mapAdminApiError,
+  updateAdminUserApi,
+  updateAdminUserStatusApi,
+} from "@/lib/admin-api";
+
+function mapRoleLabel(role: string): "Admin" | "Designer" | "Partner" {
+  const lower = (role || "").toLowerCase();
+  if (lower === "admin") return "Admin";
+  if (lower === "designer") return "Designer";
+  return "Partner";
+}
+
+function mapTxStatus(status: string): { label: string; dot: string } {
+  switch ((status || "").toLowerCase()) {
+    case "paid":
+      return { label: "Berhasil", dot: "bg-[#15803d]" };
+    case "pending":
+      return { label: "Pending", dot: "bg-[#f59e0b]" };
+    default:
+      return { label: "Gagal", dot: "bg-[#dc2626]" };
+  }
+}
 
 export default function AdminUserDetailPage() {
-  const router = useRouter();
+  const { user: currentUser } = useAuth();
   const params = useParams();
-  const rawId = (params?.id as string) || "partner-4";
+  const rawId = (params?.id as string) || "";
 
-  const [user, setUser] = useState<AdminUserItem | null>(null);
-  const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
+  const [userDetail, setUserDetail] = useState<BackendUserDTO | null>(null);
+  const [userTransactions, setUserTransactions] = useState<AdminTransactionDTO[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [deactivateReason, setDeactivateReason] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [isSubmittingStatus, setIsSubmittingStatus] = useState(false);
 
-  const loadUser = () => {
-    const data = getAdminUserById(rawId);
-    setUser(data);
-  };
+  // Inline edit modal for Admin/Designer (PATCH /admin/users/:id)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  useEffect(() => {
-    loadUser();
-    window.addEventListener("inviteu_admin_users_updated", loadUser);
-    return () => {
-      window.removeEventListener("inviteu_admin_users_updated", loadUser);
-    };
+  const loadUserDetail = useCallback(async () => {
+    if (!rawId) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const [u, txRes] = await Promise.all([
+        getAdminUserByIdApi(rawId),
+        listAdminTransactionsApi({ page: 1, limit: 100 }).catch(() => null),
+      ]);
+      setUserDetail(u);
+      setEditName(u.name || "");
+      setEditPhone(u.phone || "");
+
+      if (txRes?.transactions) {
+        setUserTransactions(txRes.transactions.filter((t) => t.partner.id === u.id));
+      } else {
+        setUserTransactions([]);
+      }
+    } catch (err) {
+      setErrorMsg(mapAdminApiError(err, "Gagal memuat detail pengguna dari server."));
+    } finally {
+      setIsLoading(false);
+    }
   }, [rawId]);
 
-  if (!user) {
+  useEffect(() => {
+    loadUserDetail();
+  }, [loadUserDetail]);
+
+  if (isLoading) {
     return (
       <div className="p-8 text-center text-xs text-neutral-500">
-        Memuat detail pengguna...
+        Memuat detail pengguna dari database...
       </div>
     );
   }
 
-  const handleConfirmDeactivate = () => {
-    const newStatus = user.status === "Aktif" ? "Nonaktif" : "Aktif";
-    toggleUserStatus(user.id, newStatus, deactivateReason);
-    setUser({
-      ...user,
-      status: newStatus,
-    });
-    setIsDeactivateModalOpen(false);
-    setDeactivateReason("");
+  if (errorMsg || !userDetail) {
+    return (
+      <div className="max-w-xl mx-auto mt-10 bg-white border border-[#e5e0db] rounded-none p-6 text-center space-y-3">
+        <p className="text-sm font-bold text-[#24140b]">Pengguna tidak ditemukan</p>
+        <p className="text-xs text-neutral-500">{errorMsg || "ID pengguna tidak valid."}</p>
+        <Link
+          href="/admin/user-management"
+          className="inline-block bg-[#24140b] text-white text-xs font-bold px-4 py-2 rounded-none"
+        >
+          Kembali ke User Management
+        </Link>
+      </div>
+    );
+  }
+
+  const roleLabel = mapRoleLabel(userDetail.role);
+  const isActive = (userDetail.status || "").toLowerCase() === "active";
+  const isSelf = currentUser && String(currentUser.id) === String(userDetail.id);
+  const canManageAccount = !isSelf && (roleLabel === "Admin" || roleLabel === "Designer");
+
+  const paidTxs = userTransactions.filter((t) => t.status === "paid");
+  const totalPaid = paidTxs.reduce((sum, t) => sum + (Number(t.total) || 0), 0);
+
+  let latestPackageName = "-";
+  let latestPackagePrice = "-";
+  let latestPackageDate = "-";
+  for (const tx of paidTxs) {
+    const pkgItem = (tx.items || []).find((it) => it.item_type === "package");
+    if (pkgItem) {
+      latestPackageName = pkgItem.item_name;
+      latestPackagePrice = formatIDR(pkgItem.subtotal);
+      latestPackageDate = formatDateID(tx.payment?.paid_at || tx.created_at);
+      break;
+    }
+  }
+  const addonCount = paidTxs.reduce(
+    (cnt, tx) => cnt + (tx.items || []).filter((it) => it.item_type === "addon").length,
+    0
+  );
+
+  const handleConfirmToggleStatus = async () => {
+    const nextStatus = isActive ? "inactive" : "active";
+    setIsSubmittingStatus(true);
+    try {
+      const updated = await updateAdminUserStatusApi(userDetail.id, nextStatus);
+      setUserDetail(updated);
+      showAppToast({
+        title: isActive
+          ? `Akun ${updated.name} dinonaktifkan`
+          : `Akun ${updated.name} diaktifkan kembali`,
+        subtitle: `${updated.email} · diperbarui di database`,
+        variant: isActive ? "warning" : "success",
+      });
+      setIsStatusModalOpen(false);
+      setDeactivateReason("");
+    } catch (err) {
+      showAppToast({
+        title: "Gagal mengubah status akun",
+        subtitle: mapAdminApiError(err, "Operasi ditolak server."),
+        variant: "danger",
+      });
+    } finally {
+      setIsSubmittingStatus(false);
+    }
   };
 
-  // Quota percentage
-  const quotaUsed = user.activePackage?.quotaUsed ?? 14;
-  const quotaMax = user.activePackage?.quotaMax ?? 20;
-  const quotaPct = Math.min(100, Math.round((quotaUsed / (quotaMax || 1)) * 100));
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editName.trim()) return;
+    setIsSavingEdit(true);
+    try {
+      const updated = await updateAdminUserApi(userDetail.id, {
+        name: editName.trim(),
+        phone: editPhone.trim(),
+      });
+      setUserDetail(updated);
+      setIsEditModalOpen(false);
+      showAppToast({
+        title: "Data pengguna berhasil diperbarui",
+        subtitle: `${updated.name} · tersimpan ke database`,
+        variant: "success",
+      });
+    } catch (err) {
+      showAppToast({
+        title: "Gagal memperbarui data pengguna",
+        subtitle: mapAdminApiError(err, "Periksa input dan coba lagi."),
+        variant: "danger",
+      });
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER (Title, Dates, Flag, Bell, Search, Action Buttons) */}
+      {/* 1. TOP HEADER                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5 pb-0.5">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight">
-              {user.fullName || user.name}
+              {userDetail.name}
             </h1>
-            {user.status === "Nonaktif" && (
+            <span
+              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                roleLabel === "Admin"
+                  ? "bg-[#24140b] text-white"
+                  : roleLabel === "Designer"
+                  ? "bg-[#f5a638] text-[#24140b]"
+                  : "bg-[#fef3c7] text-[#92400e] border border-[#fde68a]"
+              }`}
+            >
+              {roleLabel}
+            </span>
+            {!isActive && (
               <span className="bg-neutral-200 text-neutral-700 text-[10px] font-bold px-2 py-0.5 rounded-none">
                 Nonaktif
               </span>
             )}
           </div>
           <p className="text-xs text-neutral-400 font-normal mt-1">
-            Terdaftar {user.businessProfile?.registeredDate || user.createdAt} • aktivitas terakhir {user.lastActive}
+            User ID #{userDetail.id} • {userDetail.email}
           </p>
         </div>
 
-        {/* Top Right: Search, and Action Buttons (Kembali & Nonaktifkan) */}
-        <div className="flex flex-col items-end gap-2.5">
-          <div className="flex items-center gap-2.5 flex-wrap justify-end">
-            {/* Search Input on Top Header */}
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Cari pengguna atau email"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-white border border-[#e5e0db] rounded-none pl-3 pr-8 py-1.5 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638] shadow-2xs w-[180px] sm:w-[220px]"
-              />
-              <svg
-                className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/admin/user-management"
+            className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs"
+          >
+            Kembali
+          </Link>
+
+          {canManageAccount && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditName(userDetail.name);
+                  setEditPhone(userDetail.phone || "");
+                  setIsEditModalOpen(true);
+                }}
+                className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-          </div>
-
-          {/* Action Buttons: Kembali & Nonaktifkan (Kotak / Sharp) */}
-          <div className="flex items-center gap-2">
-            <Link
-              href="/admin/user-management"
-              className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs"
-            >
-              Kembali
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setIsDeactivateModalOpen(true)}
-              className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs cursor-pointer"
-            >
-              {user.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
-            </button>
-          </div>
+                Edit Data
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsStatusModalOpen(true)}
+                className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs cursor-pointer"
+              >
+                {isActive ? "Nonaktifkan" : "Aktifkan"}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -125,165 +257,117 @@ export default function AdminUserDetailPage() {
       {/* 2. ROW 1: 4 METRIC CARDS (KOTAK / SHARP)                       */}
       {/* ============================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Package aktif */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
           <span className="text-xs text-neutral-500 font-medium block">
-            Package aktif
+            {roleLabel === "Partner" ? "Package terakhir" : "Role akun"}
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {user.activePackage?.name || user.package || "Pro"}
+          <div className="text-xl sm:text-2xl font-extrabold text-[#24140b] mt-1 tracking-tight truncate">
+            {roleLabel === "Partner" ? latestPackageName : roleLabel}
           </div>
         </div>
 
-        {/* Quota terpakai */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">
-            Quota terpakai
-          </span>
+          <span className="text-xs text-neutral-500 font-medium block">Transaksi tercatat</span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {quotaUsed} / {quotaMax}
+            {userTransactions.length}
           </div>
         </div>
 
-        {/* Total dibayar */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">
-            Total dibayar
-          </span>
+          <span className="text-xs text-neutral-500 font-medium block">Total dibayar</span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {user.totalPaid || "Rp 750.000"}
+            {formatIDR(totalPaid)}
           </div>
         </div>
 
-        {/* Status akun */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">
-            Status akun
-          </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {user.status}
+          <span className="text-xs text-neutral-500 font-medium block">Status akun</span>
+          <div
+            className={`text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight ${
+              isActive ? "text-[#15803d]" : "text-[#dc2626]"
+            }`}
+          >
+            {isActive ? "Aktif" : "Nonaktif"}
           </div>
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 3. ROW 2: PROFIL BISNIS & PACKAGE AKTIF                        */}
+      {/* 3. ROW 2: PROFIL AKUN & RINGKASAN PAKET                        */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
-        {/* Left Card: Profil bisnis (~45% width) */}
+        {/* Left Card: Profil akun */}
         <div className="lg:col-span-5 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-[#24140b]">
-              Profil bisnis
-            </h3>
+            <h3 className="text-sm font-bold text-[#24140b]">Informasi akun</h3>
             <span className="text-[11px] text-neutral-400 font-medium">
-              Hanya lihat
+              {canManageAccount ? "Dapat dikelola" : "Hanya lihat"}
             </span>
           </div>
 
           <div className="space-y-3.5 text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Nama bisnis</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.businessName || "Partner 1"}
-              </span>
+              <span className="text-neutral-500">ID Pengguna</span>
+              <span className="font-mono font-bold text-[#24140b]">#{userDetail.id}</span>
             </div>
 
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Penanggung jawab</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.personInCharge || "Timothy Sitanggang"}
-              </span>
+              <span className="text-neutral-500">Nama lengkap</span>
+              <span className="font-bold text-[#24140b]">{userDetail.name}</span>
             </div>
 
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
               <span className="text-neutral-500">Email</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.email || user.email}
-              </span>
+              <span className="font-bold text-[#24140b]">{userDetail.email}</span>
             </div>
 
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
               <span className="text-neutral-500">Nomor kontak</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.phone || "0812-3456-7890"}
-              </span>
+              <span className="font-bold text-[#24140b]">{userDetail.phone || "-"}</span>
             </div>
 
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Kota</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.city || "Pererenan, Bali"}
-              </span>
+              <span className="text-neutral-500">Role</span>
+              <span className="font-bold text-[#24140b]">{roleLabel}</span>
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <span className="text-neutral-500">Terdaftar</span>
-              <span className="font-bold text-[#24140b]">
-                {user.businessProfile?.registeredDate || user.createdAt}
-              </span>
+              <span className="text-neutral-500">Status</span>
+              <span className="font-bold text-[#24140b]">{isActive ? "Aktif" : "Nonaktif"}</span>
             </div>
           </div>
         </div>
 
-        {/* Right Card: Package aktif (~55% width) */}
+        {/* Right Card: Ringkasan Langganan / Akses */}
         <div className="lg:col-span-7 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-4">
           <h3 className="text-sm font-bold text-[#24140b]">
-            Package aktif
+            {roleLabel === "Partner" ? "Ringkasan pembelian paket" : "Ringkasan hak akses"}
           </h3>
 
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-[#24140b]">
-              {user.activePackage?.name || "Pro"}
+              {roleLabel === "Partner" ? latestPackageName : `${roleLabel} Access`}
             </span>
-            <span className="text-xs text-neutral-400 font-medium">
-              {user.activePackage?.price || "Rp 500.000"}
-            </span>
+            {roleLabel === "Partner" && latestPackagePrice !== "-" && (
+              <span className="text-xs text-neutral-400 font-medium">{latestPackagePrice}</span>
+            )}
           </div>
 
-          {/* Quota Progress Bar */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs font-semibold">
-              <span className="text-neutral-500">Quota invitation</span>
-              <span className="text-[#24140b]">{quotaUsed} / {quotaMax}</span>
-            </div>
-
-            <div className="w-full h-2 bg-[#f3efe9] rounded-none overflow-hidden flex">
-              <div
-                className="h-full bg-[#24140b] rounded-none"
-                style={{ width: `${quotaPct}%` }}
-              />
-              <div
-                className="h-full bg-[#f5a638] rounded-none"
-                style={{ width: `${100 - quotaPct}%` }}
-              />
-            </div>
-
-            <span className="text-[11px] text-neutral-400 block font-normal">
-              {user.activePackage?.remainingText || "Sisa 6 invitation"}
-            </span>
-          </div>
-
-          {/* Attributes List */}
           <div className="space-y-2.5 pt-2 text-xs border-t border-neutral-100">
             <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Tanggal beli</span>
-              <span className="font-bold text-[#24140b]">
-                {user.activePackage?.purchaseDate || "20 Nov 2026"}
-              </span>
+              <span className="text-neutral-500">Tanggal pembelian terakhir</span>
+              <span className="font-bold text-[#24140b]">{latestPackageDate}</span>
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Tier template</span>
-              <span className="font-bold text-[#24140b]">
-                {user.activePackage?.tierTemplate || "Basic, Medium, Pro"}
-              </span>
+              <span className="text-neutral-500">Transaksi lunas</span>
+              <span className="font-bold text-[#24140b]">{paidTxs.length} transaksi</span>
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Add-on Video Greeting</span>
+              <span className="text-neutral-500">Add-on dibeli</span>
               <span className="font-bold text-[#24140b]">
-                {user.activePackage?.addonText || "1 dibeli"}
+                {addonCount > 0 ? `${addonCount} add-on` : "Belum ada"}
               </span>
             </div>
           </div>
@@ -291,177 +375,187 @@ export default function AdminUserDetailPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 4. ROW 3: RIWAYAT TRANSAKSI & AKTIVITAS AKUN                   */}
+      {/* 4. ROW 3: RIWAYAT TRANSAKSI ASLI                               */}
       {/* ============================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
-        {/* Left Card: Riwayat transaksi (~60% width) */}
-        <div className="lg:col-span-7 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#24140b]">
-              Riwayat transaksi
-            </h3>
-            <span className="text-xs text-neutral-400 font-medium">
-              {user.transactions?.length || 3} transaksi
-            </span>
-          </div>
+      <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-bold text-[#24140b]">Riwayat transaksi</h3>
+          <span className="text-xs text-neutral-400 font-medium">
+            {userTransactions.length} transaksi
+          </span>
+        </div>
 
-          <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
-            <table className="w-full text-center border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
-                  <th className="py-2.5 px-3.5 text-center">ID Order</th>
-                  <th className="py-2.5 px-3.5 text-center">Item</th>
-                  <th className="py-2.5 px-3.5 text-center">Tanggal</th>
-                  <th className="py-2.5 px-3.5 text-center">Nominal</th>
-                  <th className="py-2.5 px-3.5 text-center">Status</th>
+        <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+          <table className="w-full text-center border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
+                <th className="py-2.5 px-3.5 text-center">ID Order</th>
+                <th className="py-2.5 px-3.5 text-center">Item</th>
+                <th className="py-2.5 px-3.5 text-center">Tanggal</th>
+                <th className="py-2.5 px-3.5 text-center">Nominal</th>
+                <th className="py-2.5 px-3.5 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
+              {userTransactions.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-neutral-400">
+                    Belum ada riwayat transaksi untuk akun ini.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
-                {(user.transactions && user.transactions.length > 0
-                  ? user.transactions
-                  : [
-                      { orderId: "ORD-0052", item: "Package Pro", date: "7 Nov 2026", nominal: "Rp 500.000", status: "Berhasil" as const },
-                      { orderId: "ORD-0021", item: "Package Basic", date: "12 Sep 2026", nominal: "Rp 150.000", status: "Berhasil" as const },
-                      { orderId: "ORD-0020", item: "Package Basic", date: "11 Sep 2026", nominal: "Rp 150.000", status: "Gagal" as const },
-                    ]
-                ).map((trx, idx) => (
-                  <tr key={idx} className="hover:bg-[#faf7f3] transition-colors">
-                    <td className="py-3 px-3.5 font-bold text-[#24140b]">
-                      {trx.orderId}
-                    </td>
-                    <td className="py-3 px-3.5">
-                      {trx.item}
-                    </td>
-                    <td className="py-3 px-3.5 text-neutral-500">
-                      {trx.date}
-                    </td>
-                    <td className="py-3 px-3.5 font-bold text-[#24140b]">
-                      {trx.nominal}
-                    </td>
-                    <td className="py-3 px-3.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            trx.status === "Berhasil"
-                              ? "bg-[#15803d]"
-                              : trx.status === "Pending"
-                              ? "bg-[#f59e0b]"
-                              : "bg-[#dc2626]"
-                          }`}
-                        />
-                        {trx.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Right Card: Aktivitas akun (~40% width) */}
-        <div className="lg:col-span-5 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
-          <h3 className="text-sm font-bold text-[#24140b] mb-4">
-            Aktivitas akun
-          </h3>
-
-          <div className="space-y-4 text-xs">
-            {(user.activities && user.activities.length > 0
-              ? user.activities
-              : [
-                  { title: "Login terakhir", time: "Hari ini, 09.12" },
-                  { title: "Membeli package Pro", time: "7 Nov 2026, 10.05" },
-                  { title: "Membeli add-on Video Greeting", time: "25 Okt 2026, 13.40" },
-                  { title: "Akun dibuat", time: "12 Sep 2026, 11.15" },
-                ]
-            ).map((act, idx) => (
-              <div key={idx} className="flex items-start gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#f5a638]/40 border border-[#f5a638] shrink-0 mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#24140b] leading-snug">
-                    {act.title}
-                  </p>
-                  <span className="text-[10px] text-neutral-400 block mt-0.5">
-                    {act.time}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+              ) : (
+                userTransactions.map((trx) => {
+                  const st = mapTxStatus(trx.status);
+                  const itemSummary =
+                    trx.items?.length > 0
+                      ? trx.items.map((it) => it.item_name).join(", ")
+                      : "-";
+                  return (
+                    <tr key={trx.id} className="hover:bg-[#faf7f3] transition-colors">
+                      <td className="py-3 px-3.5 font-mono font-bold text-[#24140b]">
+                        {trx.order_number}
+                      </td>
+                      <td className="py-3 px-3.5">{itemSummary}</td>
+                      <td className="py-3 px-3.5 text-neutral-500">
+                        {formatDateTimeID(trx.created_at)}
+                      </td>
+                      <td className="py-3 px-3.5 font-bold text-[#24140b]">
+                        {formatIDR(trx.total)}
+                      </td>
+                      <td className="py-3 px-3.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
+                          <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                          {st.label}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 5. MODAL NONAKTIFKAN AKUN PARTNER (GAMBAR 1)                    */}
+      {/* 5. MODAL EDIT DATA ADMIN/DESIGNER                              */}
       {/* ============================================================== */}
-      {isDeactivateModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
+      {isEditModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px]">
           <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#e5e0db] pb-3">
-              <h3 className="text-base font-bold text-[#24140b]">
-                Nonaktifkan akun Partner?
-              </h3>
+              <h3 className="text-base font-bold text-[#24140b]">Edit data {roleLabel}</h3>
               <button
                 type="button"
-                onClick={() => setIsDeactivateModalOpen(false)}
+                onClick={() => setIsEditModalOpen(false)}
                 className="text-neutral-400 hover:text-neutral-800 text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* Target Partner Name */}
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">Nama lengkap</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">Nomor telepon</label>
+                <input
+                  type="text"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="081234567890"
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#e5e0db]">
+                <button
+                  type="button"
+                  disabled={isSavingEdit}
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-5 py-2 rounded-none cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="bg-[#24140b] hover:bg-black text-white font-bold text-xs px-5 py-2 rounded-none cursor-pointer disabled:opacity-60"
+                >
+                  {isSavingEdit ? "Menyimpan..." : "Simpan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 6. MODAL NONAKTIFKAN / AKTIFKAN AKUN                           */}
+      {/* ============================================================== */}
+      {isStatusModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px]">
+          <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e5e0db] pb-3">
+              <h3 className="text-base font-bold text-[#24140b]">
+                {isActive ? `Nonaktifkan akun ${roleLabel}?` : `Aktifkan kembali akun ${roleLabel}?`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsStatusModalOpen(false)}
+                className="text-neutral-400 hover:text-neutral-800 text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
             <div>
-              <span className="font-bold text-xs text-[#24140b] block">
-                {user.businessProfile?.businessName || user.fullName || "Lumina Photography"}
-              </span>
+              <span className="font-bold text-xs text-[#24140b] block">{userDetail.name}</span>
+              <span className="text-[11px] text-neutral-500">{userDetail.email}</span>
             </div>
 
-            {/* Bullet Points */}
-            <div className="space-y-2 text-xs text-neutral-600">
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Partner tidak dapat login sampai akun diaktifkan kembali.</p>
+            {isActive && (
+              <div className="pt-1">
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Alasan (opsional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Catatan internal admin"
+                  value={deactivateReason}
+                  onChange={(e) => setDeactivateReason(e.target.value)}
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
+                />
               </div>
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Data akun, package, dan transaksi tidak dihapus.</p>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
-                <p>Invitation yang sudah published mengikuti masa aktifnya.</p>
-              </div>
-            </div>
+            )}
 
-            {/* Alasan (opsional) */}
-            <div className="pt-1">
-              <label className="text-xs font-bold text-[#24140b] block mb-1">
-                Alasan (opsional)
-              </label>
-              <input
-                type="text"
-                placeholder="Contoh: permintaan dari Partner"
-                value={deactivateReason}
-                onChange={(e) => setDeactivateReason(e.target.value)}
-                className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs text-[#24140b] placeholder:text-neutral-400 focus:outline-none focus:border-[#f5a638]"
-              />
-            </div>
-
-            {/* Footer Buttons */}
             <div className="flex justify-end gap-2.5 pt-3 border-t border-[#e5e0db]">
               <button
                 type="button"
-                onClick={() => setIsDeactivateModalOpen(false)}
+                disabled={isSubmittingStatus}
+                onClick={() => setIsStatusModalOpen(false)}
                 className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-5 py-2 rounded-none transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDeactivate}
-                className="bg-[#c5221f] hover:bg-[#b01e1b] text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer"
+                disabled={isSubmittingStatus}
+                onClick={handleConfirmToggleStatus}
+                className={`${
+                  isActive ? "bg-[#c5221f] hover:bg-[#b01e1b]" : "bg-[#15803d] hover:bg-[#166534]"
+                } text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer disabled:opacity-60`}
               >
-                Nonaktifkan
+                {isSubmittingStatus ? "Memproses..." : isActive ? "Nonaktifkan" : "Aktifkan"}
               </button>
             </div>
           </div>

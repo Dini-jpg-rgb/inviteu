@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import { AdminCalendarFilter } from "../components/AdminCalendarFilter";
 import {
@@ -9,36 +9,100 @@ import {
   formatDateShort,
   formatSelectionLabel,
 } from "../dashboard/calendarData";
+import {
+  AdminSalesRevenueReportDTO,
+  AdminDashboardSummaryDTO,
+  AdminTransactionDTO,
+  BackendPackageDTO,
+  BackendTemplateCatalogDTO,
+  BackendUserDTO,
+  getAdminSalesRevenueApi,
+  getAdminDashboardSummaryApi,
+  listAdminTransactionsApi,
+  listPackagesApi,
+  listPublishedTemplatesApi,
+  listAdminUsersApi,
+  exportAdminTransactionsCsvApi,
+  formatIDR,
+  formatIDRCompact,
+  formatDateID,
+  toISODateLocal,
+  mapAdminApiError,
+} from "@/lib/admin-api";
 
 type ReportTab = "penjualan" | "partner" | "penggunaan";
 
-const DEFAULT_REPORT_RANGE: DateRangeSelection = {
+// Stable static fallback for SSR so Node & Safari never mismatch on hydration.
+const SSR_SAFE_FALLBACK_RANGE: DateRangeSelection = {
   mode: "date",
-  start: new Date(2026, 9, 13), // 13 Okt 2026
-  end: new Date(2026, 10, 12), // 12 Nov 2026
+  start: new Date(2026, 10, 1),
+  end: new Date(2026, 10, 30),
 };
 
-function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
+function makeLocalLast30DaysRange(): DateRangeSelection {
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const start = new Date(end);
+  start.setDate(start.getDate() - 29);
+  return { mode: "date", start, end };
 }
 
-function isDefaultReportRange(sel: DateRangeSelection): boolean {
-  return (
-    sel.mode === "date" &&
-    isSameDay(sel.start, DEFAULT_REPORT_RANGE.start) &&
-    isSameDay(sel.end, DEFAULT_REPORT_RANGE.end)
+function getNormalizedDateBounds(sel: DateRangeSelection): {
+  startDate: Date;
+  endDate: Date;
+  fromISO: string;
+  toISO: string;
+  daySpan: number;
+  groupBy: "day" | "week" | "month";
+} {
+  let startDate: Date;
+  let endDate: Date;
+
+  if (sel.mode === "year") {
+    const y1 = Math.min(sel.start.getFullYear(), sel.end.getFullYear());
+    const y2 = Math.max(sel.start.getFullYear(), sel.end.getFullYear());
+    startDate = new Date(y1, 0, 1);
+    endDate = new Date(y2, 11, 31);
+  } else if (sel.mode === "month") {
+    const a = new Date(sel.start.getFullYear(), sel.start.getMonth(), 1);
+    const b = new Date(sel.end.getFullYear(), sel.end.getMonth(), 1);
+    const first = a <= b ? a : b;
+    const last = a <= b ? b : a;
+    startDate = first;
+    endDate = new Date(last.getFullYear(), last.getMonth() + 1, 0);
+  } else {
+    const a = new Date(
+      sel.start.getFullYear(),
+      sel.start.getMonth(),
+      sel.start.getDate()
+    );
+    const b = new Date(
+      sel.end.getFullYear(),
+      sel.end.getMonth(),
+      sel.end.getDate()
+    );
+    startDate = a <= b ? a : b;
+    endDate = a <= b ? b : a;
+  }
+
+  const daySpan = Math.max(
+    1,
+    Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1
   );
+  const groupBy: "day" | "week" | "month" =
+    daySpan <= 14 ? "day" : daySpan <= 90 ? "week" : "month";
+
+  return {
+    startDate,
+    endDate,
+    fromISO: toISODateLocal(startDate),
+    toISO: toISODateLocal(endDate),
+    daySpan,
+    groupBy,
+  };
 }
 
 function getPreviousPeriodLabel(sel: DateRangeSelection): string {
-  if (isDefaultReportRange(sel)) {
-    return "13 Sep - 12 Okt";
-  }
-
   const { mode, start, end } = sel;
 
   if (mode === "year") {
@@ -70,41 +134,17 @@ function getPreviousPeriodLabel(sel: DateRangeSelection): string {
       : `${MONTHS_SHORT[prevStartDate.getMonth()]} ${prevStartDate.getFullYear()} - ${MONTHS_SHORT[prevEndDate.getMonth()]} ${prevEndDate.getFullYear()}`;
   }
 
-  const startMs = new Date(
-    start.getFullYear(),
-    start.getMonth(),
-    start.getDate()
-  ).getTime();
-  const endMs = new Date(
-    end.getFullYear(),
-    end.getMonth(),
-    end.getDate()
-  ).getTime();
-  const days = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
-  const prevEnd = new Date(startMs - 86400000);
-  const prevStart = new Date(startMs - days * 86400000);
+  const { startDate, daySpan } = getNormalizedDateBounds(sel);
+  const prevEnd = new Date(startDate.getTime() - 86400000);
+  const prevStart = new Date(startDate.getTime() - daySpan * 86400000);
 
-  if (days === 1) {
+  if (daySpan === 1) {
     return formatDateShort(prevStart, true);
   }
   const sameYear = prevStart.getFullYear() === prevEnd.getFullYear();
   return sameYear
     ? `${formatDateShort(prevStart, false)} - ${formatDateShort(prevEnd, false)}`
     : `${formatDateShort(prevStart, true)} - ${formatDateShort(prevEnd, true)}`;
-}
-
-function createSeededRng(seedStr: string) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < seedStr.length; i++) {
-    h ^= seedStr.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return () => {
-    h += 0x6d2b79f5;
-    let t = Math.imul(h ^ (h >>> 15), 1 | h);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 // Smooth cubic bezier SVG curve builder
@@ -126,370 +166,52 @@ function buildSmoothCurve(pts: { x: number; y: number }[]): string {
   return d;
 }
 
-function formatJt(valJt: number): string {
-  if (valJt >= 1000) {
-    return `Rp ${(valJt / 1000).toFixed(1).replace(".", ",")} M`;
-  }
-  if (valJt < 1) {
-    return `Rp ${Math.round(valJt * 1000)} rb`;
-  }
-  return `Rp ${valJt.toFixed(1).replace(".", ",")} jt`;
+function niceYMaxJt(rawJt: number): number {
+  if (rawJt <= 0.2) return 0.2;
+  if (rawJt <= 0.5) return 0.5;
+  if (rawJt <= 1) return 1;
+  if (rawJt <= 2) return 2;
+  if (rawJt <= 4) return 4;
+  if (rawJt <= 8) return 8;
+  if (rawJt <= 12) return 12;
+  if (rawJt <= 20) return 20;
+  if (rawJt <= 40) return 40;
+  if (rawJt <= 80) return 80;
+  return Math.ceil(rawJt / 20) * 20;
 }
 
-function formatRb(valRb: number): string {
-  return `Rp ${Math.round(valRb)} rb`;
+function formatChangeBadge(pct: number | null | undefined): string | null {
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) return null;
+  const rounded = Math.round(pct * 10) / 10;
+  const sign = rounded > 0 ? "+" : "";
+  return `${sign}${String(rounded).replace(".", ",")}%`;
 }
 
-function niceYMaxJt(raw: number): number {
-  if (raw <= 1) return 1;
-  if (raw <= 2) return 2;
-  if (raw <= 4) return 4;
-  if (raw <= 8) return 8;
-  if (raw <= 12) return 12;
-  if (raw <= 20) return 20;
-  if (raw <= 40) return 40;
-  if (raw <= 80) return 80;
-  return Math.ceil(raw / 20) * 20;
-}
-
-// ============================================================================
-// BASELINE DATA (Matches Gambar 1, 2, 3, 4 100% exactly for default range)
-// ============================================================================
-const DEFAULT_SALES_DATES = [
-  "13 Okt",
-  "16 Okt",
-  "19 Okt",
-  "22 Okt",
-  "25 Okt",
-  "28 Okt",
-  "31 Okt",
-  "3 Nov",
-  "6 Nov",
-  "9 Nov",
-];
-
-const DEFAULT_SALES_CURRENT = [0.7, 1.1, 0.9, 1.3, 1.1, 1.7, 1.4, 1.8, 1.3, 1.5];
-const DEFAULT_SALES_PREV = [0.6, 0.9, 0.8, 1.1, 1.0, 1.4, 1.2, 1.5, 1.1, 1.3];
-
-const BASE_PAYMENT_METHODS = [
-  { name: "QRIS", count: 25, pct: 38 },
-  { name: "BCA Virtual Account", count: 15, pct: 23 },
-  { name: "GoPay", count: 9, pct: 14 },
-  { name: "BNI Virtual Account", count: 7, pct: 11 },
-  { name: "Lainnya", count: 9, pct: 14 },
-];
-
-const BASE_ITEM_BREAKDOWN = [
-  {
-    item: "Package Basic",
-    type: "Package",
-    pkg: "Basic",
-    transaksi: 22,
-    pendapatanJt: 3.3,
-    kontribusi: 23,
-    vsPrev: "+10%",
-    avgRb: 150,
-  },
-  {
-    item: "Package Medium",
-    type: "Package",
-    pkg: "Medium",
-    transaksi: 14,
-    pendapatanJt: 3.5,
-    kontribusi: 24,
-    vsPrev: "+4%",
-    avgRb: 250,
-  },
-  {
-    item: "Package Pro",
-    type: "Package",
-    pkg: "Pro",
-    transaksi: 12,
-    pendapatanJt: 6.0,
-    kontribusi: 41,
-    vsPrev: "+9%",
-    avgRb: 500,
-  },
-  {
-    item: "Add-on Video Greeting",
-    type: "Add-on",
-    pkg: "Add-on",
-    transaksi: 17,
-    pendapatanJt: 1.7,
-    kontribusi: 12,
-    vsPrev: "-5%",
-    avgRb: 100,
-  },
-];
-
-const BASE_PARTNER_PER_PACKAGE = [
-  { name: "Basic", count: 9, pct: 43 },
-  { name: "Medium", count: 7, pct: 33 },
-  { name: "Pro", count: 5, pct: 24 },
-];
-
-const BASE_QUOTA_NEAR_LIMIT = [
-  { partner: "Satu Hari Organizer", pkg: "Pro", used: 20, max: 20, dark: true },
-  { partner: "Sanur Photo", pkg: "Basic", used: 10, max: 10, dark: true },
-  { partner: "Bali Wedding Co", pkg: "Pro", used: 18, max: 20, dark: false },
-];
-
-const BASE_SOON_DEACTIVATED = [
-  { partner: "Kala Studio", lastActive: "20 Mei 2026", remaining: "8 hari" },
-  { partner: "Bayu Foto", lastActive: "28 Mei 2026", remaining: "16 hari" },
-  { partner: "Ayu Decor", lastActive: "5 Jun 2026", remaining: "24 hari" },
-];
-
-const DEFAULT_WEEKLY_PUBLISHED = [
-  { label: "13-19 Okt", value: 20, highlight: false },
-  { label: "20-26 Okt", value: 28, highlight: false },
-  { label: "27 Okt-2 Nov", value: 25, highlight: false },
-  { label: "3-9 Nov", value: 32, highlight: false },
-  { label: "10-12 Nov", value: 17, highlight: true },
-];
-
-const BASE_TOP_TEMPLATES = [
-  { rank: 1, name: "Rustic Cream", level: "Basic", used: 31 },
-  { rank: 2, name: "Golden Floral", level: "Pro", used: 24 },
-  { rank: 3, name: "Classic Bali", level: "Medium", used: 19 },
-  { rank: 4, name: "Minimal Ivory", level: "Medium", used: 16 },
-  { rank: 5, name: "Soft Floral", level: "Basic", used: 12 },
-];
-
-const BASE_TOP_WIDGETS = [
-  { name: "Event Details", count: 156, dark: true },
-  { name: "RSVP", count: 149, dark: false },
-  { name: "Gallery", count: 121, dark: false },
-  { name: "Location / Maps", count: 98, dark: false },
-  { name: "Countdown", count: 87, dark: false },
-];
-
-// Build dynamic X-axis & series for Penjualan line chart based on any selected date range
-function buildSalesChartSeries(sel: DateRangeSelection) {
-  if (isDefaultReportRange(sel)) {
-    return {
-      labels: DEFAULT_SALES_DATES,
-      current: DEFAULT_SALES_CURRENT,
-      prev: DEFAULT_SALES_PREV,
-      yMax: 2,
-    };
+function formatMethodLabel(tx: AdminTransactionDTO): string {
+  const m = (tx.payment?.payment_method || "").toLowerCase();
+  const p = (tx.payment?.payment_provider || "").trim();
+  if (!m && !p) return "Lainnya";
+  if (m === "qris") return "QRIS";
+  if (m === "gopay") return "GoPay";
+  if (m === "bank_transfer" || m === "va") {
+    return p ? `${p.toUpperCase()} Virtual Account` : "Virtual Account";
   }
-
-  const startMs = new Date(
-    sel.start.getFullYear(),
-    sel.start.getMonth(),
-    sel.start.getDate()
-  ).getTime();
-  const endMs = new Date(
-    sel.end.getFullYear(),
-    sel.end.getMonth(),
-    sel.end.getDate()
-  ).getTime();
-  const minMs = Math.min(startMs, endMs);
-  const maxMs = Math.max(startMs, endMs);
-  const startDate = new Date(minMs);
-  const endDate = new Date(maxMs);
-  const daySpan = Math.max(1, Math.round((maxMs - minMs) / 86400000) + 1);
-
-  const rand = createSeededRng(
-    `sales|${sel.mode}|${startDate.toISOString().slice(0, 10)}|${endDate.toISOString().slice(0, 10)}`
-  );
-
-  const labels: string[] = [];
-  const current: number[] = [];
-  const prev: number[] = [];
-
-  if (daySpan === 1) {
-    const hours = ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"];
-    hours.forEach((h) => {
-      const c = Number((0.15 + rand() * 0.65).toFixed(2));
-      const p = Number((c * (0.75 + rand() * 0.2)).toFixed(2));
-      labels.push(h);
-      current.push(c);
-      prev.push(p);
-    });
-  } else if (daySpan <= 12) {
-    const crossYear = startDate.getFullYear() !== endDate.getFullYear();
-    for (let i = 0; i < daySpan; i++) {
-      const d = new Date(minMs + i * 86400000);
-      labels.push(
-        crossYear
-          ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`
-          : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`
-      );
-      const c = Number((0.4 + rand() * 1.1).toFixed(2));
-      const p = Number((c * (0.78 + rand() * 0.18)).toFixed(2));
-      current.push(c);
-      prev.push(p);
-    }
-  } else if (daySpan <= 62 && sel.mode !== "year") {
-    const count = 10;
-    const crossYear = startDate.getFullYear() !== endDate.getFullYear();
-    for (let i = 0; i < count; i++) {
-      const d = new Date(minMs + Math.round((i / (count - 1)) * (daySpan - 1)) * 86400000);
-      labels.push(
-        crossYear
-          ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`
-          : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`
-      );
-      const c = Number((0.55 + rand() * 1.35).toFixed(2));
-      const p = Number((c * (0.78 + rand() * 0.16)).toFixed(2));
-      current.push(c);
-      prev.push(p);
-    }
-  } else {
-    const totalMonths =
-      (endDate.getFullYear() - startDate.getFullYear()) * 12 +
-      (endDate.getMonth() - startDate.getMonth()) +
-      1;
-    if (totalMonths <= 12) {
-      const crossYear = startDate.getFullYear() !== endDate.getFullYear();
-      for (let i = 0; i < totalMonths; i++) {
-        const d = new Date(startDate.getFullYear(), startDate.getMonth() + i, 1);
-        labels.push(
-          crossYear
-            ? `${MONTHS_SHORT[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`
-            : MONTHS_SHORT[d.getMonth()]
-        );
-        const c = Number((5 + rand() * 13).toFixed(1));
-        const p = Number((c * (0.78 + rand() * 0.18)).toFixed(1));
-        current.push(c);
-        prev.push(p);
-      }
-    } else if (totalMonths <= 36) {
-      const count = 10;
-      for (let i = 0; i < count; i++) {
-        const mOffset = Math.round((i / (count - 1)) * (totalMonths - 1));
-        const d = new Date(startDate.getFullYear(), startDate.getMonth() + mOffset, 1);
-        labels.push(`${MONTHS_SHORT[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`);
-        const c = Number((7 + rand() * 16).toFixed(1));
-        const p = Number((c * (0.78 + rand() * 0.18)).toFixed(1));
-        current.push(c);
-        prev.push(p);
-      }
-    } else {
-      const startY = startDate.getFullYear();
-      const endY = endDate.getFullYear();
-      const count = Math.min(Math.max(2, endY - startY + 1), 10);
-      for (let i = 0; i < count; i++) {
-        const y = startY + Math.round((i / (count - 1)) * (endY - startY));
-        labels.push(String(y));
-        const c = Number((40 + rand() * 100).toFixed(1));
-        const p = Number((c * (0.78 + rand() * 0.18)).toFixed(1));
-        current.push(c);
-        prev.push(p);
-      }
-    }
-  }
-
-  const maxVal = Math.max(...current, ...prev, 1);
-  return {
-    labels,
-    current,
-    prev,
-    yMax: niceYMaxJt(maxVal * 1.12),
-  };
-}
-
-// Build dynamic bar chart buckets for Penggunaan tab based on any selected date range
-function buildUsageBars(sel: DateRangeSelection) {
-  if (isDefaultReportRange(sel)) {
-    return {
-      bars: DEFAULT_WEEKLY_PUBLISHED,
-      yMax: 40,
-    };
-  }
-
-  const startMs = new Date(
-    sel.start.getFullYear(),
-    sel.start.getMonth(),
-    sel.start.getDate()
-  ).getTime();
-  const endMs = new Date(
-    sel.end.getFullYear(),
-    sel.end.getMonth(),
-    sel.end.getDate()
-  ).getTime();
-  const minMs = Math.min(startMs, endMs);
-  const maxMs = Math.max(startMs, endMs);
-  const startDate = new Date(minMs);
-  const endDate = new Date(maxMs);
-  const daySpan = Math.max(1, Math.round((maxMs - minMs) / 86400000) + 1);
-
-  const rand = createSeededRng(
-    `usage|${sel.mode}|${startDate.toISOString().slice(0, 10)}|${endDate.toISOString().slice(0, 10)}`
-  );
-
-  const bars: { label: string; value: number; highlight: boolean }[] = [];
-
-  if (daySpan === 1) {
-    ["08-11", "11-14", "14-17", "17-20", "20-23"].forEach((slot, idx, arr) => {
-      bars.push({
-        label: slot,
-        value: Math.round(2 + rand() * 8),
-        highlight: idx === arr.length - 1,
-      });
-    });
-  } else if (daySpan <= 7) {
-    for (let i = 0; i < daySpan; i++) {
-      const d = new Date(minMs + i * 86400000);
-      bars.push({
-        label: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`,
-        value: Math.round(4 + rand() * 14),
-        highlight: i === daySpan - 1,
-      });
-    }
-  } else if (daySpan <= 62 && sel.mode !== "year") {
-    const bucketCount = 5;
-    const stepMs = (maxMs - minMs) / bucketCount;
-    for (let i = 0; i < bucketCount; i++) {
-      const bStart = new Date(minMs + Math.round(i * stepMs));
-      const bEnd = new Date(
-        i === bucketCount - 1
-          ? maxMs
-          : minMs + Math.round((i + 1) * stepMs) - 86400000
-      );
-      const sameMon = bStart.getMonth() === bEnd.getMonth();
-      const lbl = sameMon
-        ? `${bStart.getDate()}-${bEnd.getDate()} ${MONTHS_SHORT[bEnd.getMonth()]}`
-        : `${bStart.getDate()} ${MONTHS_SHORT[bStart.getMonth()]}-${bEnd.getDate()} ${MONTHS_SHORT[bEnd.getMonth()]}`;
-      bars.push({
-        label: lbl,
-        value: Math.round((12 + rand() * 24) * Math.max(0.6, daySpan / 30)),
-        highlight: i === bucketCount - 1,
-      });
-    }
-  } else {
-    const totalMonths =
-      (endDate.getFullYear() - startDate.getFullYear()) * 12 +
-      (endDate.getMonth() - startDate.getMonth()) +
-      1;
-    const count = Math.min(Math.max(2, totalMonths), 6);
-    for (let i = 0; i < count; i++) {
-      const mOffset = Math.round((i / (count - 1)) * (totalMonths - 1));
-      const d = new Date(startDate.getFullYear(), startDate.getMonth() + mOffset, 1);
-      bars.push({
-        label: `${MONTHS_SHORT[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`,
-        value: Math.round(65 + rand() * 90),
-        highlight: i === count - 1,
-      });
-    }
-  }
-
-  const maxV = Math.max(...bars.map((b) => b.value), 10);
-  const niceMax = Math.ceil((maxV * 1.2) / 10) * 10;
-  return { bars, yMax: niceMax };
+  if (m === "credit_card") return "Kartu Kredit";
+  if (m === "manual") return "Manual";
+  return p ? `${m} (${p})` : m;
 }
 
 export default function AdminReportsPage() {
-  // Default tab is Penjualan (Gambar 3)
   const [activeTab, setActiveTab] = useState<ReportTab>("penjualan");
+  const [mounted, setMounted] = useState(false);
 
-  // Independent calendar range filter per tab (all initialized to 13 Okt - 12 Nov 2026)
+  const [defaultRange, setDefaultRange] = useState<DateRangeSelection>(
+    SSR_SAFE_FALLBACK_RANGE
+  );
   const [rangeByTab, setRangeByTab] = useState<Record<ReportTab, DateRangeSelection>>({
-    penjualan: DEFAULT_REPORT_RANGE,
-    partner: DEFAULT_REPORT_RANGE,
-    penggunaan: DEFAULT_REPORT_RANGE,
+    penjualan: SSR_SAFE_FALLBACK_RANGE,
+    partner: SSR_SAFE_FALLBACK_RANGE,
+    penggunaan: SSR_SAFE_FALLBACK_RANGE,
   });
 
   // Secondary filters
@@ -498,13 +220,15 @@ export default function AdminReportsPage() {
   const [usageStatusFilter, setUsageStatusFilter] = useState<string>("Semua status");
   const [packageFilter, setPackageFilter] = useState<string>("Semua package");
   const [comparePrev, setComparePrev] = useState<boolean>(true);
-  const [activeSalesPointIndex, setActiveSalesPointIndex] = useState<number>(7);
+
+  const [activeSalesPointIndex, setActiveSalesPointIndex] = useState<number>(0);
   const [isDraggingSalesChart, setIsDraggingSalesChart] = useState<boolean>(false);
   const salesChartSvgRef = useRef<SVGSVGElement>(null);
 
-  // Export modal states (Gambar 4)
+  // Export modal states
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<"CSV" | "PDF">("CSV");
+  const [isExporting, setIsExporting] = useState<boolean>(false);
   const [includeSections, setIncludeSections] = useState<Record<string, boolean>>({
     ringkasan: true,
     rincian: true,
@@ -512,37 +236,131 @@ export default function AdminReportsPage() {
     perbandingan: true,
   });
 
+  // Backend data states
+  const [salesReport, setSalesReport] = useState<AdminSalesRevenueReportDTO | null>(null);
+  const [dashboardSummary, setDashboardSummary] =
+    useState<AdminDashboardSummaryDTO | null>(null);
+  const [transactions, setTransactions] = useState<AdminTransactionDTO[]>([]);
+  const [packages, setPackages] = useState<BackendPackageDTO[]>([]);
+  const [templates, setTemplates] = useState<BackendTemplateCatalogDTO[]>([]);
+  const [users, setUsers] = useState<BackendUserDTO[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Hydrate real local 30-day default range after client mount
+  useEffect(() => {
+    const local30 = makeLocalLast30DaysRange();
+    setDefaultRange(local30);
+    setRangeByTab({
+      penjualan: local30,
+      partner: local30,
+      penggunaan: local30,
+    });
+    setMounted(true);
+  }, []);
+
   const activeRange = rangeByTab[activeTab];
-  const isDefault = isDefaultReportRange(activeRange);
 
   const handleRangeChange = (next: DateRangeSelection) => {
     setRangeByTab((prev) => ({ ...prev, [activeTab]: next }));
   };
 
-  // Scale multiplier derived from selected range duration relative to 30 days
-  const m = useMemo(() => {
-    if (isDefault) return 1;
-    const startMs = new Date(
-      activeRange.start.getFullYear(),
-      activeRange.start.getMonth(),
-      activeRange.start.getDate()
-    ).getTime();
-    const endMs = new Date(
-      activeRange.end.getFullYear(),
-      activeRange.end.getMonth(),
-      activeRange.end.getDate()
-    ).getTime();
-    const days = Math.max(1, Math.round(Math.abs(endMs - startMs) / 86400000) + 1);
-    const rand = createSeededRng(
-      `mult|${activeTab}|${activeRange.start.toISOString().slice(0, 10)}|${activeRange.end.toISOString().slice(0, 10)}`
-    );
-    const jitter = 0.85 + rand() * 0.3;
-    return Math.max(0.12, (days / 30) * jitter);
-  }, [activeRange, activeTab, isDefault]);
+  // Load static reference lists once (packages, published templates, users)
+  useEffect(() => {
+    if (!mounted) return;
+    Promise.allSettled([
+      listPackagesApi(),
+      listPublishedTemplatesApi({ limit: 100 }),
+      listAdminUsersApi(),
+    ]).then(([pkgRes, tplRes, usrRes]) => {
+      if (pkgRes.status === "fulfilled") setPackages(pkgRes.value);
+      if (tplRes.status === "fulfilled") setTemplates(tplRes.value.templates);
+      if (usrRes.status === "fulfilled") setUsers(usrRes.value);
+    });
+  }, [mounted]);
+
+  // Fetch period-dependent analytics whenever range or filters change
+  const fetchReportData = useCallback(async () => {
+    if (!mounted) return;
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const bounds = getNormalizedDateBounds(activeRange);
+      const itemTypeParam: "all" | "package" | "addon" =
+        salesTypeFilter === "Package"
+          ? "package"
+          : salesTypeFilter === "Add-on"
+          ? "addon"
+          : "all";
+      const qParam =
+        packageFilter !== "Semua package" ? packageFilter : undefined;
+
+      // sales-revenue endpoint caps range at 366 days; clamp fromISO only if > 366 days
+      let salesFromISO = bounds.fromISO;
+      if (bounds.daySpan > 366) {
+        const clamped = new Date(bounds.endDate);
+        clamped.setDate(clamped.getDate() - 365);
+        salesFromISO = toISODateLocal(clamped);
+      }
+
+      const [salesRes, summaryRes, txRes] = await Promise.allSettled([
+        getAdminSalesRevenueApi({
+          from: salesFromISO,
+          to: bounds.toISO,
+          group_by: bounds.groupBy,
+          type: itemTypeParam,
+          q: qParam,
+        }),
+        getAdminDashboardSummaryApi({
+          start_date: bounds.fromISO,
+          end_date: bounds.toISO,
+          group_by: bounds.groupBy,
+          item_type: itemTypeParam,
+        }),
+        listAdminTransactionsApi({
+          page: 1,
+          limit: 100,
+          start_date: bounds.fromISO,
+          end_date: bounds.toISO,
+          item_type: itemTypeParam !== "all" ? itemTypeParam : undefined,
+        }),
+      ]);
+
+      if (salesRes.status === "rejected" && summaryRes.status === "rejected") {
+        throw salesRes.reason;
+      }
+
+      if (salesRes.status === "fulfilled") {
+        setSalesReport(salesRes.value);
+      } else {
+        setSalesReport(null);
+      }
+
+      if (summaryRes.status === "fulfilled") {
+        setDashboardSummary(summaryRes.value);
+      }
+
+      if (txRes.status === "fulfilled") {
+        setTransactions(txRes.value.transactions);
+      } else {
+        setTransactions([]);
+      }
+    } catch (err) {
+      setErrorMsg(
+        mapAdminApiError(err, "Gagal memuat data laporan dari server.")
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [mounted, activeRange, salesTypeFilter, packageFilter]);
+
+  useEffect(() => {
+    void fetchReportData();
+  }, [fetchReportData]);
 
   const activePeriodLabel = formatSelectionLabel(activeRange);
   const prevPeriodLabel = getPreviousPeriodLabel(activeRange);
-
   const activeTabDisplayName =
     activeTab === "penjualan"
       ? "Penjualan"
@@ -550,107 +368,313 @@ export default function AdminReportsPage() {
       ? "Partner"
       : "Penggunaan";
 
-  // Dynamic Sales Chart Series
-  const salesChart = useMemo(
-    () => buildSalesChartSeries(rangeByTab.penjualan),
-    [rangeByTab.penjualan]
+  // ============================================================================
+  // TAB 1 (PENJUALAN) DERIVED DATA FROM REAL BACKEND RESPONSES
+  // ============================================================================
+  const paidTransactions = useMemo(
+    () => transactions.filter((tx) => tx.status.toLowerCase() === "paid"),
+    [transactions]
   );
 
-  // Dynamic Usage Bar Chart
-  const usageChart = useMemo(
-    () => buildUsageBars(rangeByTab.penggunaan),
-    [rangeByTab.penggunaan]
-  );
+  // Sales chart series from real backend buckets (salesReport.periods or dashboardSummary.financial.trend)
+  const salesChart = useMemo(() => {
+    const rawPeriods =
+      salesReport?.periods && salesReport.periods.length > 0
+        ? salesReport.periods.map((p) => ({
+            label: p.label,
+            amountIDR: p.total,
+            transactions: p.transactions,
+          }))
+        : (dashboardSummary?.financial.trend || []).map((b) => ({
+            label: b.label,
+            amountIDR: b.total_revenue,
+            transactions: b.transactions_count,
+          }));
 
-  // Dynamic filtered Sales Breakdown
-  const filteredSalesItems = useMemo(() => {
-    return BASE_ITEM_BREAKDOWN.filter((row) => {
-      if (salesTypeFilter !== "Semua jenis" && row.type !== salesTypeFilter) {
-        return false;
-      }
-      if (packageFilter !== "Semua package" && row.pkg !== packageFilter) {
-        return false;
-      }
-      return true;
-    }).map((row) => {
-      const scaledTransaksi = Math.max(1, Math.round(row.transaksi * m));
-      const scaledPendapatan = Number((row.pendapatanJt * m).toFixed(1));
-      return {
-        ...row,
-        transaksi: scaledTransaksi,
-        pendapatanJt: scaledPendapatan,
-      };
-    });
-  }, [salesTypeFilter, packageFilter, m]);
+    const labels = rawPeriods.map((p) => p.label);
+    const currentJt = rawPeriods.map((p) => p.amountIDR / 1_000_000);
+    const currentIDR = rawPeriods.map((p) => p.amountIDR);
 
-  const salesTotals = useMemo(() => {
-    const totalTransaksi = filteredSalesItems.reduce((a, b) => a + b.transaksi, 0);
-    const totalPendapatan = filteredSalesItems.reduce((a, b) => a + b.pendapatanJt, 0);
-    const addonRow = filteredSalesItems.find((i) => i.type === "Add-on");
-    const avgRb =
-      totalTransaksi > 0
-        ? Math.round((totalPendapatan * 1000) / totalTransaksi)
-        : 0;
+    // Flat reference average line from previous period total revenue
+    const prevTotalRev =
+      dashboardSummary?.financial.previous_period.total_revenue ?? 0;
+    const prevPerBucketJt =
+      rawPeriods.length > 0 ? prevTotalRev / rawPeriods.length / 1_000_000 : 0;
+    const prevJt = rawPeriods.map(() => prevPerBucketJt);
+
+    const maxJt = Math.max(...currentJt, ...(comparePrev ? prevJt : [0]), 0.1);
     return {
-      totalTransaksi,
-      totalPendapatan,
-      avgRb:
-        isDefault &&
-        salesTypeFilter === "Semua jenis" &&
-        packageFilter === "Semua package"
-          ? 223
-          : avgRb,
-      addonCount: addonRow ? addonRow.transaksi : 0,
+      labels,
+      currentJt,
+      currentIDR,
+      prevJt,
+      prevPerBucketIDR:
+        rawPeriods.length > 0 ? Math.round(prevTotalRev / rawPeriods.length) : 0,
+      yMax: niceYMaxJt(maxJt * 1.15),
     };
-  }, [filteredSalesItems, isDefault, salesTypeFilter, packageFilter]);
+  }, [salesReport, dashboardSummary, comparePrev]);
 
+  useEffect(() => {
+    if (salesChart.currentJt.length === 0) {
+      setActiveSalesPointIndex(0);
+      return;
+    }
+    let peakIdx = 0;
+    for (let i = 1; i < salesChart.currentJt.length; i++) {
+      if (salesChart.currentJt[i] > salesChart.currentJt[peakIdx]) {
+        peakIdx = i;
+      }
+    }
+    setActiveSalesPointIndex(peakIdx);
+  }, [salesChart]);
+
+  // Aggregate real payment methods from paid transactions
   const paymentMethods = useMemo(() => {
-    return BASE_PAYMENT_METHODS.map((pm) => ({
-      ...pm,
-      count: Math.max(1, Math.round(pm.count * m)),
-    }));
-  }, [m]);
+    const counts = new Map<string, number>();
+    for (const tx of paidTransactions) {
+      const label = formatMethodLabel(tx);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    const total = paidTransactions.length;
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({
+        name,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
+      }));
+  }, [paidTransactions]);
 
   const maxPaymentCount = Math.max(...paymentMethods.map((p) => p.count), 1);
   const totalPaymentTx = paymentMethods.reduce((a, b) => a + b.count, 0);
 
-  // Filtered Partner rows
-  const filteredQuotaNearLimit = useMemo(() => {
-    return BASE_QUOTA_NEAR_LIMIT.filter((row) => {
-      if (packageFilter !== "Semua package" && row.pkg !== packageFilter) {
-        return false;
+  // Aggregate real item breakdown from paid transactions
+  const itemBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      { item: string; type: string; transaksi: number; pendapatan: number }
+    >();
+
+    for (const tx of paidTransactions) {
+      for (const it of tx.items || []) {
+        const typeLabel = it.item_type === "addon" ? "Add-on" : "Package";
+        if (salesTypeFilter !== "Semua jenis" && typeLabel !== salesTypeFilter) {
+          continue;
+        }
+        if (
+          packageFilter !== "Semua package" &&
+          !it.item_name.toLowerCase().includes(packageFilter.toLowerCase())
+        ) {
+          continue;
+        }
+        const key = `${typeLabel}::${it.item_name}`;
+        const existing = map.get(key) || {
+          item: it.item_name,
+          type: typeLabel,
+          transaksi: 0,
+          pendapatan: 0,
+        };
+        existing.transaksi += it.quantity || 1;
+        existing.pendapatan += Number(it.subtotal) || 0;
+        map.set(key, existing);
+      }
+    }
+
+    const list = Array.from(map.values()).sort(
+      (a, b) => b.pendapatan - a.pendapatan
+    );
+    const totalRev = list.reduce((acc, r) => acc + r.pendapatan, 0);
+    return list.map((r) => ({
+      ...r,
+      kontribusi: totalRev > 0 ? Math.round((r.pendapatan / totalRev) * 100) : 0,
+      avg: r.transaksi > 0 ? Math.round(r.pendapatan / r.transaksi) : 0,
+    }));
+  }, [paidTransactions, salesTypeFilter, packageFilter]);
+
+  const addonSoldCount = useMemo(() => {
+    let count = 0;
+    for (const tx of paidTransactions) {
+      for (const it of tx.items || []) {
+        if (it.item_type === "addon") {
+          count += it.quantity || 1;
+        }
+      }
+    }
+    return count;
+  }, [paidTransactions]);
+
+  const kpiTotalRevenue =
+    salesReport?.summary.total_amount ??
+    dashboardSummary?.financial.total_revenue ??
+    0;
+  const kpiSuccessfulTx =
+    salesReport?.summary.successful_transactions ??
+    dashboardSummary?.financial.successful_transactions ??
+    0;
+  const kpiAvgTx =
+    salesReport?.summary.average_amount ??
+    Math.round(dashboardSummary?.financial.average_order_value ?? 0);
+  const kpiRevenueBadge = formatChangeBadge(
+    salesReport?.summary.previous_period.amount_change_percent ??
+      dashboardSummary?.financial.previous_period.revenue_change_percent
+  );
+  const kpiTxBadge = formatChangeBadge(
+    salesReport?.summary.previous_period.transactions_change_percent ??
+      dashboardSummary?.financial.previous_period.transactions_change_percent
+  );
+
+  // ============================================================================
+  // TAB 2 (PARTNER) DERIVED DATA FROM REAL BACKEND RESPONSES
+  // ============================================================================
+  const partnerUsers = useMemo(
+    () => users.filter((u) => u.role.toLowerCase() === "partner"),
+    [users]
+  );
+
+  const filteredPartnerUsers = useMemo(() => {
+    return partnerUsers.filter((u) => {
+      if (partnerStatusFilter === "Aktif") {
+        return u.status.toLowerCase() === "active";
+      }
+      if (partnerStatusFilter === "Nonaktif") {
+        return u.status.toLowerCase() !== "active";
       }
       return true;
     });
-  }, [packageFilter]);
+  }, [partnerUsers, partnerStatusFilter]);
+
+  const totalPartners =
+    dashboardSummary?.operational.total_partners ?? partnerUsers.length;
+  const activePartners =
+    dashboardSummary?.operational.active_partners ??
+    partnerUsers.filter((u) => u.status.toLowerCase() === "active").length;
+  const inactivePartners =
+    dashboardSummary?.operational.inactive_partners ??
+    partnerUsers.filter((u) => u.status.toLowerCase() !== "active").length;
 
   const partnerPerPackage = useMemo(() => {
-    const pMult = isDefault ? 1 : m > 1 ? Math.sqrt(m) : Math.max(0.4, m);
-    return BASE_PARTNER_PER_PACKAGE.map((row) => ({
-      ...row,
-      count: Math.max(1, Math.round(row.count * pMult)),
-    }));
-  }, [m, isDefault]);
-
-  const maxPartnerPkg = Math.max(...partnerPerPackage.map((p) => p.count), 1);
-
-  // Filtered Templates on Usage tab
-  const filteredTopTemplates = useMemo(() => {
-    return BASE_TOP_TEMPLATES.filter((t) => {
-      if (packageFilter !== "Semua package" && t.level !== packageFilter) {
-        return false;
+    const pkgPartnerMap = new Map<string, Set<number>>();
+    for (const tx of paidTransactions) {
+      for (const it of tx.items || []) {
+        if (it.item_type !== "package") continue;
+        if (
+          packageFilter !== "Semua package" &&
+          !it.item_name.toLowerCase().includes(packageFilter.toLowerCase())
+        ) {
+          continue;
+        }
+        const set = pkgPartnerMap.get(it.item_name) || new Set<number>();
+        if (tx.partner?.id) set.add(tx.partner.id);
+        pkgPartnerMap.set(it.item_name, set);
       }
-      return true;
-    }).map((t, idx) => ({
-      ...t,
-      rank: idx + 1,
-      used: Math.max(1, Math.round(t.used * m)),
+    }
+    const rows = Array.from(pkgPartnerMap.entries())
+      .map(([name, set]) => ({ name, count: set.size }))
+      .sort((a, b) => b.count - a.count);
+    const sum = rows.reduce((acc, r) => acc + r.count, 0);
+    return rows.map((r) => ({
+      ...r,
+      pct: sum > 0 ? Math.round((r.count / sum) * 100) : 0,
     }));
-  }, [packageFilter, m]);
+  }, [paidTransactions, packageFilter]);
 
-  const maxTemplateUsed = Math.max(...filteredTopTemplates.map((t) => t.used), 1);
+  const uniqueBuyingPartnersCount = useMemo(() => {
+    const ids = new Set<number>();
+    for (const tx of paidTransactions) {
+      if (tx.partner?.id) ids.add(tx.partner.id);
+    }
+    return ids.size;
+  }, [paidTransactions]);
 
-  // Sales SVG chart coordinates
+  const conversionPct =
+    totalPartners > 0
+      ? Math.round((uniqueBuyingPartnersCount / totalPartners) * 100)
+      : 0;
+
+  const partnerTransactionSummary = useMemo(() => {
+    const map = new Map<
+      number,
+      { partner: string; email: string; pkg: string; txCount: number; totalPaid: number }
+    >();
+    for (const tx of paidTransactions) {
+      if (!tx.partner?.id) continue;
+      const pkgItem = (tx.items || []).find((i) => i.item_type === "package");
+      const existing = map.get(tx.partner.id) || {
+        partner: tx.partner.name,
+        email: tx.partner.email,
+        pkg: pkgItem?.item_name || tx.items?.[0]?.item_name || "-",
+        txCount: 0,
+        totalPaid: 0,
+      };
+      if (pkgItem) existing.pkg = pkgItem.item_name;
+      existing.txCount += 1;
+      existing.totalPaid += Number(tx.total) || 0;
+      map.set(tx.partner.id, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalPaid - a.totalPaid);
+  }, [paidTransactions]);
+
+  const inactivePartnerList = useMemo(
+    () => partnerUsers.filter((u) => u.status.toLowerCase() !== "active"),
+    [partnerUsers]
+  );
+
+  // ============================================================================
+  // TAB 3 (PENGGUNAAN) DERIVED DATA FROM REAL BACKEND RESPONSES
+  // ============================================================================
+  const ops = dashboardSummary?.operational;
+  const invPublished = ops?.published_invitations ?? 0;
+  const invDraft = ops?.draft_invitations ?? 0;
+  const invExpired = ops?.expired_invitations ?? 0;
+  const invTotal = ops?.total_invitations ?? 0;
+  const videoGreetingAdoptions = ops?.video_greeting_adoptions ?? 0;
+
+  const usageBars = useMemo(() => {
+    const list = (salesReport?.periods || []).map((p) => ({
+      label: p.label,
+      value: p.transactions,
+    }));
+    const maxV = Math.max(0, ...list.map((b) => b.value));
+    const yMax = Math.max(4, Math.ceil((maxV * 1.25) / 4) * 4);
+    return {
+      bars: list.map((b) => ({
+        ...b,
+        highlight: maxV > 0 && b.value === maxV,
+      })),
+      yMax,
+    };
+  }, [salesReport]);
+
+  const filteredTemplates = useMemo(() => {
+    return templates.slice(0, 8).map((t, idx) => ({
+      rank: idx + 1,
+      name: t.name,
+      tier: t.tier ? `Tier ${t.tier}` : "-",
+      category: t.category?.name || "-",
+    }));
+  }, [templates]);
+
+  const widgetStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const pkg of packages) {
+      for (const w of pkg.widgets || []) {
+        if (!w.is_enabled) continue;
+        counts.set(w.widget_key, (counts.get(w.widget_key) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, count], idx) => ({
+        name,
+        count,
+        dark: idx === 0,
+      }));
+  }, [packages]);
+
+  // ============================================================================
+  // SALES SVG CHART GEOMETRY & SCRUBBING
+  // ============================================================================
   const chartSvgW = 540;
   const chartSvgH = 185;
   const plotL = 34;
@@ -659,18 +683,18 @@ export default function AdminReportsPage() {
   const plotB = 156;
   const yMaxSales = salesChart.yMax;
 
-  const currentPts = salesChart.current.map((val, i) => ({
+  const currentPts = salesChart.currentJt.map((val, i) => ({
     x:
-      salesChart.current.length > 1
-        ? plotL + (i / (salesChart.current.length - 1)) * (plotR - plotL)
+      salesChart.currentJt.length > 1
+        ? plotL + (i / (salesChart.currentJt.length - 1)) * (plotR - plotL)
         : (plotL + plotR) / 2,
     y: plotB - (Math.min(yMaxSales, val) / yMaxSales) * (plotB - plotT),
   }));
 
-  const prevPts = salesChart.prev.map((val, i) => ({
+  const prevPts = salesChart.prevJt.map((val, i) => ({
     x:
-      salesChart.prev.length > 1
-        ? plotL + (i / (salesChart.prev.length - 1)) * (plotR - plotL)
+      salesChart.prevJt.length > 1
+        ? plotL + (i / (salesChart.prevJt.length - 1)) * (plotR - plotL)
         : (plotL + plotR) / 2,
     y: plotB - (Math.min(yMaxSales, val) / yMaxSales) * (plotB - plotT),
   }));
@@ -679,30 +703,14 @@ export default function AdminReportsPage() {
   const prevPath = buildSmoothCurve(prevPts);
 
   const salesPointsCount = currentPts.length;
-  const safeSalesIdx = Math.min(activeSalesPointIndex, Math.max(0, salesPointsCount - 1));
+  const safeSalesIdx = Math.min(
+    activeSalesPointIndex,
+    Math.max(0, salesPointsCount - 1)
+  );
   const activeSalesCurrPt = currentPts[safeSalesIdx] || { x: plotL, y: plotB };
   const activeSalesPrevPt = prevPts[safeSalesIdx] || { x: plotL, y: plotB };
-  const activeSalesCurrVal = salesChart.current[safeSalesIdx] ?? 0;
-  const activeSalesPrevVal = salesChart.prev[safeSalesIdx] ?? 0;
+  const activeSalesCurrIDR = salesChart.currentIDR[safeSalesIdx] ?? 0;
   const activeSalesLabel = salesChart.labels[safeSalesIdx] ?? "";
-
-  useEffect(() => {
-    // Select peak point whenever date range series updates
-    if (salesChart.current.length === 0) return;
-    let peakIdx = 0;
-    for (let i = 1; i < salesChart.current.length; i++) {
-      if (salesChart.current[i] > salesChart.current[peakIdx]) {
-        peakIdx = i;
-      }
-    }
-    setActiveSalesPointIndex(peakIdx);
-  }, [salesChart]);
-
-  const formatJutaShort = (val: number) => {
-    if (val <= 0) return "Rp 0";
-    if (val < 1) return `Rp ${Math.round(val * 1000)} rb`;
-    return `Rp ${val.toFixed(1).replace(".", ",")} jt`;
-  };
 
   const updateSalesPointFromClientX = (clientX: number) => {
     const svg = salesChartSvgRef.current;
@@ -714,7 +722,9 @@ export default function AdminReportsPage() {
     const clampedX = Math.max(plotL, Math.min(plotR, svgX));
     const ratio = (clampedX - plotL) / (plotR - plotL);
     const nearestIdx = Math.round(ratio * (salesPointsCount - 1));
-    setActiveSalesPointIndex(Math.max(0, Math.min(salesPointsCount - 1, nearestIdx)));
+    setActiveSalesPointIndex(
+      Math.max(0, Math.min(salesPointsCount - 1, nearestIdx))
+    );
   };
 
   const handleSalesPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -746,9 +756,13 @@ export default function AdminReportsPage() {
   );
   const alignSalesTooltipRight = salesTooltipLeftPct > 68;
 
-  // CSV Download helper
+  // ============================================================================
+  // CSV & EXPORT HANDLERS
+  // ============================================================================
   const triggerCsvDownload = (filename: string, csvContent: string) => {
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -761,16 +775,17 @@ export default function AdminReportsPage() {
 
   const handleDownloadSalesTableCsv = () => {
     const header =
-      "Item,Transaksi,Pendapatan,Kontribusi,vs periode lalu,Rata-rata per transaksi\n";
-    const rows = filteredSalesItems
+      "Item,Jenis,Transaksi,Pendapatan,Kontribusi,Rata-rata per transaksi\n";
+    const rows = itemBreakdown
       .map(
         (r) =>
-          `"${r.item}",${r.transaksi},"${formatJt(r.pendapatanJt)}","${r.kontribusi}%","${r.vsPrev}","${formatRb(r.avgRb)}"`
+          `"${r.item}","${r.type}",${r.transaksi},"${formatIDR(r.pendapatan)}","${r.kontribusi}%","${formatIDR(r.avg)}"`
       )
       .join("\n");
-    const totalLine = `\n"Total",${salesTotals.totalTransaksi},"${formatJt(salesTotals.totalPendapatan)}","100%","+8%","${formatRb(salesTotals.avgRb)}"`;
+    const totalLine = `\n"Total","Semua",${kpiSuccessfulTx},"${formatIDR(kpiTotalRevenue)}","100%","${formatIDR(kpiAvgTx)}"`;
+    const bounds = getNormalizedDateBounds(activeRange);
     triggerCsvDownload(
-      `laporan_penjualan_${activePeriodLabel.replace(/\s+/g, "_")}.csv`,
+      `rincian_penjualan_${bounds.fromISO}_${bounds.toISO}.csv`,
       header + rows + totalLine
     );
     showAppToast({
@@ -780,43 +795,74 @@ export default function AdminReportsPage() {
     });
   };
 
-  const handleConfirmExport = () => {
-    setIsExportModalOpen(false);
-    if (exportFormat === "CSV") {
-      if (activeTab === "penjualan") {
-        handleDownloadSalesTableCsv();
-      } else if (activeTab === "partner") {
-        const csv =
-          "Partner,Package,Kuota Terpakai,Kuota Maks\n" +
-          filteredQuotaNearLimit
-            .map((r) => `"${r.partner}","${r.pkg}",${r.used},${r.max}`)
-            .join("\n");
-        triggerCsvDownload(
-          `laporan_partner_${activePeriodLabel.replace(/\s+/g, "_")}.csv`,
-          csv
-        );
+  const handleConfirmExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const bounds = getNormalizedDateBounds(activeRange);
+      if (exportFormat === "CSV") {
+        if (activeTab === "penjualan") {
+          const itemTypeParam =
+            salesTypeFilter === "Package"
+              ? "package"
+              : salesTypeFilter === "Add-on"
+              ? "addon"
+              : undefined;
+          await exportAdminTransactionsCsvApi(
+            {
+              start_date: bounds.fromISO,
+              end_date: bounds.toISO,
+              item_type: itemTypeParam,
+            },
+            `laporan-penjualan-${bounds.fromISO}-${bounds.toISO}.csv`
+          );
+        } else if (activeTab === "partner") {
+          const csv =
+            "Partner,Email,Status\n" +
+            filteredPartnerUsers
+              .map((u) => `"${u.name}","${u.email}","${u.status}"`)
+              .join("\n");
+          triggerCsvDownload(
+            `laporan_partner_${bounds.fromISO}_${bounds.toISO}.csv`,
+            csv
+          );
+        } else {
+          const csv =
+            "Rank,Template,Tier,Kategori\n" +
+            filteredTemplates
+              .map((t) => `${t.rank},"${t.name}","${t.tier}","${t.category}"`)
+              .join("\n");
+          triggerCsvDownload(
+            `laporan_penggunaan_${bounds.fromISO}_${bounds.toISO}.csv`,
+            csv
+          );
+        }
+        setIsExportModalOpen(false);
+        showAppToast({
+          title: `Laporan ${activeTabDisplayName} berhasil diexport`,
+          subtitle: `Format CSV · Periode ${activePeriodLabel}`,
+          variant: "success",
+        });
       } else {
-        const csv =
-          "Rank,Template,Level,Dipakai\n" +
-          filteredTopTemplates
-            .map((r) => `${r.rank},"${r.name}","${r.level}",${r.used}`)
-            .join("\n");
-        triggerCsvDownload(
-          `laporan_penggunaan_${activePeriodLabel.replace(/\s+/g, "_")}.csv`,
-          csv
-        );
+        setIsExportModalOpen(false);
+        setTimeout(() => window.print(), 150);
+        showAppToast({
+          title: `Laporan ${activeTabDisplayName} siap dicetak sebagai PDF`,
+          subtitle: `Periode ${activePeriodLabel}`,
+          variant: "success",
+        });
       }
+    } catch (err) {
       showAppToast({
-        title: `Laporan ${activeTabDisplayName} berhasil diexport`,
-        subtitle: `Format CSV · Periode ${activePeriodLabel}`,
-        variant: "success",
+        title: "Gagal mengexport laporan",
+        subtitle: mapAdminApiError(
+          err,
+          "Terjadi kesalahan saat mengunduh berkas laporan."
+        ),
+        variant: "danger",
       });
-    } else {
-      showAppToast({
-        title: `Laporan ${activeTabDisplayName} siap sebagai PDF`,
-        subtitle: `Periode ${activePeriodLabel} · siap disimpan atau dicetak`,
-        variant: "success",
-      });
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -835,14 +881,14 @@ export default function AdminReportsPage() {
       : activeTab === "partner"
       ? [
           { key: "ringkasan", label: "Ringkasan angka utama" },
-          { key: "rincian", label: "Alur Partner baru & Partner per package" },
-          { key: "metode", label: "Kuota hampir habis & Segera dinonaktifkan" },
+          { key: "rincian", label: "Alur Partner & Partner per package" },
+          { key: "metode", label: "Partner bertransaksi & Partner nonaktif" },
           { key: "perbandingan", label: "Perbandingan periode sebelumnya" },
         ]
       : [
           { key: "ringkasan", label: "Ringkasan angka utama" },
-          { key: "rincian", label: "Invitation dipublish & Status invitation" },
-          { key: "metode", label: "Template & Widget paling banyak dipakai" },
+          { key: "rincian", label: "Aktivitas & Status invitation" },
+          { key: "metode", label: "Template & Widget tersedia" },
           { key: "perbandingan", label: "Perbandingan periode sebelumnya" },
         ];
 
@@ -855,13 +901,16 @@ export default function AdminReportsPage() {
   });
 
   const yUsageTicks = [1, 0.75, 0.5, 0.25, 0].map((r) =>
-    Math.round(usageChart.yMax * r)
+    Math.round(usageBars.yMax * r)
   );
+
+  const maxPartnerPkg = Math.max(...partnerPerPackage.map((p) => p.count), 1);
+  const maxInvStatus = Math.max(invDraft, invPublished, invExpired, 1);
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER (Title, Subtitle, Orange Export Button)          */}
+      {/* 1. TOP HEADER                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5">
         <div>
@@ -883,6 +932,20 @@ export default function AdminReportsPage() {
           Export
         </button>
       </div>
+
+      {/* Error banner */}
+      {errorMsg && (
+        <div className="bg-[#fef2f2] border border-[#fecaca] rounded-none px-4 py-3 flex items-center justify-between gap-3 text-xs text-[#991b1b]">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void fetchReportData()}
+            className="bg-white border border-[#fecaca] px-3 py-1 font-bold text-[#991b1b] hover:bg-[#fee2e2] rounded-none cursor-pointer shrink-0"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* 2. NAVIGATION TABS (Penjualan | Partner | Penggunaan)          */}
@@ -917,20 +980,18 @@ export default function AdminReportsPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 3. FILTER BAR (Calendar Filter, Type/Status, Package, Compare) */}
+      {/* 3. FILTER BAR                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-wrap items-center gap-2.5">
-        {/* Unified Calendar Filter (Tanggal / Bulan / Tahun — Single or Unlimited Range) */}
         <AdminCalendarFilter
-          key={activeTab}
+          key={`${activeTab}-${mounted ? "ready" : "ssr"}`}
           value={activeRange}
-          defaultValue={DEFAULT_REPORT_RANGE}
+          defaultValue={defaultRange}
           onChange={handleRangeChange}
           align="left"
           showIcon={true}
         />
 
-        {/* Second Dropdown (Jenis for Penjualan, Status for Partner & Penggunaan) */}
         <div className="relative">
           {activeTab === "penjualan" ? (
             <select
@@ -974,17 +1035,18 @@ export default function AdminReportsPage() {
           </svg>
         </div>
 
-        {/* Third Dropdown: Semua package */}
         <div className="relative">
           <select
             value={packageFilter}
             onChange={(e) => setPackageFilter(e.target.value)}
-            className="appearance-none bg-white border border-[#e5e0db] rounded-none pl-3 pr-8 py-1.5 text-xs font-medium text-[#24140b] focus:outline-none focus:border-[#f5a638] cursor-pointer min-w-[135px]"
+            className="appearance-none bg-white border border-[#e5e0db] rounded-none pl-3 pr-8 py-1.5 text-xs font-medium text-[#24140b] focus:outline-none focus:border-[#f5a638] cursor-pointer min-w-[145px]"
           >
             <option value="Semua package">Semua package</option>
-            <option value="Basic">Basic</option>
-            <option value="Medium">Medium</option>
-            <option value="Pro">Pro</option>
+            {packages.map((p) => (
+              <option key={p.id} value={p.name}>
+                {p.name}
+              </option>
+            ))}
           </select>
           <svg
             className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -996,7 +1058,6 @@ export default function AdminReportsPage() {
           </svg>
         </div>
 
-        {/* Comparison Checkbox */}
         <label className="flex items-center gap-2 text-xs text-[#24140b] cursor-pointer ml-1">
           <button
             type="button"
@@ -1018,7 +1079,7 @@ export default function AdminReportsPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* TAB 1: PENJUALAN (GAMBAR 3 - DEFAULT)                          */}
+      {/* TAB 1: PENJUALAN                                               */}
       {/* ============================================================== */}
       {activeTab === "penjualan" && (
         <div className="space-y-4">
@@ -1027,63 +1088,70 @@ export default function AdminReportsPage() {
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-[#5e544d] font-normal">Pendapatan</span>
-                {comparePrev && (
-                  <span className="bg-[#fdf0d5] text-[#24140b] text-[10px] font-bold px-2.5 py-0.5 rounded-none">
-                    +8%
+                {comparePrev && kpiRevenueBadge && (
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-none ${
+                      kpiRevenueBadge.startsWith("-")
+                        ? "bg-[#3c2213] text-white"
+                        : "bg-[#fdf0d5] text-[#24140b]"
+                    }`}
+                  >
+                    {kpiRevenueBadge}
                   </span>
                 )}
               </div>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {formatJt(salesTotals.totalPendapatan)}
+                {loading ? "..." : formatIDRCompact(kpiTotalRevenue)}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#5e544d] font-normal">Transaksi berhasil</span>
-                {comparePrev && (
-                  <span className="bg-[#fdf0d5] text-[#24140b] text-[10px] font-bold px-2.5 py-0.5 rounded-none">
-                    +12%
+                <span className="text-xs text-[#5e544d] font-normal">
+                  Transaksi berhasil
+                </span>
+                {comparePrev && kpiTxBadge && (
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-none ${
+                      kpiTxBadge.startsWith("-")
+                        ? "bg-[#3c2213] text-white"
+                        : "bg-[#fdf0d5] text-[#24140b]"
+                    }`}
+                  >
+                    {kpiTxBadge}
                   </span>
                 )}
               </div>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {salesTotals.totalTransaksi}
+                {loading ? "..." : kpiSuccessfulTx}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#5e544d] font-normal">Rata-rata per transaksi</span>
-                {comparePrev && (
-                  <span className="bg-[#3c2213] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-none">
-                    -3%
-                  </span>
-                )}
+                <span className="text-xs text-[#5e544d] font-normal">
+                  Rata-rata per transaksi
+                </span>
               </div>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {formatRb(salesTotals.avgRb)}
+                {loading ? "..." : formatIDRCompact(kpiAvgTx)}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#5e544d] font-normal">Add-on terjual</span>
-                {comparePrev && (
-                  <span className="bg-[#3c2213] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-none">
-                    -5%
-                  </span>
-                )}
+                <span className="text-xs text-[#5e544d] font-normal">
+                  Add-on terjual
+                </span>
               </div>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {salesTotals.addonCount}
+                {loading ? "..." : addonSoldCount}
               </div>
             </div>
           </div>
 
-          {/* Row 2: Pendapatan Line Chart (8 cols) + Metode Pembayaran (4 cols) */}
+          {/* Row 2: Pendapatan Line Chart + Metode Pembayaran */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-            {/* Pendapatan Line Chart Card */}
             <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2.5">
@@ -1101,189 +1169,212 @@ export default function AdminReportsPage() {
                   {comparePrev && (
                     <div className="flex items-center gap-1.5">
                       <span className="w-3 h-[2px] bg-[#e6c78c] inline-block" />
-                      <span>Periode sebelumnya</span>
+                      <span>Rata-rata periode sblm</span>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="relative w-full h-[205px] touch-none select-none">
-                <svg
-                  ref={salesChartSvgRef}
-                  viewBox={`0 0 ${chartSvgW} ${chartSvgH}`}
-                  className={`w-full h-full overflow-visible ${
-                    isDraggingSalesChart ? "cursor-grabbing" : "cursor-grab"
-                  }`}
-                  fill="none"
-                  onPointerDown={handleSalesPointerDown}
-                  onPointerMove={handleSalesPointerMove}
-                  onPointerUp={handleSalesPointerUp}
-                  onPointerCancel={handleSalesPointerUp}
-                >
-                  <text x="6" y="12" fill="#8c827a" fontSize="9.5" fontWeight="400">
-                    juta Rp
-                  </text>
-
-                  {ySalesTicks.map((tick) => {
-                    const y = plotB - (tick.val / yMaxSales) * (plotB - plotT);
-                    return (
-                      <g key={tick.label}>
-                        <text
-                          x="26"
-                          y={y + 3}
-                          fill="#8c827a"
-                          fontSize="9.5"
-                          textAnchor="end"
-                        >
-                          {tick.label}
-                        </text>
-                        <line
-                          x1={plotL}
-                          y1={y}
-                          x2={plotR}
-                          y2={y}
-                          stroke={tick.val === 0 ? "#d9d2cb" : "#ece7e1"}
-                          strokeWidth="1"
-                        />
-                      </g>
-                    );
-                  })}
-
-                  {/* Vertical dashed guide line at active scrubbed point */}
-                  <line
-                    x1={activeSalesCurrPt.x}
-                    y1={plotT}
-                    x2={activeSalesCurrPt.x}
-                    y2={plotB}
-                    stroke="#d6c8bb"
-                    strokeWidth="1.2"
-                    strokeDasharray="2 2"
-                  />
-
-                  {comparePrev && (
-                    <path
-                      d={prevPath}
-                      stroke="#b5aca4"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 3"
-                      strokeLinecap="round"
-                    />
-                  )}
-
-                  <path
-                    d={currentPath}
-                    stroke="#3c2213"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Previous Period Active Dot */}
-                  {comparePrev && (
-                    <circle
-                      cx={activeSalesPrevPt.x}
-                      cy={activeSalesPrevPt.y}
-                      r="3.2"
-                      fill="#ffffff"
-                      stroke="#9e958d"
-                      strokeWidth="1.8"
-                    />
-                  )}
-
-                  {/* Draggable Marker Halo & Circle Node on Current Period Curve */}
-                  <circle
-                    cx={activeSalesCurrPt.x}
-                    cy={activeSalesCurrPt.y}
-                    r={isDraggingSalesChart ? "10.5" : "8.5"}
-                    fill="#3c2213"
-                    fillOpacity={isDraggingSalesChart ? "0.14" : "0.08"}
-                  />
-                  <circle
-                    cx={activeSalesCurrPt.x}
-                    cy={activeSalesCurrPt.y}
-                    r="5"
-                    fill="#ffffff"
-                    stroke="#3c2213"
-                    strokeWidth="2.5"
-                  />
-
-                  {salesChart.labels.map((lbl, idx) => {
-                    const isSelected = idx === safeSalesIdx;
-                    return (
-                      <text
-                        key={`${lbl}-${idx}`}
-                        x={currentPts[idx].x}
-                        y="174"
-                        fill={isSelected ? "#24140b" : "#8c827a"}
-                        fontSize={salesChart.labels.length > 10 ? "8" : "9"}
-                        fontWeight={isSelected ? "700" : "400"}
-                        textAnchor="middle"
-                        className="cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveSalesPointIndex(idx);
-                        }}
-                      >
-                        {lbl}
-                      </text>
-                    );
-                  })}
-                </svg>
-
-                {/* Dynamic Callout Card following the draggable circle */}
-                <div
-                  className="absolute bg-white border border-[#e5e0db] rounded-none px-2.5 py-1.5 shadow-2xs pointer-events-none transition-[left,top] duration-75"
-                  style={{
-                    left: alignSalesTooltipRight
-                      ? `calc(${salesTooltipLeftPct}% - 10px)`
-                      : `calc(${salesTooltipLeftPct}% + 10px)`,
-                    top: `${salesTooltipTopPct}%`,
-                    transform: alignSalesTooltipRight ? "translateX(-100%)" : "none",
-                  }}
-                >
-                  <span className="text-[9px] text-neutral-400 block leading-tight whitespace-nowrap">
-                    {activeSalesLabel}
-                  </span>
-                  <span className="text-[11px] font-bold text-[#24140b] block leading-tight whitespace-nowrap mt-0.5">
-                    Periode ini: {formatJutaShort(activeSalesCurrVal)}
-                  </span>
-                  {comparePrev && (
-                    <span className="text-[9.5px] text-[#7a7068] font-medium block leading-tight whitespace-nowrap mt-0.5">
-                      Periode sblm: {formatJutaShort(activeSalesPrevVal)}
-                    </span>
-                  )}
+              {salesChart.labels.length === 0 ? (
+                <div className="w-full h-[205px] flex items-center justify-center text-xs text-[#8c827a] border border-dashed border-[#e5e0db]">
+                  {loading
+                    ? "Memuat grafik pendapatan..."
+                    : "Belum ada data pendapatan pada periode ini."}
                 </div>
-              </div>
+              ) : (
+                <div className="relative w-full h-[205px] touch-none select-none">
+                  <svg
+                    ref={salesChartSvgRef}
+                    viewBox={`0 0 ${chartSvgW} ${chartSvgH}`}
+                    className={`w-full h-full overflow-visible ${
+                      isDraggingSalesChart ? "cursor-grabbing" : "cursor-grab"
+                    }`}
+                    fill="none"
+                    onPointerDown={handleSalesPointerDown}
+                    onPointerMove={handleSalesPointerMove}
+                    onPointerUp={handleSalesPointerUp}
+                    onPointerCancel={handleSalesPointerUp}
+                  >
+                    <text x="6" y="12" fill="#8c827a" fontSize="9.5" fontWeight="400">
+                      juta Rp
+                    </text>
+
+                    {ySalesTicks.map((tick) => {
+                      const y = plotB - (tick.val / yMaxSales) * (plotB - plotT);
+                      return (
+                        <g key={tick.label}>
+                          <text
+                            x="26"
+                            y={y + 3}
+                            fill="#8c827a"
+                            fontSize="9.5"
+                            textAnchor="end"
+                          >
+                            {tick.label}
+                          </text>
+                          <line
+                            x1={plotL}
+                            y1={y}
+                            x2={plotR}
+                            y2={y}
+                            stroke={tick.val === 0 ? "#d9d2cb" : "#ece7e1"}
+                            strokeWidth="1"
+                          />
+                        </g>
+                      );
+                    })}
+
+                    <line
+                      x1={activeSalesCurrPt.x}
+                      y1={plotT}
+                      x2={activeSalesCurrPt.x}
+                      y2={plotB}
+                      stroke="#d6c8bb"
+                      strokeWidth="1.2"
+                      strokeDasharray="2 2"
+                    />
+
+                    {comparePrev && prevPath && (
+                      <path
+                        d={prevPath}
+                        stroke="#b5aca4"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        strokeLinecap="round"
+                      />
+                    )}
+
+                    <path
+                      d={currentPath}
+                      stroke="#3c2213"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                    {comparePrev && (
+                      <circle
+                        cx={activeSalesPrevPt.x}
+                        cy={activeSalesPrevPt.y}
+                        r="3.2"
+                        fill="#ffffff"
+                        stroke="#9e958d"
+                        strokeWidth="1.8"
+                      />
+                    )}
+
+                    <circle
+                      cx={activeSalesCurrPt.x}
+                      cy={activeSalesCurrPt.y}
+                      r={isDraggingSalesChart ? "10.5" : "8.5"}
+                      fill="#3c2213"
+                      fillOpacity={isDraggingSalesChart ? "0.14" : "0.08"}
+                    />
+                    <circle
+                      cx={activeSalesCurrPt.x}
+                      cy={activeSalesCurrPt.y}
+                      r="5"
+                      fill="#ffffff"
+                      stroke="#3c2213"
+                      strokeWidth="2.5"
+                    />
+
+                    {salesChart.labels.map((lbl, idx) => {
+                      const isSelected = idx === safeSalesIdx;
+                      const skipStep =
+                        salesChart.labels.length > 12
+                          ? Math.ceil(salesChart.labels.length / 8)
+                          : 1;
+                      if (idx % skipStep !== 0 && !isSelected) return null;
+                      return (
+                        <text
+                          key={`${lbl}-${idx}`}
+                          x={currentPts[idx].x}
+                          y="174"
+                          fill={isSelected ? "#24140b" : "#8c827a"}
+                          fontSize={salesChart.labels.length > 8 ? "8" : "9"}
+                          fontWeight={isSelected ? "700" : "400"}
+                          textAnchor="middle"
+                          className="cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveSalesPointIndex(idx);
+                          }}
+                        >
+                          {lbl}
+                        </text>
+                      );
+                    })}
+                  </svg>
+
+                  <div
+                    className="absolute bg-white border border-[#e5e0db] rounded-none px-2.5 py-1.5 shadow-2xs pointer-events-none transition-[left,top] duration-75"
+                    style={{
+                      left: alignSalesTooltipRight
+                        ? `calc(${salesTooltipLeftPct}% - 10px)`
+                        : `calc(${salesTooltipLeftPct}% + 10px)`,
+                      top: `${salesTooltipTopPct}%`,
+                      transform: alignSalesTooltipRight
+                        ? "translateX(-100%)"
+                        : "none",
+                    }}
+                  >
+                    <span className="text-[9px] text-neutral-400 block leading-tight whitespace-nowrap">
+                      {activeSalesLabel}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#24140b] block leading-tight whitespace-nowrap mt-0.5">
+                      Periode ini: {formatIDR(activeSalesCurrIDR)}
+                    </span>
+                    {comparePrev && (
+                      <span className="text-[9.5px] text-[#7a7068] font-medium block leading-tight whitespace-nowrap mt-0.5">
+                        Rata-rata sblm: {formatIDR(salesChart.prevPerBucketIDR)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Metode pembayaran Card */}
+            {/* Metode pembayaran */}
             <div className="lg:col-span-4 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-3.5">
-                <h2 className="text-sm font-bold text-[#24140b]">Metode pembayaran</h2>
-                <span className="text-[11px] text-[#8c827a]">{totalPaymentTx} transaksi</span>
+                <h2 className="text-sm font-bold text-[#24140b]">
+                  Metode pembayaran
+                </h2>
+                <span className="text-[11px] text-[#8c827a]">
+                  {totalPaymentTx} transaksi
+                </span>
               </div>
 
-              <div className="space-y-3.5 my-auto">
-                {paymentMethods.map((pm) => {
-                  const barWidth = Math.round((pm.count / maxPaymentCount) * 100);
-                  return (
-                    <div key={pm.name}>
-                      <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="text-[#24140b] font-medium">{pm.name}</span>
-                        <span className="font-bold text-[#24140b]">
-                          {pm.count} ({pm.pct}%)
-                        </span>
+              {paymentMethods.length === 0 ? (
+                <div className="my-auto py-8 text-center text-xs text-[#8c827a]">
+                  {loading
+                    ? "Memuat metode pembayaran..."
+                    : "Belum ada transaksi lunas pada periode ini."}
+                </div>
+              ) : (
+                <div className="space-y-3.5 my-auto">
+                  {paymentMethods.map((pm) => {
+                    const barWidth = Math.round((pm.count / maxPaymentCount) * 100);
+                    return (
+                      <div key={pm.name}>
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <span className="text-[#24140b] font-medium">{pm.name}</span>
+                          <span className="font-bold text-[#24140b]">
+                            {pm.count} ({pm.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
+                          <div
+                            className="h-full bg-[#f5a638] rounded-none transition-all duration-300"
+                            style={{ width: `${barWidth}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
-                        <div
-                          className="h-full bg-[#f5a638] rounded-none transition-all duration-300"
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1305,33 +1396,62 @@ export default function AdminReportsPage() {
                 <thead>
                   <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px]">
                     <th className="py-2.5 px-4 text-left">Item</th>
+                    <th className="py-2.5 px-4 text-center">Jenis</th>
                     <th className="py-2.5 px-4 text-center">Transaksi</th>
                     <th className="py-2.5 px-4 text-center">Pendapatan</th>
                     <th className="py-2.5 px-4 text-center">Kontribusi</th>
-                    <th className="py-2.5 px-4 text-center">vs periode lalu</th>
                     <th className="py-2.5 px-4 text-center">Rata-rata per transaksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e5e0db] bg-white text-[#24140b]">
-                  {filteredSalesItems.map((row) => (
-                    <tr key={row.item} className="hover:bg-[#faf8f5] transition-colors">
-                      <td className="py-3 px-4 text-left font-bold">{row.item}</td>
-                      <td className="py-3 px-4 text-center">{row.transaksi}</td>
-                      <td className="py-3 px-4 text-center">{formatJt(row.pendapatanJt)}</td>
-                      <td className="py-3 px-4 text-center">{row.kontribusi}%</td>
-                      <td className="py-3 px-4 text-center font-bold">{row.vsPrev}</td>
-                      <td className="py-3 px-4 text-center">{formatRb(row.avgRb)}</td>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-[#8c827a]">
+                        Memuat rincian penjualan...
+                      </td>
                     </tr>
-                  ))}
+                  ) : itemBreakdown.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-[#8c827a]">
+                        Belum ada item terjual pada rentang tanggal ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    itemBreakdown.map((row) => (
+                      <tr
+                        key={`${row.type}-${row.item}`}
+                        className="hover:bg-[#faf8f5] transition-colors"
+                      >
+                        <td className="py-3 px-4 text-left font-bold">{row.item}</td>
+                        <td className="py-3 px-4 text-center text-[#5e544d]">
+                          {row.type}
+                        </td>
+                        <td className="py-3 px-4 text-center">{row.transaksi}</td>
+                        <td className="py-3 px-4 text-center">
+                          {formatIDR(row.pendapatan)}
+                        </td>
+                        <td className="py-3 px-4 text-center">{row.kontribusi}%</td>
+                        <td className="py-3 px-4 text-center">
+                          {formatIDR(row.avg)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="bg-[#c8c4c0] text-[#24140b] font-bold border-t border-[#b8b3ae]">
                     <td className="py-3 px-4 text-left">Total</td>
-                    <td className="py-3 px-4 text-center">{salesTotals.totalTransaksi}</td>
-                    <td className="py-3 px-4 text-center">{formatJt(salesTotals.totalPendapatan)}</td>
-                    <td className="py-3 px-4 text-center">100%</td>
-                    <td className="py-3 px-4 text-center">+8%</td>
-                    <td className="py-3 px-4 text-center">{formatRb(salesTotals.avgRb)}</td>
+                    <td className="py-3 px-4 text-center">-</td>
+                    <td className="py-3 px-4 text-center">{kpiSuccessfulTx}</td>
+                    <td className="py-3 px-4 text-center">
+                      {formatIDR(kpiTotalRevenue)}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      {itemBreakdown.length > 0 ? "100%" : "0%"}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      {formatIDR(kpiAvgTx)}
+                    </td>
                   </tr>
                 </tfoot>
               </table>
@@ -1341,218 +1461,238 @@ export default function AdminReportsPage() {
       )}
 
       {/* ============================================================== */}
-      {/* TAB 2: PARTNER (GAMBAR 1)                                      */}
+      {/* TAB 2: PARTNER                                                 */}
       {/* ============================================================== */}
       {activeTab === "partner" && (
         <div className="space-y-4">
-          {/* Row 1: 4 KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Partner baru</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+2</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Total Partner
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(6 * m))}
+                {loading ? "..." : totalPartners}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Partner aktif</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+3</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Partner aktif
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(21 * (isDefault ? 1 : m > 1 ? Math.sqrt(m) : Math.max(0.4, m))))}
+                {loading ? "..." : activePartners}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Konversi daftar ke beli</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+5%</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Konversi daftar ke beli
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                83%
+                {loading ? "..." : `${conversionPct}%`}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <span className="text-xs text-[#5e544d] font-normal block">Partner nonaktif</span>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Partner nonaktif
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                2
+                {loading ? "..." : inactivePartners}
               </div>
             </div>
           </div>
 
-          {/* Row 2: Alur Partner baru (8 cols) + Partner per package (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
             <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-bold text-[#24140b]">Alur Partner baru</h2>
-                <span className="text-[11px] text-[#8c827a]">periode ini</span>
+                <h2 className="text-sm font-bold text-[#24140b]">
+                  Alur Partner
+                </h2>
+                <span className="text-[11px] text-[#8c827a]">data aktual</span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#5e544d] font-normal">Daftar</span>
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-lg font-extrabold text-[#24140b]">
-                      {Math.max(1, Math.round(6 * m))}
-                    </span>
+              {(() => {
+                const base = Math.max(totalPartners, 1);
+                const steps = [
+                  {
+                    label: "Terdaftar",
+                    val: totalPartners,
+                    pct: totalPartners > 0 ? 100 : 0,
+                    cls: "bg-[#fff1d6] border border-[#e2d2b8]",
+                  },
+                  {
+                    label: "Akun aktif",
+                    val: activePartners,
+                    pct: Math.round((activePartners / base) * 100),
+                    cls: "bg-[#ffe3a2] border border-[#d6c29d]",
+                  },
+                  {
+                    label: "Bertransaksi",
+                    val: uniqueBuyingPartnersCount,
+                    pct: Math.round((uniqueBuyingPartnersCount / base) * 100),
+                    cls: "bg-[#fcb040] border border-[#df9a30]",
+                  },
+                  {
+                    label: "Invitation published",
+                    val: invPublished,
+                    pct: Math.min(100, Math.round((invPublished / base) * 100)),
+                    cls: "bg-[#3c2213]",
+                  },
+                ];
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+                    {steps.map((st) => (
+                      <div key={st.label} className="flex flex-col">
+                        <span className="text-[11px] text-[#5e544d] font-normal">
+                          {st.label}
+                        </span>
+                        <div className="flex items-baseline justify-between mb-2">
+                          <span className="text-lg font-extrabold text-[#24140b]">
+                            {st.val}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#24140b]">
+                            {st.pct}%
+                          </span>
+                        </div>
+                        <div className="h-[132px] flex items-end">
+                          <div
+                            className={`w-full rounded-none ${st.cls}`}
+                            style={{
+                              height: `${Math.max(st.val > 0 ? 12 : 4, st.pct)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="h-[132px] flex items-end">
-                    <div className="w-full h-full bg-[#fff1d6] border border-[#e2d2b8] rounded-none" />
-                  </div>
-                </div>
-
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#5e544d] font-normal">Verifikasi akun</span>
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-lg font-extrabold text-[#24140b]">
-                      {Math.max(1, Math.round(6 * m))}
-                    </span>
-                    <span className="text-[10px] font-bold text-[#24140b]">100%</span>
-                  </div>
-                  <div className="h-[132px] flex items-end">
-                    <div className="w-full h-full bg-[#ffe3a2] border border-[#d6c29d] rounded-none" />
-                  </div>
-                </div>
-
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#5e544d] font-normal">Beli package</span>
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-lg font-extrabold text-[#24140b]">
-                      {Math.max(1, Math.round(5 * m))}
-                    </span>
-                  </div>
-                  <div className="h-[132px] flex flex-col justify-end">
-                    <span className="text-[10px] font-bold text-[#24140b] text-right mb-1">
-                      83%
-                    </span>
-                    <div className="w-full h-[108px] bg-[#fcb040] border border-[#df9a30] rounded-none" />
-                  </div>
-                </div>
-
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#5e544d] font-normal">Publish pertama</span>
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-lg font-extrabold text-[#24140b]">
-                      {Math.max(1, Math.round(4 * m))}
-                    </span>
-                  </div>
-                  <div className="h-[132px] flex flex-col justify-end">
-                    <span className="text-[10px] font-bold text-[#24140b] text-right mb-1">
-                      80%
-                    </span>
-                    <div className="w-full h-[86px] bg-[#3c2213] rounded-none" />
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
             </div>
 
             <div className="lg:col-span-4 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col">
               <div className="flex items-center justify-between mb-5">
-                <h2 className="text-sm font-bold text-[#24140b]">Partner per package</h2>
+                <h2 className="text-sm font-bold text-[#24140b]">
+                  Partner per package
+                </h2>
                 <span className="text-[11px] text-[#8c827a]">
-                  {partnerPerPackage.reduce((a, b) => a + b.count, 0)} aktif
+                  {partnerPerPackage.reduce((a, b) => a + b.count, 0)} pembelian
                 </span>
               </div>
 
-              <div className="space-y-5">
-                {partnerPerPackage.map((row) => {
-                  const widthPct = Math.round((row.count / maxPartnerPkg) * 100);
-                  return (
-                    <div key={row.name}>
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className="text-[#24140b] font-medium">{row.name}</span>
-                        <span className="font-bold text-[#24140b]">
-                          {row.count} ({row.pct}%)
-                        </span>
+              {partnerPerPackage.length === 0 ? (
+                <div className="my-auto py-8 text-center text-xs text-[#8c827a]">
+                  Belum ada pembelian package pada periode ini.
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {partnerPerPackage.map((row) => {
+                    const widthPct = Math.round((row.count / maxPartnerPkg) * 100);
+                    return (
+                      <div key={row.name}>
+                        <div className="flex items-center justify-between text-xs mb-2">
+                          <span className="text-[#24140b] font-medium">{row.name}</span>
+                          <span className="font-bold text-[#24140b]">
+                            {row.count} ({row.pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
+                          <div
+                            className="h-full bg-[#f5a638] rounded-none transition-all duration-300"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
-                        <div
-                          className="h-full bg-[#f5a638] rounded-none transition-all duration-300"
-                          style={{ width: `${widthPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Row 3: Kuota hampir habis (7 cols) + Segera dinonaktifkan (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
             <div className="lg:col-span-7 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5">
-              <h2 className="text-sm font-bold text-[#24140b] mb-3">Kuota hampir habis</h2>
+              <h2 className="text-sm font-bold text-[#24140b] mb-3">
+                Partner bertransaksi di periode ini
+              </h2>
 
               <div className="overflow-x-auto border border-[#e5e0db] rounded-none">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px]">
                       <th className="py-2.5 px-4 text-left">Partner</th>
-                      <th className="py-2.5 px-4 text-left">Package</th>
-                      <th className="py-2.5 px-4 text-left">Kuota</th>
+                      <th className="py-2.5 px-4 text-left">Item terakhir</th>
+                      <th className="py-2.5 px-4 text-right">Total dibayar</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e5e0db] bg-white text-[#24140b]">
-                    {filteredQuotaNearLimit.map((row) => {
-                      const pct = Math.min(100, Math.round((row.used / row.max) * 100));
-                      return (
-                        <tr key={row.partner} className="hover:bg-[#faf8f5] transition-colors">
-                          <td className="py-3.5 px-4 font-bold">{row.partner}</td>
-                          <td className="py-3.5 px-4 text-[#5e544d]">{row.pkg}</td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-3 min-w-[140px]">
-                              <div className="flex-1 h-1.5 bg-[#e5e0db] rounded-none overflow-hidden">
-                                <div
-                                  className={`h-full rounded-none ${
-                                    row.dark ? "bg-[#3c2213]" : "bg-[#f5a638]"
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                              <span className="text-xs font-medium text-[#24140b] shrink-0">
-                                {row.used}/{row.max}
-                              </span>
-                            </div>
+                    {partnerTransactionSummary.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="py-6 text-center text-xs text-[#8c827a]">
+                          Belum ada transaksi Partner lunas pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      partnerTransactionSummary.map((row) => (
+                        <tr
+                          key={row.email}
+                          className="hover:bg-[#faf8f5] transition-colors"
+                        >
+                          <td className="py-3.5 px-4 font-bold">
+                            {row.partner}
+                            <span className="block text-[10px] font-normal text-[#8c827a]">
+                              {row.email}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#5e544d]">
+                            {row.pkg} ({row.txCount}x)
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-bold">
+                            {formatIDR(row.totalPaid)}
                           </td>
                         </tr>
-                      );
-                    })}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
 
             <div className="lg:col-span-5 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5">
-              <h2 className="text-sm font-bold text-[#24140b] mb-3">Segera dinonaktifkan</h2>
+              <h2 className="text-sm font-bold text-[#24140b] mb-3">
+                Partner nonaktif
+              </h2>
 
               <div className="overflow-x-auto border border-[#e5e0db] rounded-none">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px]">
                       <th className="py-2.5 px-4 text-left">Partner</th>
-                      <th className="py-2.5 px-4 text-left">Aktivitas terakhir</th>
-                      <th className="py-2.5 px-4 text-left">Sisa waktu</th>
+                      <th className="py-2.5 px-4 text-left">Email</th>
+                      <th className="py-2.5 px-4 text-left">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e5e0db] bg-white text-[#24140b]">
-                    {BASE_SOON_DEACTIVATED.map((row) => (
-                      <tr key={row.partner} className="hover:bg-[#faf8f5] transition-colors">
-                        <td className="py-3.5 px-4 font-bold">{row.partner}</td>
-                        <td className="py-3.5 px-4 text-[#5e544d]">{row.lastActive}</td>
-                        <td className="py-3.5 px-4 font-bold text-[#24140b]">{row.remaining}</td>
+                    {inactivePartnerList.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="py-6 text-center text-xs text-[#8c827a]">
+                          Semua akun Partner saat ini berstatus aktif.
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      inactivePartnerList.map((u) => (
+                        <tr
+                          key={u.id}
+                          className="hover:bg-[#faf8f5] transition-colors"
+                        >
+                          <td className="py-3.5 px-4 font-bold">{u.name}</td>
+                          <td className="py-3.5 px-4 text-[#5e544d]">{u.email}</td>
+                          <td className="py-3.5 px-4 font-bold text-[#c5221f]">
+                            {u.status}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1562,166 +1702,199 @@ export default function AdminReportsPage() {
       )}
 
       {/* ============================================================== */}
-      {/* TAB 3: PENGGUNAAN (GAMBAR 2)                                   */}
+      {/* TAB 3: PENGGUNAAN                                              */}
       {/* ============================================================== */}
       {activeTab === "penggunaan" && (
         <div className="space-y-4">
-          {/* Row 1: 4 KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Invitation published</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+9%</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Invitation published
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(156 * m))}
+                {loading ? "..." : invPublished}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Quota terpakai</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+14%</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Total invitation
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(214 * m))}
+                {loading ? "..." : invTotal}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-[#5e544d] font-normal">Dipublish periode ini</span>
-                {comparePrev && (
-                  <span className="text-[10px] font-bold text-[#24140b]">+11%</span>
-                )}
-              </div>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Adopsi Video Greeting
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(122 * m))}
+                {loading ? "..." : videoGreetingAdoptions}
               </div>
             </div>
 
             <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-              <span className="text-xs text-[#5e544d] font-normal block">Expired</span>
+              <span className="text-xs text-[#5e544d] font-normal block">
+                Expired
+              </span>
               <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-                {Math.max(1, Math.round(58 * m))}
+                {loading ? "..." : invExpired}
               </div>
             </div>
           </div>
 
-          {/* Row 2: Invitation dipublish per minggu (8 cols) + Status invitation (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
             <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
               <h2 className="text-sm font-bold text-[#24140b] mb-3">
-                Invitation dipublish per minggu
+                Transaksi lunas per periode
               </h2>
 
-              <div className="w-full h-[195px]">
-                <svg viewBox="0 0 540 185" className="w-full h-full overflow-visible" fill="none">
-                  {yUsageTicks.map((val) => {
-                    const y = 152 - (val / usageChart.yMax) * 130;
-                    return (
-                      <g key={val}>
-                        <text
-                          x="26"
-                          y={y + 3}
-                          fill="#8c827a"
-                          fontSize="9.5"
-                          textAnchor="end"
-                        >
-                          {val}
-                        </text>
-                        <line
-                          x1="34"
-                          y1={y}
-                          x2="528"
-                          y2={y}
-                          stroke={val === 0 ? "#d9d2cb" : "#ece7e1"}
-                          strokeWidth="1"
-                        />
-                      </g>
-                    );
-                  })}
+              {usageBars.bars.length === 0 ? (
+                <div className="w-full h-[195px] flex items-center justify-center text-xs text-[#8c827a] border border-dashed border-[#e5e0db]">
+                  Belum ada aktivitas transaksi pada periode ini.
+                </div>
+              ) : (
+                <div className="w-full h-[195px]">
+                  <svg
+                    viewBox="0 0 540 185"
+                    className="w-full h-full overflow-visible"
+                    fill="none"
+                  >
+                    {yUsageTicks.map((val) => {
+                      const y = 152 - (val / usageBars.yMax) * 130;
+                      return (
+                        <g key={val}>
+                          <text
+                            x="26"
+                            y={y + 3}
+                            fill="#8c827a"
+                            fontSize="9.5"
+                            textAnchor="end"
+                          >
+                            {val}
+                          </text>
+                          <line
+                            x1="34"
+                            y1={y}
+                            x2="528"
+                            y2={y}
+                            stroke={val === 0 ? "#d9d2cb" : "#ece7e1"}
+                            strokeWidth="1"
+                          />
+                        </g>
+                      );
+                    })}
 
-                  {usageChart.bars.map((bar, idx) => {
-                    const slotW = (528 - 34) / usageChart.bars.length;
-                    const barW = Math.min(58, Math.max(30, slotW * 0.58));
-                    const cx = 34 + slotW * idx + slotW / 2;
-                    const x = cx - barW / 2;
-                    const h = Math.max(4, (bar.value / usageChart.yMax) * 130);
-                    const y = 152 - h;
+                    {usageBars.bars.map((bar, idx) => {
+                      const slotW = (528 - 34) / usageBars.bars.length;
+                      const barW = Math.min(58, Math.max(22, slotW * 0.55));
+                      const cx = 34 + slotW * idx + slotW / 2;
+                      const x = cx - barW / 2;
+                      const h = (bar.value / usageBars.yMax) * 130;
+                      const y = 152 - h;
 
-                    return (
-                      <g key={`${bar.label}-${idx}`}>
-                        <text
-                          x={cx}
-                          y={y - 6}
-                          fill="#24140b"
-                          fontSize="10"
-                          fontWeight="700"
-                          textAnchor="middle"
-                        >
-                          {bar.value}
-                        </text>
-                        <rect
-                          x={x}
-                          y={y}
-                          width={barW}
-                          height={h}
-                          fill={bar.highlight ? "#fcb040" : "#ffe3a2"}
-                          stroke={bar.highlight ? "#d99228" : "#d6c29d"}
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={cx}
-                          y="170"
-                          fill="#8c827a"
-                          fontSize={usageChart.bars.length > 5 ? "8.5" : "9.5"}
-                          textAnchor="middle"
-                        >
-                          {bar.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
+                      return (
+                        <g key={`${bar.label}-${idx}`}>
+                          <text
+                            x={cx}
+                            y={y - 6}
+                            fill="#24140b"
+                            fontSize="10"
+                            fontWeight="700"
+                            textAnchor="middle"
+                          >
+                            {bar.value}
+                          </text>
+                          <rect
+                            x={x}
+                            y={y}
+                            width={barW}
+                            height={Math.max(0, h)}
+                            fill={bar.highlight ? "#fcb040" : "#ffe3a2"}
+                            stroke={bar.highlight ? "#d99228" : "#d6c29d"}
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={cx}
+                            y="170"
+                            fill="#8c827a"
+                            fontSize={usageBars.bars.length > 5 ? "8" : "9.5"}
+                            textAnchor="middle"
+                          >
+                            {bar.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-4 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col">
-              <h2 className="text-sm font-bold text-[#24140b] mb-5">Status invitation</h2>
+              <h2 className="text-sm font-bold text-[#24140b] mb-5">
+                Status invitation
+              </h2>
 
               <div className="space-y-5">
                 {[
-                  { label: "Draft", count: Math.max(1, Math.round(28 * m)), pct: 18, color: "bg-[#8c8580]" },
-                  { label: "Published", count: Math.max(1, Math.round(156 * m)), pct: 100, color: "bg-[#f5a638]" },
-                  { label: "Expired", count: Math.max(1, Math.round(58 * m)), pct: 37, color: "bg-[#3c2213]" },
-                ].map((item) => (
-                  <div key={item.label}>
-                    <div className="flex items-center justify-between text-xs mb-2">
-                      <span className="text-[#24140b] font-medium">{item.label}</span>
-                      <span className="font-bold text-[#24140b]">{item.count}</span>
+                  {
+                    label: "Draft",
+                    count: invDraft,
+                    pct: invDraft > 0 ? Math.round((invDraft / maxInvStatus) * 100) : 0,
+                    color: "bg-[#8c8580]",
+                  },
+                  {
+                    label: "Published",
+                    count: invPublished,
+                    pct:
+                      invPublished > 0
+                        ? Math.round((invPublished / maxInvStatus) * 100)
+                        : 0,
+                    color: "bg-[#f5a638]",
+                  },
+                  {
+                    label: "Expired",
+                    count: invExpired,
+                    pct:
+                      invExpired > 0
+                        ? Math.round((invExpired / maxInvStatus) * 100)
+                        : 0,
+                    color: "bg-[#3c2213]",
+                  },
+                ]
+                  .filter(
+                    (it) =>
+                      usageStatusFilter === "Semua status" ||
+                      it.label === usageStatusFilter
+                  )
+                  .map((item) => (
+                    <div key={item.label}>
+                      <div className="flex items-center justify-between text-xs mb-2">
+                        <span className="text-[#24140b] font-medium">
+                          {item.label}
+                        </span>
+                        <span className="font-bold text-[#24140b]">
+                          {item.count}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
+                        <div
+                          className={`h-full rounded-none transition-all duration-300 ${item.color}`}
+                          style={{ width: `${item.pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-2 bg-[#c8c4c0] rounded-none overflow-hidden">
-                      <div
-                        className={`h-full rounded-none transition-all duration-300 ${item.color}`}
-                        style={{ width: `${item.pct}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             </div>
           </div>
 
-          {/* Row 3: Template paling banyak dipakai (8 cols) + Widget paling banyak dipakai (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
             <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5">
               <h2 className="text-sm font-bold text-[#24140b] mb-3">
-                Template paling banyak dipakai
+                Template terpublikasi
               </h2>
 
               <div className="overflow-x-auto border border-[#e5e0db] rounded-none">
@@ -1730,34 +1903,32 @@ export default function AdminReportsPage() {
                     <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px]">
                       <th className="py-2.5 px-3.5 text-left w-10">#</th>
                       <th className="py-2.5 px-3.5 text-left">Template</th>
-                      <th className="py-2.5 px-3.5 text-left">Level</th>
-                      <th className="py-2.5 px-3.5 text-left">Dipakai</th>
+                      <th className="py-2.5 px-3.5 text-left">Tier</th>
+                      <th className="py-2.5 px-3.5 text-left">Kategori</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e5e0db] bg-white text-[#24140b]">
-                    {filteredTopTemplates.map((tpl) => {
-                      const pct = Math.round((tpl.used / maxTemplateUsed) * 100);
-                      return (
-                        <tr key={tpl.name} className="hover:bg-[#faf8f5] transition-colors">
+                    {filteredTemplates.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-6 text-center text-xs text-[#8c827a]">
+                          Belum ada template berstatus publish.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTemplates.map((tpl) => (
+                        <tr
+                          key={`${tpl.rank}-${tpl.name}`}
+                          className="hover:bg-[#faf8f5] transition-colors"
+                        >
                           <td className="py-3 px-3.5 font-bold">{tpl.rank}</td>
                           <td className="py-3 px-3.5 font-bold">{tpl.name}</td>
-                          <td className="py-3 px-3.5 text-[#5e544d]">{tpl.level}</td>
-                          <td className="py-3 px-3.5">
-                            <div className="flex items-center gap-3 min-w-[160px]">
-                              <div className="flex-1 h-1.5 bg-[#c8c4c0] rounded-none overflow-hidden">
-                                <div
-                                  className="h-full bg-[#f5a638] rounded-none"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                              <span className="font-bold text-[#24140b] w-7 text-right shrink-0">
-                                {tpl.used}
-                              </span>
-                            </div>
+                          <td className="py-3 px-3.5 text-[#5e544d]">{tpl.tier}</td>
+                          <td className="py-3 px-3.5 text-[#5e544d]">
+                            {tpl.category}
                           </td>
                         </tr>
-                      );
-                    })}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1765,39 +1936,48 @@ export default function AdminReportsPage() {
 
             <div className="lg:col-span-4 bg-white border border-[#e5e0db] rounded-none p-4 sm:p-5 flex flex-col justify-between">
               <h2 className="text-sm font-bold text-[#24140b] mb-3.5">
-                Widget paling banyak dipakai
+                Widget aktif di package
               </h2>
 
-              <div className="space-y-3.5 my-auto">
-                {BASE_TOP_WIDGETS.map((w) => {
-                  const scaled = Math.max(1, Math.round(w.count * m));
-                  const maxW = Math.max(1, Math.round(BASE_TOP_WIDGETS[0].count * m));
-                  const pct = Math.round((scaled / maxW) * 100);
-                  return (
-                    <div key={w.name}>
-                      <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="text-[#24140b] font-medium">{w.name}</span>
-                        <span className="font-bold text-[#24140b]">{scaled}</span>
+              {widgetStats.length === 0 ? (
+                <div className="my-auto py-8 text-center text-xs text-[#8c827a]">
+                  Belum ada konfigurasi widget pada package aktif.
+                </div>
+              ) : (
+                <div className="space-y-3.5 my-auto">
+                  {widgetStats.map((w) => {
+                    const maxW = Math.max(widgetStats[0]?.count || 1, 1);
+                    const pct = Math.round((w.count / maxW) * 100);
+                    return (
+                      <div key={w.name}>
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <span className="text-[#24140b] font-medium">
+                            {w.name}
+                          </span>
+                          <span className="font-bold text-[#24140b]">
+                            {w.count} package
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-[#c8c4c0] rounded-none overflow-hidden">
+                          <div
+                            className={`h-full rounded-none ${
+                              w.dark ? "bg-[#3c2213]" : "bg-[#f5a638]"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full h-1.5 bg-[#c8c4c0] rounded-none overflow-hidden">
-                        <div
-                          className={`h-full rounded-none ${
-                            w.dark ? "bg-[#3c2213]" : "bg-[#f5a638]"
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {/* ============================================================== */}
-      {/* 4. MODAL EXPORT LAPORAN (GAMBAR 4)                             */}
+      {/* 4. MODAL EXPORT LAPORAN                                        */}
       {/* ============================================================== */}
       {isExportModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
@@ -1926,17 +2106,19 @@ export default function AdminReportsPage() {
             <div className="flex justify-end gap-2.5 pt-3">
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={() => setIsExportModalOpen(false)}
-                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer"
+                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleConfirmExport}
-                className="bg-[#f5a638] hover:bg-[#e09228] border border-[#e09228] text-[#24140b] font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer"
+                disabled={isExporting}
+                onClick={() => void handleConfirmExport()}
+                className="bg-[#f5a638] hover:bg-[#e09228] border border-[#e09228] text-[#24140b] font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
-                Export
+                {isExporting ? "Mengexport..." : "Export"}
               </button>
             </div>
           </div>
