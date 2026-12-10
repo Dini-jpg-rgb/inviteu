@@ -6,7 +6,6 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { PartnerProvider } from "@/context/PartnerContext";
-import GlobalToast from "@/components/ui/GlobalToast";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -122,7 +121,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <PartnerProvider>
-      <GlobalToast />
       <div className="flex h-screen overflow-hidden bg-[#f6efe6] text-zinc-900 selection:bg-[#2d1b11] selection:text-white">
         {/* Left Sidebar Espresso Brown - Ramping & Proporsional Sesuai Contoh Gambar */}
         <aside className="w-[220px] shrink-0 h-screen sticky top-0 overflow-y-auto bg-[#24140b] text-[#e3d1c4] p-4 flex flex-col justify-between border-r border-[#3a2012] select-none no-scrollbar">

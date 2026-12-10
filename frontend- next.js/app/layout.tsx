@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { UserManagementProvider } from "@/context/UserManagementContext";
+import GlobalToast from "@/components/ui/GlobalToast";
 
 export const metadata: Metadata = {
   title: "InviteU - Platform Undangan Digital B2B",
@@ -25,7 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <AuthProvider>
-          <UserManagementProvider>{children}</UserManagementProvider>
+          <UserManagementProvider>
+            <GlobalToast />
+            {children}
+          </UserManagementProvider>
         </AuthProvider>
       </body>
     </html>

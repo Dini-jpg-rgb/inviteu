@@ -34,7 +34,7 @@ export function AuthSplitLayout({
       {/* 50% width, full height                                          */}
       {/* ============================================================== */}
       <div
-        className={`relative w-1/2 h-full flex flex-col items-center justify-between p-3 sm:p-4 md:p-6 overflow-hidden select-none shrink-0 ${
+        className={`hidden md:flex relative md:w-1/2 h-full flex-col items-center justify-between p-3 sm:p-4 md:p-6 overflow-hidden select-none shrink-0 ${
           isSage ? "bg-[#5b7948]" : "bg-[#f5a638]"
         }`}
       >
@@ -260,7 +260,7 @@ export function AuthSplitLayout({
       {/* RIGHT COLUMN: Dedicated Clean Form Container                    */}
       {/* 50% width, full height                                          */}
       {/* ============================================================== */}
-      <div className="w-1/2 h-full flex flex-col justify-between p-3 sm:p-4 md:p-6 bg-white overflow-hidden">
+      <div className="w-full md:w-1/2 h-full flex flex-col justify-between p-4 sm:p-5 md:p-6 bg-white overflow-hidden">
         {/* SCROLLABLE CENTERED STACK: Logo, Portal Pill, Diamond Divider & Form Body */}
         <div className="flex-1 min-h-0 overflow-y-auto flex flex-col py-2 sm:py-4">
           <div className="w-full max-w-[370px] mx-auto px-1 my-auto pt-2 sm:pt-3">
