@@ -100,10 +100,12 @@ func SetupRouter(
 		api.GET("/templates/categories", handlers.GetTemplateCategories(pool))
 		api.GET("/templates/:id", handlers.GetTemplateByID(pool))
 
-		// Template write (Designer & Admin)
+		// Template write & management (Designer & Admin)
 		templatesAuth := api.Group("/templates")
 		templatesAuth.Use(middleware.AuthRequired(pool, jwtSecret))
 		templatesAuth.Use(middleware.RequireRole("designer", "admin"))
+		templatesAuth.GET("/manage", handlers.GetManageTemplates(pool))
+		templatesAuth.GET("/manage/:id", handlers.GetManageTemplateByID(pool))
 		templatesAuth.POST("", handlers.CreateTemplate(pool))
 		templatesAuth.PATCH("/:id", handlers.UpdateTemplate(pool))
 		templatesAuth.DELETE("/:id", handlers.DeleteTemplate(pool))

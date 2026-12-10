@@ -46,6 +46,14 @@ import {
   TemplateBackgroundMedia,
   useDesignerTemplates,
 } from "@/app/(designer)/designer/DesignerTemplatesContext";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  BackendAddon,
+  fetchActiveAddons,
+  findActiveAddonBySlug,
+  isAddonEnabledForDesigner,
+} from "@/lib/widgets-addons-api";
 import {
   getTierLabel,
   normalizeTierKey,
@@ -185,8 +193,64 @@ export default function TemplateContentEditorPage() {
   const [videoGreetingMode, setVideoGreetingMode] = useState<
     "disabled" | "watermark" | "active"
   >("disabled");
+  const [backendAddons, setBackendAddons] = useState<BackendAddon[] | null>(null);
+  const [addonSyncVersion, setAddonSyncVersion] = useState(0);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    const loadActiveAddons = () => {
+      fetchActiveAddons(controller.signal)
+        .then((list) => {
+          if (!active) return;
+          setBackendAddons(list);
+        })
+        .catch((err) => {
+          if (!active || controller.signal.aborted) return;
+          showAppToast({
+            title: "Gagal memuat daftar add-on dari server",
+            subtitle: err instanceof ApiError ? err.message : undefined,
+            variant: "danger",
+          });
+        });
+    };
+
+    const handleLocalUpdate = () => {
+      setAddonSyncVersion((v) => v + 1);
+      loadActiveAddons();
+    };
+
+    loadActiveAddons();
+    window.addEventListener("inviteu_admin_addons_updated", handleLocalUpdate);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener("inviteu_admin_addons_updated", handleLocalUpdate);
+    };
+  }, []);
+
+  const videoGreetingAddon = useMemo(
+    () =>
+      backendAddons ? findActiveAddonBySlug(backendAddons, "video-greeting") : undefined,
+    [backendAddons]
+  );
+
+  const isVideoGreetingAvailable = useMemo(
+    () => {
+      void addonSyncVersion;
+      return isAddonEnabledForDesigner("video-greeting", backendAddons);
+    },
+    [backendAddons, addonSyncVersion]
+  );
+
+  useEffect(() => {
+    if (!isVideoGreetingAvailable && videoGreetingMode !== "disabled") {
+      setVideoGreetingMode("disabled");
+    }
+  }, [isVideoGreetingAvailable, videoGreetingMode]);
 
   const [activePhotoSlot, setActivePhotoSlot] = useState<string | null>(null);
   const [highlightedSlotKey, setHighlightedSlotKey] = useState<string | null>(null);
@@ -1034,11 +1098,16 @@ export default function TemplateContentEditorPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#24140B] flex items-center gap-1.5">
-                  <Video size={14} /> Add-on Video Greeting
+                  <Video size={14} />{" "}
+                  {videoGreetingAddon?.name
+                    ? `Add-on ${videoGreetingAddon.name}`
+                    : "Add-on Video Greeting"}
                 </span>
                 <Tag
                   color={
-                    videoGreetingMode === "active"
+                    !isVideoGreetingAvailable
+                      ? "default"
+                      : videoGreetingMode === "active"
                       ? "success"
                       : videoGreetingMode === "watermark"
                       ? "warning"
@@ -1046,7 +1115,9 @@ export default function TemplateContentEditorPage() {
                   }
                   className="!m-0 text-[10px]"
                 >
-                  {videoGreetingMode === "active"
+                  {!isVideoGreetingAvailable
+                    ? "Nonaktif"
+                    : videoGreetingMode === "active"
                     ? "Aktif"
                     : videoGreetingMode === "watermark"
                     ? "Watermark"
@@ -1057,7 +1128,8 @@ export default function TemplateContentEditorPage() {
               <Segmented
                 block
                 size="small"
-                value={videoGreetingMode}
+                disabled={!isVideoGreetingAvailable}
+                value={isVideoGreetingAvailable ? videoGreetingMode : "disabled"}
                 onChange={(val) =>
                   setVideoGreetingMode(val as "disabled" | "watermark" | "active")
                 }

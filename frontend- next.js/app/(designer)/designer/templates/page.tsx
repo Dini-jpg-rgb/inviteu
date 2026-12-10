@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useCallback, useEffect } from "react";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -21,21 +21,34 @@ import {
   Image as ImageIcon,
   X,
 } from "lucide-react";
-import { App as AntdApp, Dropdown, Input, Modal, Pagination } from "antd";
+import { Dropdown, Input, Modal, Pagination } from "antd";
 import type { MenuProps } from "antd";
 import {
   LocalDesignerTemplate,
+  mapBackendTemplateToDesigner,
   useDesignerTemplates,
 } from "../DesignerTemplatesContext";
 import {
   DesignerTierFilter,
   getTierLabel,
-  matchesExactTierFilter,
 } from "../utils/tierUtils";
 import {
   DesignerStatusTag,
   normalizeDesignerStatus,
 } from "../components/DesignerStatusTag";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError, getStoredAuthToken } from "@/lib/api-client";
+import {
+  BackendTemplateCategory,
+  createTemplateApi,
+  deleteTemplateApi,
+  designerTierToBackendTier,
+  fetchManageTemplates,
+  fetchPublicTemplates,
+  fetchTemplateCategories,
+  fetchTemplateStyles,
+  updateTemplateApi,
+} from "@/lib/templates-api";
 
 const importWizardLoader = () =>
   import("./components/TemplateImportWizardModal").then(
@@ -292,23 +305,36 @@ const TemplateCatalogCard = React.memo(function TemplateCatalogCard({
 });
 
 export default function DesignerTemplatesPage() {
-  const { message } = AntdApp.useApp();
   const router = useRouter();
 
   const {
     templates,
-    duplicateTemplate,
-    renameTemplate,
-    deleteTemplate,
+    refreshTemplates,
     importTemplate,
   } = useDesignerTemplates();
+  const templatesRef = useRef(templates);
+  templatesRef.current = templates;
 
   // Strictly 4 filters: Nama (search), Tier, Kategori, Tema
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [tierFilter, setTierFilter] = useState<DesignerTierFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [themeFilter, setThemeFilter] = useState("all");
+  const [statusQueryParam, setStatusQueryParam] = useState<string | undefined>(
+    undefined
+  );
   const [page, setPage] = useState(1);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const [catalogTemplates, setCatalogTemplates] = useState<LocalDesignerTemplate[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
+  const [backendCategories, setBackendCategories] = useState<BackendTemplateCategory[]>(
+    []
+  );
+  const [backendStyles, setBackendStyles] = useState<string[]>([]);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [exportModalTemplate, setExportModalTemplate] =
@@ -319,60 +345,123 @@ export default function DesignerTemplatesPage() {
     useState<LocalDesignerTemplate | null>(null);
   const [renameInput, setRenameInput] = useState("");
 
-  // Check ?action=import without suspending the whole route
+  // Check ?action=import and optional ?status=... without suspending the whole route
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("status")?.trim();
+    if (statusParam) {
+      setStatusQueryParam(statusParam);
+    }
     if (params.get("action") === "import") {
       const id = window.requestAnimationFrame(() => setIsImportModalOpen(true));
       return () => window.cancelAnimationFrame(id);
     }
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      fetchTemplateCategories(controller.signal).catch(() => []),
+      fetchTemplateStyles(undefined, controller.signal).catch(() => []),
+    ]).then(([cats, styles]) => {
+      if (controller.signal.aborted) return;
+      setBackendCategories(cats);
+      setBackendStyles(styles);
+    });
+    return () => controller.abort();
+  }, [reloadNonce]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setIsLoadingTemplates(true);
+
+    const hasToken = Boolean(getStoredAuthToken());
+    const fetcher = hasToken ? fetchManageTemplates : fetchPublicTemplates;
+
+    fetcher(
+      {
+        page,
+        limit: PAGE_SIZE,
+        q: debouncedSearch || undefined,
+        tier: designerTierToBackendTier(tierFilter),
+        category: categoryFilter !== "all" ? categoryFilter : undefined,
+        style: themeFilter !== "all" ? themeFilter : undefined,
+        status: statusQueryParam,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!active) return;
+        const mapped = res.templates.map((row) => {
+          const richLocal = templatesRef.current.find(
+            (t) => t.id === row.id || t.slug === row.slug
+          );
+          return mapBackendTemplateToDesigner(row, richLocal);
+        });
+        setCatalogTemplates(mapped);
+        setTotalCount(res.pagination.total);
+        setTotalPages(Math.max(1, res.pagination.total_pages || 1));
+      })
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        setCatalogTemplates([]);
+        setTotalCount(0);
+        setTotalPages(1);
+        showAppToast({
+          title: "Gagal memuat katalog template",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      })
+      .finally(() => {
+        if (active) setIsLoadingTemplates(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    page,
+    debouncedSearch,
+    tierFilter,
+    categoryFilter,
+    themeFilter,
+    statusQueryParam,
+    reloadNonce,
+  ]);
+
   const categories = useMemo(() => {
+    if (backendCategories.length > 0) {
+      return backendCategories.map((c) => ({ value: c.slug, label: c.name }));
+    }
     const set = new Set<string>();
-    templates.forEach((t) => {
+    catalogTemplates.forEach((t) => {
       if (t.category_name?.trim()) set.add(t.category_name.trim());
     });
-    return Array.from(set).sort();
-  }, [templates]);
+    return Array.from(set)
+      .sort()
+      .map((name) => ({ value: name.toLowerCase(), label: name }));
+  }, [backendCategories, catalogTemplates]);
 
   const themes = useMemo(() => {
+    if (backendStyles.length > 0) return backendStyles;
     const set = new Set<string>();
-    templates.forEach((t) => {
+    catalogTemplates.forEach((t) => {
       const themeVal = (t.style || t.themeCategory || "").trim();
       if (themeVal) set.add(themeVal);
     });
     return Array.from(set).sort();
-  }, [templates]);
-
-  const filteredTemplates = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return templates.filter((template) => {
-      if (query) {
-        const matchesName =
-          template.name.toLowerCase().includes(query) ||
-          template.slug.toLowerCase().includes(query);
-        if (!matchesName) return false;
-      }
-
-      if (!matchesExactTierFilter(template.packageTier, tierFilter)) {
-        return false;
-      }
-
-      if (categoryFilter !== "all" && template.category_name !== categoryFilter) {
-        return false;
-      }
-
-      if (themeFilter !== "all") {
-        const tplTheme = (template.style || template.themeCategory || "").toLowerCase();
-        if (tplTheme !== themeFilter.toLowerCase()) return false;
-      }
-
-      return true;
-    });
-  }, [templates, search, tierFilter, categoryFilter, themeFilter]);
+  }, [backendStyles, catalogTemplates]);
 
   const hasActiveFilter =
     Boolean(search.trim()) ||
@@ -388,46 +477,74 @@ export default function DesignerTemplatesPage() {
     setPage(1);
   };
 
-  const handleExportJson = useCallback(
-    async (template: LocalDesignerTemplate) => {
-      try {
-        const { exportTemplateToJSON } = await import("@/lib/designer-storage");
-        exportTemplateToJSON(template);
-        message.success(`Template "${template.name}" diekspor ke JSON.`);
-      } catch {
-        message.error("Gagal mengekspor JSON.");
-      }
-    },
-    [message]
-  );
+  const handleExportJson = useCallback(async (template: LocalDesignerTemplate) => {
+    try {
+      const { exportTemplateToJSON } = await import("@/lib/designer-storage");
+      exportTemplateToJSON(template);
+      showAppToast({
+        title: "Ekspor JSON berhasil",
+        subtitle: `Template "${template.name}" diekspor ke JSON.`,
+        variant: "success",
+      });
+    } catch {
+      showAppToast({
+        title: "Gagal mengekspor JSON",
+        variant: "danger",
+      });
+    }
+  }, []);
 
-  const handleExportZip = useCallback(
-    async (template: LocalDesignerTemplate) => {
-      try {
-        const { buildInviteUTemplatePackage, downloadPackageZip } = await import(
-          "@/lib/template-packager"
-        );
-        const result = await buildInviteUTemplatePackage(template);
-        downloadPackageZip(result);
-        message.success(`Paket ZIP "${template.name}" berhasil diunduh.`);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Error";
-        message.error(`Gagal mengekspor ZIP: ${msg}`);
-      }
-    },
-    [message]
-  );
+  const handleExportZip = useCallback(async (template: LocalDesignerTemplate) => {
+    try {
+      const { buildInviteUTemplatePackage, downloadPackageZip } = await import(
+        "@/lib/template-packager"
+      );
+      const result = await buildInviteUTemplatePackage(template);
+      downloadPackageZip(result);
+      showAppToast({
+        title: "Unduh paket ZIP berhasil",
+        subtitle: `Paket ZIP "${template.name}" berhasil diunduh.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error";
+      showAppToast({
+        title: "Gagal mengekspor ZIP",
+        subtitle: msg,
+        variant: "danger",
+      });
+    }
+  }, []);
 
   const handleDuplicate = useCallback(
-    (template: LocalDesignerTemplate) => {
-      const newId = duplicateTemplate(template.id);
-      if (newId) {
-        message.success(`Template "${template.name}" berhasil diduplikasi.`);
-      } else {
-        message.error("Gagal menduplikasi template.");
+    async (template: LocalDesignerTemplate) => {
+      try {
+        const defaultCategoryId =
+          template.category_id || backendCategories[0]?.id || 1;
+        await createTemplateApi({
+          name: `${template.name} (Copy)`,
+          category_id: defaultCategoryId,
+          description: template.description || undefined,
+          style: template.style || template.themeCategory || undefined,
+          color: template.color || undefined,
+          tier: designerTierToBackendTier(template.packageTier) || 1,
+        });
+        await refreshTemplates();
+        setReloadNonce((n) => n + 1);
+        showAppToast({
+          title: "Template diduplikasi",
+          subtitle: `Template "${template.name}" berhasil diduplikasi sebagai Draft.`,
+          variant: "success",
+        });
+      } catch (err) {
+        showAppToast({
+          title: "Gagal menduplikasi template",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
       }
     },
-    [duplicateTemplate, message]
+    [backendCategories, refreshTemplates]
   );
 
   const handleOpenRename = useCallback((template: LocalDesignerTemplate) => {
@@ -435,17 +552,34 @@ export default function DesignerTemplatesPage() {
     setRenameInput(template.name);
   }, []);
 
-  const handleConfirmRename = useCallback(() => {
+  const handleConfirmRename = useCallback(async () => {
     if (!renameTarget) return;
     const trimmed = renameInput.trim();
     if (!trimmed) {
-      message.error("Nama template tidak boleh kosong.");
+      showAppToast({
+        title: "Nama template tidak boleh kosong",
+        variant: "warning",
+      });
       return;
     }
-    renameTemplate(renameTarget.id, trimmed);
-    message.success(`Nama template diubah menjadi "${trimmed}".`);
-    setRenameTarget(null);
-  }, [renameTarget, renameInput, renameTemplate, message]);
+    try {
+      await updateTemplateApi(renameTarget.id, { name: trimmed });
+      await refreshTemplates();
+      setReloadNonce((n) => n + 1);
+      showAppToast({
+        title: "Nama template diperbarui",
+        subtitle: `Nama template diubah menjadi "${trimmed}".`,
+        variant: "success",
+      });
+      setRenameTarget(null);
+    } catch (err) {
+      showAppToast({
+        title: "Gagal mengganti nama template",
+        subtitle: err instanceof ApiError ? err.message : undefined,
+        variant: "danger",
+      });
+    }
+  }, [renameTarget, renameInput, refreshTemplates]);
 
   const handleDelete = useCallback(
     (template: LocalDesignerTemplate) => {
@@ -455,21 +589,31 @@ export default function DesignerTemplatesPage() {
         okText: "Hapus",
         cancelText: "Batal",
         okButtonProps: { danger: true },
-        onOk: () => {
-          deleteTemplate(template.id);
-          message.success("Template berhasil dihapus.");
+        onOk: async () => {
+          try {
+            await deleteTemplateApi(template.id);
+            await refreshTemplates();
+            setReloadNonce((n) => n + 1);
+            showAppToast({
+              title: "Template berhasil dihapus",
+              subtitle: `"${template.name}" telah dihapus.`,
+              variant: "success",
+            });
+          } catch (err) {
+            showAppToast({
+              title: "Gagal menghapus template",
+              subtitle: err instanceof ApiError ? err.message : undefined,
+              variant: "danger",
+            });
+          }
         },
       });
     },
-    [deleteTemplate, message]
+    [refreshTemplates]
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const paginatedTemplates = filteredTemplates.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  const paginatedTemplates = catalogTemplates;
 
   return (
     <div className="space-y-4">
@@ -480,7 +624,7 @@ export default function DesignerTemplatesPage() {
             Template Management
           </h1>
           <p className="text-xs text-[#7A6C61] mt-0.5 mb-0">
-            Katalog template undangan ({filteredTemplates.length} tersedia)
+            Katalog template undangan ({totalCount} tersedia)
           </p>
         </div>
 
@@ -567,8 +711,8 @@ export default function DesignerTemplatesPage() {
           >
             <option value="all">Semua Kategori</option>
             {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
+              <option key={cat.value} value={cat.value}>
+                {cat.label}
               </option>
             ))}
           </select>
@@ -617,7 +761,7 @@ export default function DesignerTemplatesPage() {
       </div>
 
       {/* 3. Balanced Compact 4-Column Catalog Grid */}
-      {filteredTemplates.length === 0 ? (
+      {!isLoadingTemplates && catalogTemplates.length === 0 ? (
         <div className="rounded-md bg-white border border-dashed border-[#D6CCC0] py-10 px-6 text-center">
           <p className="text-sm font-bold text-[#24140B] m-0">
             Template tidak ditemukan
@@ -652,11 +796,11 @@ export default function DesignerTemplatesPage() {
             ))}
           </div>
 
-          {filteredTemplates.length > PAGE_SIZE && (
+          {totalCount > PAGE_SIZE && (
             <div className="flex justify-end pt-1">
               <Pagination
                 current={currentPage}
-                total={filteredTemplates.length}
+                total={totalCount}
                 pageSize={PAGE_SIZE}
                 onChange={(p) => setPage(p)}
                 showSizeChanger={false}
@@ -715,11 +859,17 @@ export default function DesignerTemplatesPage() {
               ...importedTemplate,
               status: nextStatus,
             });
-            message.success(
-              mode === "submit"
-                ? `Template "${importedTemplate.name}" berhasil diajukan ke Admin untuk direview.`
-                : `Template "${importedTemplate.name}" disimpan sebagai Draft.`
-            );
+            showAppToast({
+              title:
+                mode === "submit"
+                  ? "Template diajukan untuk review"
+                  : "Template disimpan sebagai Draft",
+              subtitle:
+                mode === "submit"
+                  ? `Template "${importedTemplate.name}" berhasil diajukan ke Admin untuk direview.`
+                  : `Template "${importedTemplate.name}" disimpan sebagai Draft.`,
+              variant: "success",
+            });
             router.push(`/designer/templates/${importedTemplate.id}`);
           }}
         />

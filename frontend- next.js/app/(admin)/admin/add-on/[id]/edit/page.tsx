@@ -4,6 +4,15 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchAdminAddons,
+  fetchAdminAddonById,
+  mapAdminStatusToBackendStatus,
+  mapBackendAddonToAdminItem,
+  updateAdminAddonApi,
+  updateAdminAddonStatusApi,
+} from "@/lib/widgets-addons-api";
 import {
   AddonItemData,
   AddonStatus,
@@ -34,18 +43,63 @@ export default function AdminEditAddonPage() {
   const [partnerTermsText, setPartnerTermsText] = useState<string>("");
 
   useEffect(() => {
-    const data = getAddonById(rawId);
-    setAddon(data);
-    setName(data.name);
-    setStatus(data.status);
-    setPartnerDesc(data.partnerDesc);
-    setPriceInput(data.price.toLocaleString("id-ID"));
-    setFormats([...data.formats]);
-    setMaxSizeMb(data.maxSizeMb);
-    setMaxDurationSec(data.maxDurationSec);
-    setMaxVideos(data.maxVideosPerInvitation);
-    setVideoSource(data.videoSource);
-    setPartnerTermsText(data.partnerTermsText);
+    const applyFormData = (data: AddonItemData) => {
+      setAddon(data);
+      setName(data.name);
+      setStatus(data.status);
+      setPartnerDesc(data.partnerDesc);
+      setPriceInput(data.price.toLocaleString("id-ID"));
+      setFormats([...data.formats]);
+      setMaxSizeMb(data.maxSizeMb);
+      setMaxDurationSec(data.maxDurationSec);
+      setMaxVideos(data.maxVideosPerInvitation);
+      setVideoSource(data.videoSource);
+      setPartnerTermsText(data.partnerTermsText);
+    };
+
+    const localData = getAddonById(rawId);
+    applyFormData(localData);
+
+    const controller = new AbortController();
+    let active = true;
+
+    const syncFromBackend = async () => {
+      try {
+        const numericId = Number(rawId);
+        if (Number.isInteger(numericId) && numericId > 0) {
+          const remote = await fetchAdminAddonById(numericId, controller.signal);
+          if (!active) return;
+          applyFormData(mapBackendAddonToAdminItem(remote, localData));
+          return;
+        }
+
+        const remoteList = await fetchAdminAddons(controller.signal);
+        if (!active) return;
+        const clean = rawId.toLowerCase();
+        const matched = remoteList.find(
+          (item) =>
+            item.slug.toLowerCase() === clean ||
+            String(item.id) === clean ||
+            item.name.toLowerCase().replace(/\s+/g, "-") === clean
+        );
+        if (matched) {
+          applyFormData(mapBackendAddonToAdminItem(matched, localData));
+        }
+      } catch (err) {
+        if (!active || controller.signal.aborted) return;
+        showAppToast({
+          title: "Gagal memuat data add-on dari server",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      }
+    };
+
+    void syncFromBackend();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [rawId]);
 
   if (!addon) {
@@ -77,13 +131,39 @@ export default function AdminEditAddonPage() {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const cleanName = name.trim() || addon.name;
+    const finalPrice = numericPrice || addon.price;
+
+    if (addon.backendId) {
+      try {
+        await updateAdminAddonApi(addon.backendId, {
+          name: cleanName,
+          description: partnerDesc.trim() || null,
+          price: finalPrice,
+        });
+        if (status !== addon.status) {
+          await updateAdminAddonStatusApi(
+            addon.backendId,
+            mapAdminStatusToBackendStatus(status)
+          );
+        }
+      } catch (err) {
+        showAppToast({
+          title: "Gagal menyimpan perubahan add-on",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+        return;
+      }
+    }
+
     const updated: AddonItemData = {
       ...addon,
-      name: name.trim() || addon.name,
+      name: cleanName,
       status,
       partnerDesc,
-      price: numericPrice || addon.price,
+      price: finalPrice,
       formats,
       maxSizeMb: Number(maxSizeMb) || 50,
       maxDurationSec: Number(maxDurationSec) || 60,

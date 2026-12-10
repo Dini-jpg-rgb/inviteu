@@ -4,6 +4,14 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchAdminAddons,
+  fetchAdminAddonById,
+  mapAdminStatusToBackendStatus,
+  mapBackendAddonToAdminItem,
+  updateAdminAddonStatusApi,
+} from "@/lib/widgets-addons-api";
 import {
   AddonItemData,
   AddonStatus,
@@ -27,8 +35,51 @@ export default function AdminAddonDetailPage() {
 
   useEffect(() => {
     loadAddon();
+    const controller = new AbortController();
+    let active = true;
+
+    const syncFromBackend = async () => {
+      try {
+        const localItem = getAddonById(rawId);
+        const numericId = Number(rawId);
+        if (Number.isInteger(numericId) && numericId > 0) {
+          const remote = await fetchAdminAddonById(numericId, controller.signal);
+          if (!active) return;
+          const mapped = mapBackendAddonToAdminItem(remote, localItem);
+          setAddon(mapped);
+          updateAddon(mapped);
+          return;
+        }
+
+        const remoteList = await fetchAdminAddons(controller.signal);
+        if (!active) return;
+        const clean = rawId.toLowerCase();
+        const matched = remoteList.find(
+          (item) =>
+            item.slug.toLowerCase() === clean ||
+            String(item.id) === clean ||
+            item.name.toLowerCase().replace(/\s+/g, "-") === clean
+        );
+        if (matched) {
+          const mapped = mapBackendAddonToAdminItem(matched, localItem);
+          setAddon(mapped);
+          updateAddon(mapped);
+        }
+      } catch (err) {
+        if (!active || controller.signal.aborted) return;
+        showAppToast({
+          title: "Gagal memuat detail add-on dari server",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      }
+    };
+
+    void syncFromBackend();
     window.addEventListener("inviteu_admin_addons_updated", loadAddon);
     return () => {
+      active = false;
+      controller.abort();
       window.removeEventListener("inviteu_admin_addons_updated", loadAddon);
     };
   }, [rawId]);
@@ -43,8 +94,24 @@ export default function AdminAddonDetailPage() {
 
   const isActive = addon.status === "Aktif";
 
-  const handleConfirmToggleStatus = () => {
+  const handleConfirmToggleStatus = async () => {
     const nextStatus: AddonStatus = isActive ? "Nonaktif" : "Aktif";
+    if (addon.backendId) {
+      try {
+        await updateAdminAddonStatusApi(
+          addon.backendId,
+          mapAdminStatusToBackendStatus(nextStatus)
+        );
+      } catch (err) {
+        showAppToast({
+          title: "Gagal memperbarui status add-on",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+        return;
+      }
+    }
+
     const updated: AddonItemData = {
       ...addon,
       status: nextStatus,

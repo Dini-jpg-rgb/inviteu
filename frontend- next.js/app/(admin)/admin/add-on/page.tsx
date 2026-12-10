@@ -2,11 +2,18 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchAdminAddons,
+  mergeAdminAddonsWithBackend,
+} from "@/lib/widgets-addons-api";
 import {
   AddonItemData,
   INITIAL_ADDON_LIST,
   formatRupiah,
   getAddonsFromStorage,
+  saveAddonsToStorage,
 } from "./data";
 
 export default function AdminAddonManagementPage() {
@@ -18,8 +25,34 @@ export default function AdminAddonManagementPage() {
 
   useEffect(() => {
     loadAddons();
+    const controller = new AbortController();
+    let active = true;
+
+    fetchAdminAddons(controller.signal)
+      .then((backendList) => {
+        if (!active) return;
+        const merged = mergeAdminAddonsWithBackend(
+          backendList,
+          getAddonsFromStorage()
+        );
+        setAddons(merged);
+        if (backendList.length > 0) {
+          saveAddonsToStorage(merged);
+        }
+      })
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        showAppToast({
+          title: "Gagal memuat daftar add-on dari server",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      });
+
     window.addEventListener("inviteu_admin_addons_updated", loadAddons);
     return () => {
+      active = false;
+      controller.abort();
       window.removeEventListener("inviteu_admin_addons_updated", loadAddons);
     };
   }, []);

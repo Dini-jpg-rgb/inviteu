@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -66,6 +66,11 @@ import {
   TemplateMetadataFormFields,
   TemplateMetadataFormState,
 } from "../components/TemplateMetadataFormFields";
+import { isWidgetEnabledForDesigner } from "@/lib/widgets-addons-api";
+import {
+  WidgetItemData,
+  getWidgetsFromStorage,
+} from "@/app/(admin)/admin/widgets/data";
 
 const DesignerTemplatePreviewModal = dynamic(
   () =>
@@ -259,16 +264,44 @@ export default function TemplateInspectionPage() {
   const isPublished = normStatus === "approved";
   const isRejected = normStatus === "rejected" || Boolean(template?.rejection_note);
 
+  const [adminWidgets, setAdminWidgets] = useState<WidgetItemData[]>(() =>
+    getWidgetsFromStorage()
+  );
+
+  useEffect(() => {
+    const syncAdminWidgets = () => {
+      setAdminWidgets(getWidgetsFromStorage());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_widgets_exact_v6") {
+        syncAdminWidgets();
+      }
+    };
+
+    syncAdminWidgets();
+    window.addEventListener("inviteu_admin_widgets_updated", syncAdminWidgets);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("inviteu_admin_widgets_updated", syncAdminWidgets);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
   const detectedWidgets = useMemo(
-    () => [
-      { name: "Cover & Hero", type: "cover" },
-      { name: "Detail Acara", type: "event_details" },
-      { name: "Hitung Mundur", type: "countdown" },
-      { name: "RSVP", type: "rsvp" },
-      { name: "Hadiah Digital", type: "digital_gift" },
-      { name: "Galeri Foto", type: "gallery" },
-    ],
-    []
+    () =>
+      [
+        { name: "Cover & Hero", type: "cover" },
+        { name: "Detail Acara", type: "event_details" },
+        { name: "Hitung Mundur", type: "countdown" },
+        { name: "RSVP", type: "rsvp" },
+        { name: "Hadiah Digital", type: "digital_gift" },
+        { name: "Galeri Foto", type: "gallery" },
+      ].filter(
+        (w) =>
+          w.type === "cover" ||
+          isWidgetEnabledForDesigner(w.type, adminWidgets)
+      ),
+    [adminWidgets]
   );
 
   const validationReport = useMemo(() => {

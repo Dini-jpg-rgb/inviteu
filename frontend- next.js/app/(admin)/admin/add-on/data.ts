@@ -12,6 +12,11 @@ export interface AddonPurchaseItem {
 
 export interface AddonItemData {
   id: string;
+  backendId?: number;
+  slug?: string;
+  addonType?: string;
+  billingType?: string;
+  sortOrder?: number;
   name: string;
   shortDesc: string;
   detailSubtitle: string;

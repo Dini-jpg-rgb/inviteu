@@ -36,6 +36,80 @@ const JavaneseElegantInvitation = dynamic(
     ),
   { ssr: false }
 );
+const RoyalGoldInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/RoyalGoldInvitation").then(
+      (m) => m.RoyalGoldInvitation
+    ),
+  { ssr: false }
+);
+const LaviciaInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/LaviciaInvitation").then(
+      (m) => m.LaviciaInvitation
+    ),
+  { ssr: false }
+);
+const SoftPastelFloralInvitation = dynamic(
+  () =>
+    import(
+      "@/app/(partner)/templates/components/SoftPastelFloralInvitation"
+    ),
+  { ssr: false }
+);
+const EnvelopeBurgundyInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/EnvelopeBurgundyInvitation").then(
+      (m) => m.EnvelopeBurgundyInvitation
+    ),
+  { ssr: false }
+);
+const RusticGardenInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/RusticGardenInvitation").then(
+      (m) => m.RusticGardenInvitation
+    ),
+  { ssr: false }
+);
+const RetroInvitation = dynamic(
+  () => import("@/app/(partner)/templates/components/RetroInvitation"),
+  { ssr: false }
+);
+const NavyaInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/NavyaInvitation").then(
+      (m) => m.NavyaInvitation
+    ),
+  { ssr: false }
+);
+const VinaInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/VinaInvitation").then(
+      (m) => m.VinaInvitation
+    ),
+  { ssr: false }
+);
+const NavyElegantInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/NavyElegantInvitation").then(
+      (m) => m.NavyElegantInvitation
+    ),
+  { ssr: false }
+);
+const EleganBrownInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/EleganBrownInvitation").then(
+      (m) => m.EleganBrownInvitation
+    ),
+  { ssr: false }
+);
+const SoftMocaInvitation = dynamic(
+  () =>
+    import("@/app/(partner)/templates/components/SoftMocaInvitation").then(
+      (m) => m.SoftMocaInvitation
+    ),
+  { ssr: false }
+);
 
 export type PreviewDevice = "phone" | "tablet" | "desktop" | "mobile";
 
@@ -295,17 +369,91 @@ export function UnifiedTemplatePreview({
     template.partnerThemeSlug || template.themeId || template.slug || ""
   ).toLowerCase();
 
+  const isSoftMoca = partnerSlug === "soft-moca" || partnerSlug === "soft_moca";
+  const isEleganBrown =
+    partnerSlug === "elegan-brown" || partnerSlug === "elegan_brown";
+  const isNavyElegant =
+    partnerSlug === "navy-elegant" || partnerSlug === "navy_elegant";
+  const isVina = partnerSlug === "vina";
+  const isNavya = partnerSlug === "navya";
+  const isRetro = partnerSlug === "retro";
+  const isRusticGarden =
+    partnerSlug === "rustic-garden" || partnerSlug === "rustic_garden";
+  const isEnvelopeBurgundy =
+    partnerSlug === "envelope-burgundy" || partnerSlug === "envelope_burgundy";
+  const isSoftPastelFloral =
+    partnerSlug === "soft-pastel-floral" ||
+    partnerSlug === "soft_pastel_floral";
+  const isLavicia = partnerSlug === "lavicia";
+  const isRoyalGold =
+    partnerSlug === "royal-gold" ||
+    partnerSlug === "royal_gold" ||
+    partnerSlug === "royalgold";
+  const isJavanese =
+    partnerSlug === "javanesse-elegant" || partnerSlug === "javanese-elegant";
+  const isEmerald =
+    partnerSlug === "emerald-gold-basic" || partnerSlug === "emerald_gold_basic";
+  const isBali = partnerSlug === "bali-tropical";
+
   if (
     template.partnerThemeSlug ||
-    partnerSlug === "javanesse-elegant" ||
-    partnerSlug === "javanese-elegant" ||
-    partnerSlug === "emerald-gold-basic" ||
-    partnerSlug === "bali-tropical" ||
+    isSoftMoca ||
+    isEleganBrown ||
+    isNavyElegant ||
+    isVina ||
+    isNavya ||
+    isRetro ||
+    isRusticGarden ||
+    isEnvelopeBurgundy ||
+    isSoftPastelFloral ||
+    isLavicia ||
+    isRoyalGold ||
+    isJavanese ||
+    isEmerald ||
+    isBali ||
     partnerSlug === "wedding"
   ) {
+    const partnerDesignWidth =
+      isNavyElegant || isEleganBrown || isSoftMoca ? 585 : isVina ? 440 : 390;
+    const shouldScaleToPhone =
+      partnerDesignWidth > 390 && (device === "phone" || device === "mobile");
+    const phoneScale = shouldScaleToPhone ? 390 / partnerDesignWidth : 1;
+
+    const partnerComponent = isSoftMoca ? (
+      <SoftMocaInvitation />
+    ) : isEleganBrown ? (
+      <EleganBrownInvitation />
+    ) : isNavyElegant ? (
+      <NavyElegantInvitation />
+    ) : isVina ? (
+      <VinaInvitation />
+    ) : isNavya ? (
+      <NavyaInvitation />
+    ) : isRetro ? (
+      <RetroInvitation />
+    ) : isRusticGarden ? (
+      <RusticGardenInvitation />
+    ) : isEnvelopeBurgundy ? (
+      <EnvelopeBurgundyInvitation />
+    ) : isSoftPastelFloral ? (
+      <SoftPastelFloralInvitation />
+    ) : isLavicia ? (
+      <LaviciaInvitation />
+    ) : isRoyalGold ? (
+      <RoyalGoldInvitation />
+    ) : isJavanese ? (
+      <JavaneseElegantInvitation />
+    ) : isEmerald ? (
+      <EmeraldGoldBasicInvitation />
+    ) : isBali ? (
+      <BaliTropicalInvitation />
+    ) : (
+      <MogranLauraInvitation />
+    );
+
     return (
       <div
-        className={`w-full min-h-full overflow-y-auto ${className}`}
+        className={`w-full min-h-full overflow-y-auto overflow-x-hidden ${className}`}
         style={{
           ...themeTokensStyle,
           minHeight: device === "desktop" ? "600px" : "100%",
@@ -313,14 +461,18 @@ export function UnifiedTemplatePreview({
         }}
       >
         {backgroundOverlayBanner}
-        {partnerSlug === "javanesse-elegant" || partnerSlug === "javanese-elegant" ? (
-          <JavaneseElegantInvitation />
-        ) : partnerSlug === "emerald-gold-basic" ? (
-          <EmeraldGoldBasicInvitation />
-        ) : partnerSlug === "bali-tropical" ? (
-          <BaliTropicalInvitation />
+        {shouldScaleToPhone ? (
+          <div
+            style={{
+              width: `${partnerDesignWidth}px`,
+              transform: `scale(${phoneScale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            {partnerComponent}
+          </div>
         ) : (
-          <MogranLauraInvitation />
+          partnerComponent
         )}
       </div>
     );
