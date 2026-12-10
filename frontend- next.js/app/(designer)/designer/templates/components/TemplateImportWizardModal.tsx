@@ -55,6 +55,7 @@ import {
   LocalDesignerTemplate,
   SubmissionHistoryItem,
   TemplateBackgroundMedia,
+  useDesignerTemplates,
 } from "../../DesignerTemplatesContext";
 import { normalizeTierKey, TIER_CAPABILITIES } from "../../utils/tierUtils";
 import {
@@ -64,6 +65,11 @@ import {
 
 const { Dragger } = Upload;
 
+export interface RawImportJsonPayload {
+  rawJsonFile?: File | null;
+  rawJsonText?: string | null;
+}
+
 interface TemplateImportWizardModalProps {
   open: boolean;
   onCancel: () => void;
@@ -71,8 +77,9 @@ interface TemplateImportWizardModalProps {
   reuploadTemplate?: LocalDesignerTemplate | null;
   onImportComplete: (
     importedTemplate: LocalDesignerTemplate,
-    mode?: "draft" | "submit"
-  ) => void;
+    mode?: "draft" | "submit",
+    rawPayload?: RawImportJsonPayload
+  ) => void | Promise<void>;
 }
 
 interface DetectedWidgetInfo {
@@ -120,6 +127,7 @@ function createInitialMetaState(
   return {
     title: reupload.name || "",
     category: reupload.category_name || "Wedding",
+    categoryId: reupload.category_id,
     themeName: reupload.style || reupload.themeCategory || "",
     tierKey,
     description: reupload.description || "",
@@ -300,6 +308,7 @@ export function TemplateImportWizardModal({
   onImportComplete,
 }: TemplateImportWizardModalProps) {
   const { message } = AntdApp.useApp();
+  const { designerProfile, categories } = useDesignerTemplates();
   const isReupload = Boolean(reuploadTemplate);
 
   const [currentStep, setCurrentStep] = useState(0);
@@ -310,6 +319,7 @@ export function TemplateImportWizardModal({
 
   // Step 2: JSON Import State
   const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [rawJsonText, setRawJsonText] = useState<string | null>(null);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [importResult, setImportResult] =
@@ -343,6 +353,7 @@ export function TemplateImportWizardModal({
     setMeta(createInitialMetaState(null));
     setMetadataValidated(false);
     setJsonFile(null);
+    setRawJsonText(null);
     setJsonError(null);
     setImportResult(null);
     setExtractedPalette(null);
@@ -435,6 +446,7 @@ export function TemplateImportWizardModal({
       }
 
       setImportResult(result);
+      setRawJsonText(rawText || null);
       setLocalhostUrls(extractLocalhostUrls(rawText));
       setAttachedAssets(new Map());
 
@@ -575,10 +587,17 @@ export function TemplateImportWizardModal({
         }
       }
 
+      const matchedCategory = categories.find(
+        (c) =>
+          (meta.categoryId && c.id === meta.categoryId) ||
+          c.name.toLowerCase() === meta.category.trim().toLowerCase()
+      );
+
       return {
         ...(base || {}),
         id: tId,
-        designer_id: 1,
+        category_id: matchedCategory?.id ?? meta.categoryId ?? reuploadTemplate?.category_id ?? 1,
+        designer_id: designerProfile?.id ?? reuploadTemplate?.designer_id ?? 0,
         name: meta.title.trim(),
         slug:
           reuploadTemplate?.slug ||
@@ -637,6 +656,8 @@ export function TemplateImportWizardModal({
       tierCapability,
       attachedAssets,
       localhostUrls,
+      categories,
+      designerProfile,
     ]
   );
 
@@ -663,7 +684,10 @@ export function TemplateImportWizardModal({
       }
 
       const draftTemplate = await buildFinalTemplateObject("draft");
-      onImportComplete(draftTemplate, "draft");
+      await onImportComplete(draftTemplate, "draft", {
+        rawJsonFile: jsonFile,
+        rawJsonText,
+      });
       handleReset();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error";
@@ -715,7 +739,10 @@ export function TemplateImportWizardModal({
         );
       }
 
-      onImportComplete(templateCandidate, "submit");
+      await onImportComplete(templateCandidate, "submit", {
+        rawJsonFile: jsonFile,
+        rawJsonText,
+      });
       handleReset();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error";

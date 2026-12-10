@@ -89,8 +89,25 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { logout, user } = useAuth();
-  const { templates } = useDesignerTemplates();
+  const { templates, designerProfile, isProfileLoading, isInitialized } =
+    useDesignerTemplates();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const activeUserName = designerProfile?.name || user?.name || "";
+  const activeUserEmail = designerProfile?.email || user?.email || "";
+  const activeUserRoleLabel =
+    (designerProfile?.role || user?.role || "designer").toLowerCase() === "admin"
+      ? "Admin"
+      : "Designer";
+  const userInitials = activeUserName
+    ? activeUserName
+        .split(" ")
+        .filter(Boolean)
+        .map((n) => n[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : "--";
 
   // Eager prefetch for instant transitions between Designer pages
   useEffect(() => {
@@ -246,19 +263,25 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="mt-1 flex items-baseline gap-1.5">
-              <span
-                suppressHydrationWarning
-                className="text-lg font-extrabold leading-none tabular-nums"
-                style={{ color: "#24140B" }}
-              >
-                {actionCount}
-              </span>
-              <span
-                className="text-[11px] font-semibold"
-                style={{ color: "#3D2516" }}
-              >
-                perlu tindakan
-              </span>
+              {!isInitialized ? (
+                <div className="h-5 w-16 rounded bg-[#E4CEAE] animate-pulse" />
+              ) : (
+                <>
+                  <span
+                    suppressHydrationWarning
+                    className="text-lg font-extrabold leading-none tabular-nums"
+                    style={{ color: "#24140B" }}
+                  >
+                    {actionCount}
+                  </span>
+                  <span
+                    className="text-[11px] font-semibold"
+                    style={{ color: "#3D2516" }}
+                  >
+                    perlu tindakan
+                  </span>
+                </>
+              )}
             </div>
 
             <div
@@ -279,7 +302,9 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
               className="mt-1.5 text-[10px] font-medium truncate"
               style={{ color: "#5A3D28" }}
             >
-              {rejectedCount} ditolak · {inReviewCount} review
+              {!isInitialized
+                ? "Memuat status..."
+                : `${rejectedCount} ditolak · ${inReviewCount} review`}
             </div>
           </Link>
         </div>
@@ -301,28 +326,34 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
               className="w-7 h-7 rounded font-bold text-[10.5px] flex items-center justify-center shrink-0 no-underline"
               style={{ backgroundColor: "#3B2314", color: "#F5A638" }}
             >
-              {user?.name
-                ? user.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase()
-                : "DS"}
+              {userInitials}
             </Link>
             <div className="min-w-0 flex-1">
-              <Link
-                href="/designer/profile"
-                prefetch={true}
-                onClick={() => setMobileDrawerOpen(false)}
-                className="block text-[11.5px] font-bold truncate leading-tight no-underline"
-                style={{ color: "#24140B" }}
-              >
-                {user?.name || "Designer InviteU"}
-              </Link>
-              <div className="text-[10px] text-[#7A6C61] truncate leading-tight mt-0.5">
-                Designer
-              </div>
+              {isProfileLoading && !activeUserName ? (
+                <div className="space-y-1 animate-pulse">
+                  <div className="h-3 w-24 rounded bg-[#E4DDD4]" />
+                  <div className="h-2.5 w-16 rounded bg-[#EFEAE2]" />
+                </div>
+              ) : (
+                <>
+                  <Link
+                    href="/designer/profile"
+                    prefetch={true}
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="block text-[11.5px] font-bold truncate leading-tight no-underline"
+                    style={{ color: "#24140B" }}
+                    title={activeUserName}
+                  >
+                    {activeUserName || activeUserEmail || "Akun Designer"}
+                  </Link>
+                  <div
+                    className="text-[10px] text-[#7A6C61] truncate leading-tight mt-0.5"
+                    title={activeUserEmail}
+                  >
+                    {activeUserEmail || activeUserRoleLabel}
+                  </div>
+                </>
+              )}
             </div>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 pt-1.5 border-t border-[#EFEAE2]">

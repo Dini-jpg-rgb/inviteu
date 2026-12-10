@@ -4,7 +4,10 @@ import React, { useMemo, useRef, useState } from "react";
 import { Film, Image as ImageIcon, Trash2 } from "lucide-react";
 import { App as AntdApp, Button, Input, Segmented, Select } from "antd";
 import { getAllGlobalThemePresets } from "@/lib/theme-system";
-import { LocalDesignerTemplate } from "../../DesignerTemplatesContext";
+import {
+  LocalDesignerTemplate,
+  useDesignerTemplates,
+} from "../../DesignerTemplatesContext";
 import {
   DesignerTierKey,
   TIER_OPTIONS,
@@ -22,6 +25,7 @@ export const TEMPLATE_CATEGORY_OPTIONS = [
 export interface TemplateMetadataFormState {
   title: string;
   category: string;
+  categoryId?: number;
   themeName: string;
   tierKey: DesignerTierKey;
   description: string;
@@ -55,6 +59,8 @@ export function TemplateMetadataFormFields({
   validated = false,
 }: TemplateMetadataFormFieldsProps) {
   const { message } = AntdApp.useApp();
+  const { categories: backendCategories, styles: backendStyles } =
+    useDesignerTemplates();
   const [themeSearchText, setThemeSearchText] = useState("");
   const [customThemes, setCustomThemes] = useState<string[]>([]);
 
@@ -62,13 +68,27 @@ export function TemplateMetadataFormFields({
   const bgImageInputRef = useRef<HTMLInputElement | null>(null);
   const bgVideoInputRef = useRef<HTMLInputElement | null>(null);
 
+  const categoryOptions = useMemo(() => {
+    if (backendCategories.length > 0) {
+      return backendCategories.map((c) => ({
+        value: c.name,
+        label: c.name,
+        categoryId: c.id,
+      }));
+    }
+    return TEMPLATE_CATEGORY_OPTIONS.map((c, idx) => ({
+      ...c,
+      categoryId: idx + 1,
+    }));
+  }, [backendCategories]);
+
   const themeOptions = useMemo(() => {
     const presets = getAllGlobalThemePresets().map((p) => p.name);
     const existing = (existingTemplates || [])
       .map((t) => t.style || t.themeCategory)
       .filter((cat): cat is string => Boolean(cat && cat.trim()));
 
-    const allNames = [...presets, ...existing, ...customThemes];
+    const allNames = [...backendStyles, ...existing, ...presets, ...customThemes];
     if (value.themeName?.trim()) allNames.push(value.themeName.trim());
 
     const unique: Array<{ value: string; label: string }> = [];
@@ -82,7 +102,7 @@ export function TemplateMetadataFormFields({
       }
     });
     return unique;
-  }, [existingTemplates, customThemes, value.themeName]);
+  }, [backendStyles, existingTemplates, customThemes, value.themeName]);
 
   const displayedThemeOptions = useMemo(() => {
     const trimmed = themeSearchText.trim();
@@ -247,8 +267,11 @@ export function TemplateMetadataFormFields({
         </label>
         <Select
           value={value.category}
-          onChange={(category) => onChange({ category })}
-          options={TEMPLATE_CATEGORY_OPTIONS}
+          onChange={(category) => {
+            const found = categoryOptions.find((c) => c.value === category);
+            onChange({ category, categoryId: found?.categoryId });
+          }}
+          options={categoryOptions}
           className="w-full"
         />
       </div>

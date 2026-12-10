@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { AlertCircle, Play, Upload } from "lucide-react";
+import { AlertCircle, Play, RefreshCw, Upload } from "lucide-react";
 import { App as AntdApp } from "antd";
 import {
   LocalDesignerTemplate,
@@ -30,33 +30,145 @@ const PERIOD_OPTIONS: Array<{
   key: PeriodKey;
   label: string;
   compareLabel: string;
+  days: number;
 }> = [
-  { key: "7d", label: "7 Hari", compareLabel: "7 hari terakhir" },
-  { key: "30d", label: "30 Hari", compareLabel: "30 hari terakhir" },
-  { key: "90d", label: "90 Hari", compareLabel: "90 hari terakhir" },
-  { key: "1y", label: "Tahun Ini", compareLabel: "tahun ini" },
+  { key: "7d", label: "7 Hari", compareLabel: "7 hari terakhir", days: 7 },
+  { key: "30d", label: "30 Hari", compareLabel: "30 hari terakhir", days: 30 },
+  { key: "90d", label: "90 Hari", compareLabel: "90 hari terakhir", days: 90 },
+  { key: "1y", label: "Tahun Ini", compareLabel: "tahun ini", days: 365 },
 ];
 
-const CHART_SERIES: Record<
-  ChartRangeKey,
-  { labels: string[]; values: number[]; peakIndex: number }
-> = {
-  "7d": {
-    labels: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
-    values: [4, 6, 5, 8, 7, 11, 10],
-    peakIndex: 5,
-  },
-  "30d": {
-    labels: ["15 Okt", "23 Okt", "30 Okt", "5 Nov", "13 Nov"],
-    values: [9, 13, 12, 18, 17],
-    peakIndex: 3,
-  },
-  "1y": {
-    labels: ["Jan", "Mar", "Mei", "Jul", "Sep", "Nov"],
-    values: [6, 10, 14, 15, 19, 22],
-    peakIndex: 5,
-  },
-};
+const SHORT_DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const SHORT_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+function getTemplateTimestampMs(t: LocalDesignerTemplate): number {
+  const updated = new Date(t.updated_at || t.created_at || 0).getTime();
+  if (!Number.isNaN(updated) && updated > 0) return updated;
+  const created = new Date(t.created_at || 0).getTime();
+  return !Number.isNaN(created) && created > 0 ? created : Date.now();
+}
+
+function buildTrendSeriesFromTemplates(
+  templates: LocalDesignerTemplate[],
+  range: ChartRangeKey
+): { labels: string[]; values: number[]; peakIndex: number } {
+  const now = new Date();
+  const endOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    23,
+    59,
+    59,
+    999
+  ).getTime();
+
+  const timestamps = templates.map(getTemplateTimestampMs);
+
+  if (range === "7d") {
+    const labels: string[] = [];
+    const values: number[] = [];
+    const dayMs = 24 * 60 * 60 * 1000;
+    for (let i = 6; i >= 0; i--) {
+      const bucketEnd = endOfToday - i * dayMs;
+      const bucketStart = bucketEnd - dayMs + 1;
+      const d = new Date(bucketEnd);
+      labels.push(SHORT_DAY_NAMES[d.getDay()]);
+      values.push(
+        timestamps.filter((ts) => ts >= bucketStart && ts <= bucketEnd).length
+      );
+    }
+    const peakIndex = values.reduce(
+      (best, v, idx, arr) => (v >= arr[best] ? idx : best),
+      values.length - 1
+    );
+    return { labels, values, peakIndex };
+  }
+
+  if (range === "30d") {
+    const labels: string[] = [];
+    const values: number[] = [];
+    const bucketDays = 5;
+    const bucketMs = bucketDays * 24 * 60 * 60 * 1000;
+    for (let i = 5; i >= 0; i--) {
+      const bucketEnd = endOfToday - i * bucketMs;
+      const bucketStart = bucketEnd - bucketMs + 1;
+      const d = new Date(bucketEnd);
+      labels.push(`${d.getDate()} ${SHORT_MONTH_NAMES[d.getMonth()]}`);
+      values.push(
+        timestamps.filter((ts) => ts >= bucketStart && ts <= bucketEnd).length
+      );
+    }
+    const peakIndex = values.reduce(
+      (best, v, idx, arr) => (v >= arr[best] ? idx : best),
+      values.length - 1
+    );
+    return { labels, values, peakIndex };
+  }
+
+  // 1y: 6 bucket per 2 bulan
+  const labels: string[] = [];
+  const values: number[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const endMonthDate = new Date(now.getFullYear(), now.getMonth() - i * 2 + 1, 0, 23, 59, 59, 999);
+    const startMonthDate = new Date(now.getFullYear(), now.getMonth() - i * 2 - 1, 1, 0, 0, 0, 0);
+    labels.push(SHORT_MONTH_NAMES[endMonthDate.getMonth()]);
+    values.push(
+      timestamps.filter(
+        (ts) => ts >= startMonthDate.getTime() && ts <= endMonthDate.getTime()
+      ).length
+    );
+  }
+  const peakIndex = values.reduce(
+    (best, v, idx, arr) => (v >= arr[best] ? idx : best),
+    values.length - 1
+  );
+  return { labels, values, peakIndex };
+}
+
+function buildActivityBarsFromTemplates(
+  templates: LocalDesignerTemplate[],
+  days: number
+): { totalInPeriod: number; bars: number[] } {
+  const now = Date.now();
+  const windowMs = days * 24 * 60 * 60 * 1000;
+  const startMs = now - windowMs;
+  const bucketCount = 10;
+  const bucketMs = windowMs / bucketCount;
+  const counts = Array.from({ length: bucketCount }, () => 0);
+
+  let totalInPeriod = 0;
+  templates.forEach((t) => {
+    const ts = getTemplateTimestampMs(t);
+    if (ts >= startMs && ts <= now + 60_000) {
+      totalInPeriod++;
+      const idx = Math.min(
+        bucketCount - 1,
+        Math.max(0, Math.floor((ts - startMs) / bucketMs))
+      );
+      counts[idx]++;
+    }
+  });
+
+  const maxCount = Math.max(...counts, 1);
+  const bars = counts.map((c) =>
+    c === 0 ? 14 : Math.max(24, Math.round((c / maxCount) * 100))
+  );
+  return { totalInPeriod, bars };
+}
 
 function formatRelativeDate(value: string) {
   const date = new Date(value);
@@ -84,8 +196,15 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>) {
 
 export default function DesignerDashboardPage() {
   const { message } = AntdApp.useApp();
-  const { templates, importTemplate, reuploadRejectedTemplate } =
-    useDesignerTemplates();
+  const {
+    templates,
+    isInitialized,
+    isRefreshing,
+    apiError,
+    refreshWorkspace,
+    importTemplate,
+    reuploadRejectedTemplate,
+  } = useDesignerTemplates();
 
   const [period, setPeriod] = useState<PeriodKey>("30d");
   const [chartRange, setChartRange] = useState<ChartRangeKey>("30d");
@@ -161,32 +280,36 @@ export default function DesignerDashboardPage() {
     return prioritized.slice(0, 5);
   }, [templates]);
 
-  const periodMultiplier =
-    period === "7d" ? 0.45 : period === "30d" ? 1 : period === "90d" ? 2.2 : 4.5;
-  const activityTotal = Math.max(
-    metrics.total,
-    Math.round((metrics.total * 3 + metrics.approved * 2) * periodMultiplier)
+  const activePeriodMeta =
+    PERIOD_OPTIONS.find((p) => p.key === period) || PERIOD_OPTIONS[1];
+
+  const { totalInPeriod: activityTotal, bars: miniBars } = useMemo(
+    () => buildActivityBarsFromTemplates(templates, activePeriodMeta.days),
+    [templates, activePeriodMeta.days]
   );
 
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const approvedDash = circumference * metrics.approvedRatio;
-  const miniBars = [34, 42, 48, 40, 56, 62, 72, 68, 84, 96];
 
-  const series = CHART_SERIES[chartRange];
+  const series = useMemo(
+    () => buildTrendSeriesFromTemplates(templates, chartRange),
+    [templates, chartRange]
+  );
+
   const chartWidth = 560;
   const chartHeight = 190;
   const padX = 24;
   const padTop = 26;
   const padBottom = 26;
-  const maxVal = Math.max(...series.values, 20);
+  const maxVal = Math.max(...series.values, 4);
 
   const chartPoints = series.values.map((val, idx) => {
     const x =
       padX +
       (idx / Math.max(1, series.values.length - 1)) * (chartWidth - padX * 2);
     const y =
-      padTop + (1 - val / (maxVal * 1.15)) * (chartHeight - padTop - padBottom);
+      padTop + (1 - val / (maxVal * 1.2)) * (chartHeight - padTop - padBottom);
     return { x, y, val, label: series.labels[idx] };
   });
 
@@ -214,6 +337,34 @@ export default function DesignerDashboardPage() {
     setReuploadTarget(template);
     setIsImportModalOpen(true);
   };
+
+  if (!isInitialized && templates.length === 0) {
+    return (
+      <div className="space-y-3.5 animate-pulse">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-[#E4DDD4]">
+          <div className="space-y-1.5">
+            <div className="h-6 w-32 rounded bg-[#E4DDD4]" />
+            <div className="h-3.5 w-52 rounded bg-[#ECE6DE]" />
+          </div>
+          <div className="h-8 w-68 rounded-md bg-[#E4DDD4]" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr_1fr] gap-3.5">
+          <div className="h-36 rounded-md bg-[#361E10]/85" />
+          <div className="h-36 rounded-md bg-white border border-[#E4DDD4]" />
+          <div className="h-36 rounded-md bg-white border border-[#E4DDD4]" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div className="h-24 rounded-md bg-white border border-[#E4DDD4]" />
+          <div className="h-24 rounded-md bg-white border border-[#E4DDD4]" />
+          <div className="h-24 rounded-md bg-white border border-[#E4DDD4]" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-[1.75fr_1fr] gap-3.5">
+          <div className="h-64 rounded-md bg-white border border-[#E4DDD4]" />
+          <div className="h-64 rounded-md bg-white border border-[#E4DDD4]" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3.5">
@@ -254,6 +405,16 @@ export default function DesignerDashboardPage() {
 
           <button
             type="button"
+            onClick={() => void refreshWorkspace()}
+            disabled={isRefreshing}
+            title="Sinkronkan ulang data dari server"
+            className="h-8 w-8 rounded-md border border-[#DFD7CD] bg-white hover:border-[#D98218] text-[#5A4B40] hover:text-[#24140B] inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw size={13} className={isRefreshing ? "animate-spin" : ""} />
+          </button>
+
+          <button
+            type="button"
             onMouseEnter={() => {
               void importWizardLoader();
             }}
@@ -268,6 +429,22 @@ export default function DesignerDashboardPage() {
           </button>
         </div>
       </div>
+
+      {apiError && (
+        <div className="rounded-md border border-[#F5C2C0] bg-[#FDECEC] px-3.5 py-2.5 text-xs text-[#B42318] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={15} className="shrink-0" />
+            <span className="truncate">{apiError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* 2. Top Row: Dark Espresso Hero + Status Donut + Activity Bars */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr_1fr] gap-3.5">
@@ -384,14 +561,14 @@ export default function DesignerDashboardPage() {
               {activityTotal}
             </div>
             <div className="mt-1 text-[11px] text-[#7A6C61]">
-              pembaruan · {PERIOD_OPTIONS.find((p) => p.key === period)?.compareLabel}
+              pembaruan · {activePeriodMeta.compareLabel}
             </div>
           </div>
 
           <div className="mt-2.5 flex items-end justify-between gap-1.5 h-11">
             {miniBars.map((heightPct, i) => {
               const isLast = i === miniBars.length - 1;
-              const isHigh = i >= 6 && !isLast;
+              const isHigh = heightPct >= 60 && !isLast;
               return (
                 <div
                   key={i}
@@ -634,7 +811,7 @@ export default function DesignerDashboardPage() {
 
               {[0, 0.5, 1].map((ratio, idx) => {
                 const y = padTop + ratio * (chartHeight - padTop - padBottom);
-                const labelVal = Math.round(maxVal * 1.15 * (1 - ratio));
+                const labelVal = Math.round(maxVal * 1.2 * (1 - ratio));
                 return (
                   <g key={idx}>
                     <line
@@ -750,63 +927,71 @@ export default function DesignerDashboardPage() {
               </Link>
             </div>
 
-            <div className="space-y-2">
-              {queueTemplates.map((item) => {
-                const st = normalizeDesignerStatus(item.status);
-                const isRejected =
-                  st === "rejected" || Boolean(item.rejection_note);
-                const tierLabel = getTierLabel(item.packageTier);
+            {queueTemplates.length === 0 ? (
+              <div className="rounded border border-dashed border-[#DFD7CD] bg-[#FAF6F0] py-8 px-4 text-center text-xs text-[#7A6C61]">
+                Belum ada template di katalog. Unggah template pertama Anda.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {queueTemplates.map((item) => {
+                  const st = normalizeDesignerStatus(item.status);
+                  const isRejected =
+                    st === "rejected" || Boolean(item.rejection_note);
+                  const tierLabel = getTierLabel(item.packageTier);
 
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2.5 rounded bg-[#FAF6F0] px-2.5 py-2 border border-[#ECE4D9]"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="relative w-9 h-9 rounded-xs overflow-hidden bg-[#EFEAE2] border border-[#E4DDD4] shrink-0">
-                        <Image
-                          src={item.thumbnail || "/templates/wedding/couple-main.jpg"}
-                          alt={item.name}
-                          fill
-                          sizes="36px"
-                          className="object-cover"
-                          unoptimized
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#24140B] truncate">
-                          {item.name}
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2.5 rounded bg-[#FAF6F0] px-2.5 py-2 border border-[#ECE4D9]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="relative w-9 h-9 rounded-xs overflow-hidden bg-[#EFEAE2] border border-[#E4DDD4] shrink-0">
+                          <Image
+                            src={
+                              item.thumbnail || "/templates/wedding/couple-main.jpg"
+                            }
+                            alt={item.name}
+                            fill
+                            sizes="36px"
+                            className="object-cover"
+                            unoptimized
+                          />
                         </div>
-                        <div
-                          suppressHydrationWarning
-                          className="text-[11px] text-[#7A6C61] truncate"
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#24140B] truncate">
+                            {item.name}
+                          </div>
+                          <div
+                            suppressHydrationWarning
+                            className="text-[11px] text-[#7A6C61] truncate"
+                          >
+                            {tierLabel} · {item.category_name} ·{" "}
+                            {formatRelativeDate(item.updated_at)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isRejected ? (
+                        <button
+                          type="button"
+                          onClick={() => openReuploadModal(item)}
+                          className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                         >
-                          {tierLabel} · {item.category_name} ·{" "}
-                          {formatRelativeDate(item.updated_at)}
-                        </div>
-                      </div>
+                          Ditolak
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/designer/templates/${item.id}`}
+                          className="shrink-0 rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-1 text-[11px] font-bold text-[#24140B] transition-colors"
+                        >
+                          Detail
+                        </Link>
+                      )}
                     </div>
-
-                    {isRejected ? (
-                      <button
-                        type="button"
-                        onClick={() => openReuploadModal(item)}
-                        className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                      >
-                        Ditolak
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/designer/templates/${item.id}`}
-                        className="shrink-0 rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-1 text-[11px] font-bold text-[#24140B] transition-colors"
-                      >
-                        Detail
-                      </Link>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -821,24 +1006,44 @@ export default function DesignerDashboardPage() {
           }}
           existingTemplates={templates}
           reuploadTemplate={reuploadTarget}
-          onImportComplete={(imported, mode) => {
-            if (reuploadTarget) {
-              reuploadRejectedTemplate(
-                reuploadTarget.id,
-                imported,
-                mode === "submit"
-              );
-              message.success(
-                mode === "submit"
-                  ? `Template "${imported.name}" diunggah ulang dan diajukan ke Admin.`
-                  : `Perbaikan "${imported.name}" disimpan sebagai Draft.`
-              );
-            } else {
-              importTemplate(imported);
-              message.success(`Template "${imported.name}" berhasil ditambahkan.`);
+          onImportComplete={async (imported, mode, rawPayload) => {
+            try {
+              if (reuploadTarget) {
+                await reuploadRejectedTemplate(
+                  reuploadTarget.id,
+                  imported,
+                  mode === "submit",
+                  {
+                    rawJsonFile: rawPayload?.rawJsonFile,
+                    rawJsonText: rawPayload?.rawJsonText,
+                    mode,
+                  }
+                );
+                message.success(
+                  mode === "submit"
+                    ? `Template "${imported.name}" diunggah ulang ke server dan diajukan ke Admin.`
+                    : `Perbaikan "${imported.name}" disimpan sebagai Draft di server.`
+                );
+              } else {
+                const created = await importTemplate(imported, {
+                  rawJsonFile: rawPayload?.rawJsonFile,
+                  rawJsonText: rawPayload?.rawJsonText,
+                  mode,
+                });
+                message.success(
+                  `Template "${created.name}" berhasil disimpan ke server.`
+                );
+              }
+              setIsImportModalOpen(false);
+              setReuploadTarget(null);
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : "Gagal menyimpan template ke server.";
+              message.error(msg);
+              throw err;
             }
-            setIsImportModalOpen(false);
-            setReuploadTarget(null);
           }}
         />
       )}

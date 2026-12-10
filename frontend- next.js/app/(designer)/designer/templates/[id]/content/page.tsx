@@ -107,6 +107,7 @@ function buildMetaFromTemplate(
   return {
     title: template.name || "",
     category: template.category_name || "Wedding",
+    categoryId: template.category_id,
     themeName: template.style || template.themeCategory || "Elegant",
     tierKey: normalizeTierKey(template.packageTier),
     description: template.description || "",
@@ -129,10 +130,14 @@ export default function TemplateContentEditorPage() {
   const { message } = AntdApp.useApp();
   const id = typeof params?.id === "string" ? params.id : "";
 
-  const { templates, getTemplate, saveTemplate, isInitialized } =
+  const { templates, getTemplate, fetchTemplateDetail, saveTemplate, isInitialized } =
     useDesignerTemplates();
 
   const template = getTemplate(id);
+  const [loadedDetailId, setLoadedDetailId] = useState<string | null>(null);
+  const hydratedTemplateIdRef = useRef<number | null>(null);
+  const detailLoading =
+    Boolean(id) && !template?.backendSectionsLoaded && loadedDetailId !== id;
 
   // Top Switcher: Metadata (left default) + Edit Isi/Konten + Musik + Add-on
   const [activePanel, setActivePanel] = useState<EditorPanelKey>("metadata");
@@ -195,6 +200,34 @@ export default function TemplateContentEditorPage() {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void fetchTemplateDetail(id)
+      .then((hydrated) => {
+        if (!active || !hydrated) return;
+        if (hydratedTemplateIdRef.current !== hydrated.id) {
+          hydratedTemplateIdRef.current = hydrated.id;
+          setMeta(buildMetaFromTemplate(hydrated));
+          setSimulationData(hydrated.defaultSimulationData || {});
+          setPhotoOverrides(hydrated.photoOverrides || {});
+          setMapOverrides(hydrated.mapOverrides || {});
+          setAudioUrl(hydrated.audioUrl || hydrated.backgroundMusic?.url || "");
+          setAudioTitle(
+            hydrated.backgroundMusic?.title ||
+              (hydrated.audioUrl ? "Musik Latar" : "")
+          );
+          setAudioSize(hydrated.backgroundMusic?.size || 0);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedDetailId(id);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, fetchTemplateDetail]);
 
   const handleMetaChange = useCallback(
     (patch: Partial<TemplateMetadataFormState>) => {
@@ -470,37 +503,53 @@ export default function TemplateContentEditorPage() {
         }
       }
 
-      saveTemplate({
-        id: String(template.id),
-        name: meta.title.trim(),
-        slug: template.slug,
-        description: meta.description.trim(),
-        category_name: meta.category,
-        style: meta.themeName.trim(),
-        themeCategory: meta.themeName.trim(),
-        packageTier: cap.label,
-        thumbnail: meta.thumbnailPreview || template.thumbnail,
-        primaryColor: template.primaryColor,
-        secondaryColor: template.secondaryColor,
-        backgroundMedia: persistedBg,
-        combinedRawHtml: updatedHtml,
-        initialCombinedRawHtml:
-          template.initialCombinedRawHtml || template.combinedRawHtml,
-        defaultSimulationData: simulationData,
-        photoOverrides,
-        mapOverrides,
-        audioUrl: audioUrl || undefined,
-        backgroundMusic: audioUrl
-          ? {
-              title: audioTitle || "Musik Latar",
-              url: audioUrl,
-              size: audioSize || 0,
-            }
-          : undefined,
-      });
+      const hasContentMutation =
+        Object.keys(simulationData).length > 0 ||
+        Object.keys(photoOverrides).length > 0 ||
+        Object.keys(mapOverrides).length > 0;
+
+      await saveTemplate(
+        {
+          id: String(template.id),
+          category_id: meta.categoryId ?? template.category_id,
+          name: meta.title.trim(),
+          slug: template.slug,
+          description: meta.description.trim(),
+          category_name: meta.category,
+          style: meta.themeName.trim(),
+          themeCategory: meta.themeName.trim(),
+          packageTier: cap.label,
+          thumbnail: meta.thumbnailPreview || template.thumbnail,
+          primaryColor: template.primaryColor,
+          secondaryColor: template.secondaryColor,
+          backgroundMedia: persistedBg,
+          combinedRawHtml: updatedHtml,
+          initialCombinedRawHtml:
+            template.initialCombinedRawHtml || template.combinedRawHtml,
+          defaultSimulationData: simulationData,
+          photoOverrides,
+          mapOverrides,
+          audioUrl: audioUrl || undefined,
+          backgroundMusic: audioUrl
+            ? {
+                title: audioTitle || "Musik Latar",
+                url: audioUrl,
+                size: audioSize || 0,
+              }
+            : undefined,
+        },
+        {
+          syncContentToBackend: hasContentMutation && Boolean(updatedHtml.trim()),
+          rawHtmlOverride: updatedHtml || undefined,
+        }
+      );
 
       setHasUnsavedChanges(false);
-      message.success("Perubahan berhasil disimpan.");
+      message.success("Perubahan berhasil disimpan ke server.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal menyimpan perubahan ke server.";
+      message.error(msg);
     } finally {
       setSaving(false);
     }
@@ -514,7 +563,7 @@ export default function TemplateContentEditorPage() {
       okText: "Reset",
       cancelText: "Batal",
       okButtonProps: { danger: true },
-      onOk: () => {
+      onOk: async () => {
         const initialHtml =
           template.initialCombinedRawHtml || template.combinedRawHtml;
         setSimulationData({});
@@ -525,27 +574,41 @@ export default function TemplateContentEditorPage() {
         setAudioTitle(template.backgroundMusic?.title || "");
         setAudioSize(template.backgroundMusic?.size || 0);
 
-        saveTemplate({
-          id: String(template.id),
-          name: template.name,
-          slug: template.slug,
-          themeCategory: template.themeCategory || template.style,
-          primaryColor: template.primaryColor,
-          secondaryColor: template.secondaryColor,
-          combinedRawHtml: initialHtml,
-          defaultSimulationData: {},
-          photoOverrides: {},
-          mapOverrides: {},
-        });
-
-        setHasUnsavedChanges(false);
-        message.info("Template dikembalikan ke kondisi bawaan.");
+        try {
+          await saveTemplate(
+            {
+              id: String(template.id),
+              category_id: template.category_id,
+              name: template.name,
+              slug: template.slug,
+              themeCategory: template.themeCategory || template.style,
+              primaryColor: template.primaryColor,
+              secondaryColor: template.secondaryColor,
+              combinedRawHtml: initialHtml,
+              defaultSimulationData: {},
+              photoOverrides: {},
+              mapOverrides: {},
+            },
+            {
+              syncContentToBackend: Boolean(initialHtml?.trim()),
+              rawHtmlOverride: initialHtml || undefined,
+            }
+          );
+          setHasUnsavedChanges(false);
+          message.info("Template dikembalikan ke kondisi bawaan.");
+        } catch (err: unknown) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Gagal menyinkronkan reset ke server.";
+          message.error(msg);
+        }
       },
     });
   };
 
   if (!template) {
-    if (!isInitialized) {
+    if (!isInitialized || detailLoading) {
       return (
         <div className="space-y-4 animate-pulse">
           <div className="h-12 rounded-md bg-white border border-[#E4DDD4]" />

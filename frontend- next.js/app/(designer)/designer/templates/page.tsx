@@ -20,6 +20,8 @@ import {
   Film,
   Image as ImageIcon,
   X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { App as AntdApp, Dropdown, Input, Modal, Pagination } from "antd";
 import type { MenuProps } from "antd";
@@ -74,7 +76,8 @@ function getCardMenuItems(
   }
 ): MenuProps["items"] {
   const status = normalizeDesignerStatus(template.status);
-  const canDelete = status === "draft" || status === "rejected";
+  const canEditMeta = status === "draft" || status === "rejected";
+  const canDelete = status === "draft";
 
   return [
     {
@@ -88,12 +91,16 @@ function getCardMenuItems(
       label: "Duplikasi",
       onClick: () => callbacks.onDuplicate(template),
     },
-    {
-      key: "rename",
-      icon: <Edit size={14} />,
-      label: "Ganti Nama",
-      onClick: () => callbacks.onRename(template),
-    },
+    ...(canEditMeta
+      ? [
+          {
+            key: "rename",
+            icon: <Edit size={14} />,
+            label: "Ganti Nama",
+            onClick: () => callbacks.onRename(template),
+          },
+        ]
+      : []),
     {
       key: "export",
       icon: <Download size={14} />,
@@ -172,7 +179,6 @@ const TemplateCatalogCard = React.memo(function TemplateCatalogCard({
       <div>
         {/* Crisp Compact Preview Surface with Centered Phone Frame */}
         <div className="relative aspect-[4/3] w-full rounded overflow-hidden bg-[#E7E1D9] flex items-center justify-center p-2.5 mb-2.5">
-          {/* Subtle tinted surface backdrop (no heavy blur filter) */}
           {previewThumb && !hasBgVideo && (
             <Image
               src={previewThumb}
@@ -297,10 +303,18 @@ export default function DesignerTemplatesPage() {
 
   const {
     templates,
+    categories: backendCategories,
+    styles: backendStyles,
+    isInitialized,
+    isRefreshing,
+    apiError,
+    refreshWorkspace,
+    fetchTemplateDetail,
     duplicateTemplate,
     renameTemplate,
     deleteTemplate,
     importTemplate,
+    exportTemplate,
   } = useDesignerTemplates();
 
   // Strictly 4 filters: Nama (search), Tier, Kategori, Tema
@@ -318,6 +332,7 @@ export default function DesignerTemplatesPage() {
   const [renameTarget, setRenameTarget] =
     useState<LocalDesignerTemplate | null>(null);
   const [renameInput, setRenameInput] = useState("");
+  const [renaming, setRenaming] = useState(false);
 
   // Check ?action=import without suspending the whole route
   useEffect(() => {
@@ -331,20 +346,26 @@ export default function DesignerTemplatesPage() {
 
   const categories = useMemo(() => {
     const set = new Set<string>();
+    backendCategories.forEach((c) => {
+      if (c.name?.trim()) set.add(c.name.trim());
+    });
     templates.forEach((t) => {
       if (t.category_name?.trim()) set.add(t.category_name.trim());
     });
     return Array.from(set).sort();
-  }, [templates]);
+  }, [backendCategories, templates]);
 
   const themes = useMemo(() => {
     const set = new Set<string>();
+    backendStyles.forEach((s) => {
+      if (s?.trim()) set.add(s.trim());
+    });
     templates.forEach((t) => {
       const themeVal = (t.style || t.themeCategory || "").trim();
       if (themeVal) set.add(themeVal);
     });
     return Array.from(set).sort();
-  }, [templates]);
+  }, [backendStyles, templates]);
 
   const filteredTemplates = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -388,43 +409,71 @@ export default function DesignerTemplatesPage() {
     setPage(1);
   };
 
+  const handleOpenPreview = useCallback(
+    (template: LocalDesignerTemplate) => {
+      setPreviewTarget(template);
+      if (!template.backendSectionsLoaded) {
+        void fetchTemplateDetail(template.id).then((hydrated) => {
+          if (hydrated) {
+            setPreviewTarget((curr) =>
+              curr && curr.id === hydrated.id ? hydrated : curr
+            );
+          }
+        });
+      }
+    },
+    [fetchTemplateDetail]
+  );
+
   const handleExportJson = useCallback(
     async (template: LocalDesignerTemplate) => {
       try {
-        const { exportTemplateToJSON } = await import("@/lib/designer-storage");
-        exportTemplateToJSON(template);
+        await exportTemplate(template.id);
         message.success(`Template "${template.name}" diekspor ke JSON.`);
-      } catch {
-        message.error("Gagal mengekspor JSON.");
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Gagal mengekspor JSON.";
+        message.error(msg);
       }
     },
-    [message]
+    [exportTemplate, message]
   );
 
   const handleExportZip = useCallback(
     async (template: LocalDesignerTemplate) => {
       try {
+        const target =
+          (!template.backendSectionsLoaded
+            ? await fetchTemplateDetail(template.id)
+            : null) || template;
         const { buildInviteUTemplatePackage, downloadPackageZip } = await import(
           "@/lib/template-packager"
         );
-        const result = await buildInviteUTemplatePackage(template);
+        const result = await buildInviteUTemplatePackage(target);
         downloadPackageZip(result);
-        message.success(`Paket ZIP "${template.name}" berhasil diunduh.`);
+        message.success(`Paket ZIP "${target.name}" berhasil diunduh.`);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Error";
         message.error(`Gagal mengekspor ZIP: ${msg}`);
       }
     },
-    [message]
+    [fetchTemplateDetail, message]
   );
 
   const handleDuplicate = useCallback(
-    (template: LocalDesignerTemplate) => {
-      const newId = duplicateTemplate(template.id);
-      if (newId) {
-        message.success(`Template "${template.name}" berhasil diduplikasi.`);
-      } else {
-        message.error("Gagal menduplikasi template.");
+    async (template: LocalDesignerTemplate) => {
+      try {
+        const newId = await duplicateTemplate(template.id);
+        if (newId) {
+          message.success(
+            `Template "${template.name}" berhasil diduplikasi sebagai Draft di server.`
+          );
+        } else {
+          message.error("Gagal menduplikasi template.");
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Gagal menduplikasi template.";
+        message.error(msg);
       }
     },
     [duplicateTemplate, message]
@@ -435,29 +484,44 @@ export default function DesignerTemplatesPage() {
     setRenameInput(template.name);
   }, []);
 
-  const handleConfirmRename = useCallback(() => {
+  const handleConfirmRename = useCallback(async () => {
     if (!renameTarget) return;
     const trimmed = renameInput.trim();
     if (!trimmed) {
       message.error("Nama template tidak boleh kosong.");
       return;
     }
-    renameTemplate(renameTarget.id, trimmed);
-    message.success(`Nama template diubah menjadi "${trimmed}".`);
-    setRenameTarget(null);
+    setRenaming(true);
+    try {
+      await renameTemplate(renameTarget.id, trimmed);
+      message.success(`Nama template diubah menjadi "${trimmed}".`);
+      setRenameTarget(null);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal mengganti nama template.";
+      message.error(msg);
+    } finally {
+      setRenaming(false);
+    }
   }, [renameTarget, renameInput, renameTemplate, message]);
 
   const handleDelete = useCallback(
     (template: LocalDesignerTemplate) => {
       Modal.confirm({
         title: "Hapus Template?",
-        content: `Hapus "${template.name}" secara permanen dari workspace?`,
+        content: `Hapus "${template.name}" secara permanen dari server?`,
         okText: "Hapus",
         cancelText: "Batal",
         okButtonProps: { danger: true },
-        onOk: () => {
-          deleteTemplate(template.id);
-          message.success("Template berhasil dihapus.");
+        onOk: async () => {
+          try {
+            await deleteTemplate(template.id);
+            message.success("Template berhasil dihapus dari server.");
+          } catch (err: unknown) {
+            const msg =
+              err instanceof Error ? err.message : "Gagal menghapus template.";
+            message.error(msg);
+          }
         },
       });
     },
@@ -480,22 +544,51 @@ export default function DesignerTemplatesPage() {
             Template Management
           </h1>
           <p className="text-xs text-[#7A6C61] mt-0.5 mb-0">
-            Katalog template undangan ({filteredTemplates.length} tersedia)
+            {!isInitialized
+              ? "Memuat katalog template dari server..."
+              : `Katalog template undangan (${filteredTemplates.length} tersedia)`}
           </p>
         </div>
 
-        <button
-          type="button"
-          onMouseEnter={() => {
-            void importWizardLoader();
-          }}
-          onClick={() => setIsImportModalOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F5A638] hover:bg-[#E39422] px-3.5 py-2 text-xs font-bold text-[#24140B] transition-colors cursor-pointer shrink-0"
-        >
-          <Upload size={14} strokeWidth={2.2} />
-          <span>Upload Template</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            disabled={isRefreshing}
+            title="Sinkronkan ulang katalog dari server"
+            className="h-9 w-9 rounded-md border border-[#DFD7CD] bg-white hover:border-[#D98218] text-[#5A4B40] hover:text-[#24140B] inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
+          </button>
+          <button
+            type="button"
+            onMouseEnter={() => {
+              void importWizardLoader();
+            }}
+            onClick={() => setIsImportModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F5A638] hover:bg-[#E39422] px-3.5 py-2 text-xs font-bold text-[#24140B] transition-colors cursor-pointer shrink-0"
+          >
+            <Upload size={14} strokeWidth={2.2} />
+            <span>Upload Template</span>
+          </button>
+        </div>
       </div>
+
+      {apiError && (
+        <div className="rounded-md border border-[#F5C2C0] bg-[#FDECEC] px-3.5 py-2.5 text-xs text-[#B42318] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={15} className="shrink-0" />
+            <span className="truncate">{apiError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+          >
+            Muat Ulang
+          </button>
+        </div>
+      )}
 
       {/* 2. Single-Row Desktop Filter Bar (Nama, Tier, Kategori, Tema) */}
       <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full">
@@ -617,22 +710,55 @@ export default function DesignerTemplatesPage() {
       </div>
 
       {/* 3. Balanced Compact 4-Column Catalog Grid */}
-      {filteredTemplates.length === 0 ? (
+      {!isInitialized && templates.length === 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 animate-pulse">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-md bg-white border border-[#E4DDD4] p-2.5 space-y-2"
+            >
+              <div className="aspect-[4/3] rounded bg-[#ECE7E0]" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="h-3.5 w-24 rounded bg-[#E4DDD4]" />
+                <div className="h-4 w-11 rounded bg-[#FAF1E2]" />
+              </div>
+              <div className="h-3 w-20 rounded bg-[#EFEAE2]" />
+              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div className="h-7 rounded bg-[#EFEAE2]" />
+                <div className="h-7 rounded bg-[#FCE2B4]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredTemplates.length === 0 ? (
         <div className="rounded-md bg-white border border-dashed border-[#D6CCC0] py-10 px-6 text-center">
           <p className="text-sm font-bold text-[#24140B] m-0">
-            Template tidak ditemukan
+            {hasActiveFilter ? "Template tidak ditemukan" : "Belum ada template di katalog"}
           </p>
           <p className="text-xs text-[#7A6C61] mt-1 mb-4">
-            Ubah kata kunci pencarian atau pilih filter lainnya.
+            {hasActiveFilter
+              ? "Ubah kata kunci pencarian atau pilih filter lainnya."
+              : "Unggah file JSON template pertama Anda untuk mulai mengisi katalog."}
           </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#361E10] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4A2B18] transition-colors cursor-pointer"
-          >
-            <RotateCcw size={13} />
-            <span>Reset Filter</span>
-          </button>
+          {hasActiveFilter ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#361E10] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4A2B18] transition-colors cursor-pointer"
+            >
+              <RotateCcw size={13} />
+              <span>Reset Filter</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#F5A638] hover:bg-[#E39422] px-3.5 py-2 text-xs font-bold text-[#24140B] transition-colors cursor-pointer"
+            >
+              <Upload size={13} />
+              <span>Upload Template</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -642,7 +768,7 @@ export default function DesignerTemplatesPage() {
                 key={template.id}
                 template={template}
                 preloadThumbnail={idx < 4}
-                onPreview={setPreviewTarget}
+                onPreview={handleOpenPreview}
                 onDuplicate={handleDuplicate}
                 onRename={handleOpenRename}
                 onExportModal={setExportModalTemplate}
@@ -687,6 +813,7 @@ export default function DesignerTemplatesPage() {
         open={Boolean(renameTarget)}
         onCancel={() => setRenameTarget(null)}
         onOk={handleConfirmRename}
+        confirmLoading={renaming}
         okText="Simpan"
         cancelText="Batal"
       >
@@ -709,10 +836,26 @@ export default function DesignerTemplatesPage() {
           open={isImportModalOpen}
           onCancel={() => setIsImportModalOpen(false)}
           existingTemplates={templates}
-          onImportComplete={(importedTemplate) => {
-            importTemplate(importedTemplate);
-            message.success(`Template "${importedTemplate.name}" berhasil ditambahkan.`);
-            router.push(`/designer/templates/${importedTemplate.id}`);
+          onImportComplete={async (importedTemplate, mode, rawPayload) => {
+            try {
+              const created = await importTemplate(importedTemplate, {
+                rawJsonFile: rawPayload?.rawJsonFile,
+                rawJsonText: rawPayload?.rawJsonText,
+                mode,
+              });
+              message.success(
+                `Template "${created.name}" berhasil disimpan ke server.`
+              );
+              setIsImportModalOpen(false);
+              router.push(`/designer/templates/${created.id}`);
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : "Gagal menyimpan template ke server.";
+              message.error(msg);
+              throw err;
+            }
           }}
         />
       )}

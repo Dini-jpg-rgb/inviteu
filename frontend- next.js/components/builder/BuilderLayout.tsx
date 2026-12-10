@@ -946,7 +946,7 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
   useEffect(() => {
     if (isReadOnly || !hasUnsavedChanges) return;
 
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       if (!isOnline) {
         setAutosaveStatus("offline");
         // Persist temporary snapshot in localStorage while offline
@@ -981,11 +981,11 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
             secondaryColor: nextMetadata.secondaryColor,
             thumbnail: "",
           };
-          currentId = createTemplate(input);
+          currentId = await createTemplate(input);
           setTemplateId(currentId);
         }
 
-        saveBuilderDraft(currentId, document, nextMetadata);
+        await saveBuilderDraft(currentId, document, nextMetadata);
         setSavedSnapshot(JSON.stringify({ document, metadata: nextMetadata }));
         setAutosaveStatus("saved");
         setLastSavedTime(
@@ -1012,7 +1012,7 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
     templateId,
   ]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (isReadOnly) return;
     if (!metadata.name.trim()) {
       message.error("Template name is required.");
@@ -1030,34 +1030,37 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
     const nextMetadata = { ...metadata, slug };
     setMetadata(nextMetadata);
 
-    let id = templateId;
-    if (!id) {
-      const input: NewLocalTemplateInput = {
-        name: nextMetadata.name.trim(),
-        description: nextMetadata.description.trim(),
-        category: nextMetadata.category_name.trim() || "Wedding",
-        style: nextMetadata.themeCategory.trim() || "Classic",
-        primaryColor: nextMetadata.primaryColor,
-        secondaryColor: nextMetadata.secondaryColor,
-        thumbnail: "",
-      };
+    try {
+      let id = templateId;
+      if (!id) {
+        const input: NewLocalTemplateInput = {
+          name: nextMetadata.name.trim(),
+          description: nextMetadata.description.trim(),
+          category: nextMetadata.category_name.trim() || "Wedding",
+          style: nextMetadata.themeCategory.trim() || "Classic",
+          primaryColor: nextMetadata.primaryColor,
+          secondaryColor: nextMetadata.secondaryColor,
+          thumbnail: "",
+        };
 
-      id = createTemplate(input);
-      setTemplateId(id);
-      router.replace(`/designer/templates/${id}/edit`);
+        id = await createTemplate(input);
+        setTemplateId(id);
+        router.replace(`/designer/templates/${id}/edit`);
+      }
+
+      await saveBuilderDraft(id, document, nextMetadata);
+      setSavedSnapshot(JSON.stringify({ document, metadata: nextMetadata }));
+      setAutosaveStatus("saved");
+      setLastSavedTime(
+        new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+      );
+      setStatus(normalizedStatus === "rejected" ? "draft" : status);
+      if (normalizedStatus === "rejected") setRejectionNote(null);
+      message.success("Draft berhasil disimpan ke server.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Gagal menyimpan draft.";
+      message.error(msg);
     }
-
-    saveBuilderDraft(id, document, nextMetadata);
-    setSavedSnapshot(JSON.stringify({ document, metadata: nextMetadata }));
-    setAutosaveStatus("saved");
-    setLastSavedTime(
-      new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
-    );
-    setStatus(normalizedStatus === "rejected" ? "draft" : status);
-    if (normalizedStatus === "rejected") setRejectionNote(null);
-    message.success(
-      "Draft saved in local browser state only; no data was sent to the backend."
-    );
   };
 
   const handleRestoreRevision = useCallback(
@@ -1089,12 +1092,17 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
     [metadata, resetHistory]
   );
 
-  const handleCreateRevisionDraft = useCallback(() => {
+  const handleCreateRevisionDraft = useCallback(async () => {
     if (!templateId) return;
-    const newRevId = createRevision(templateId);
-    if (newRevId) {
-      message.success("Draft revisi baru berhasil dibuat.");
-      router.push(`/designer/templates/${newRevId}/edit`);
+    try {
+      const newRevId = await createRevision(templateId);
+      if (newRevId) {
+        message.success("Draft revisi baru berhasil dibuat.");
+        router.push(`/designer/templates/${newRevId}/edit`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Gagal membuat draft revisi.";
+      message.error(msg);
     }
   }, [createRevision, message, router, templateId]);
 
@@ -1306,41 +1314,46 @@ export function BuilderLayout({ mode, initialData }: BuilderLayoutProps) {
         </div>
       ),
       okText: "Ajukan Sekarang",
-      onOk: () => {
-        let id = templateId;
-        const slug =
-          metadata.slug.trim() ||
-          metadata.name
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "");
-        const nextMetadata = { ...metadata, slug };
-        setMetadata(nextMetadata);
+      onOk: async () => {
+        try {
+          let id = templateId;
+          const slug =
+            metadata.slug.trim() ||
+            metadata.name
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "");
+          const nextMetadata = { ...metadata, slug };
+          setMetadata(nextMetadata);
 
-        if (!id) {
-          const input: NewLocalTemplateInput = {
-            name: nextMetadata.name.trim(),
-            description: nextMetadata.description.trim(),
-            category: nextMetadata.category_name.trim() || "Wedding",
-            style: nextMetadata.themeCategory.trim() || "Classic",
-            primaryColor: nextMetadata.primaryColor,
-            secondaryColor: nextMetadata.secondaryColor,
-            thumbnail: "",
-          };
-          id = createTemplate(input);
-          setTemplateId(id);
-          router.replace(`/designer/templates/${id}/edit`);
+          if (!id) {
+            const input: NewLocalTemplateInput = {
+              name: nextMetadata.name.trim(),
+              description: nextMetadata.description.trim(),
+              category: nextMetadata.category_name.trim() || "Wedding",
+              style: nextMetadata.themeCategory.trim() || "Classic",
+              primaryColor: nextMetadata.primaryColor,
+              secondaryColor: nextMetadata.secondaryColor,
+              thumbnail: "",
+            };
+            id = await createTemplate(input);
+            setTemplateId(id);
+            router.replace(`/designer/templates/${id}/edit`);
+          }
+
+          await saveBuilderDraft(id, document, nextMetadata);
+          submitForReview(id);
+          setStatus("pending_review");
+          setSavedSnapshot(JSON.stringify({ document, metadata: nextMetadata }));
+          setAutosaveStatus("saved");
+          message.success(
+            "Template berhasil diajukan! Status berubah menjadi Pending Review dan editor dikunci."
+          );
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : "Gagal mengajukan template.";
+          message.error(msg);
         }
-
-        saveBuilderDraft(id, document, nextMetadata);
-        submitForReview(id);
-        setStatus("pending_review");
-        setSavedSnapshot(JSON.stringify({ document, metadata: nextMetadata }));
-        setAutosaveStatus("saved");
-        message.success(
-          "Template berhasil diajukan! Status berubah menjadi Pending Review dan editor dikunci."
-        );
       },
     });
   }, [

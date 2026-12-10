@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -110,6 +110,7 @@ function buildMetaFormFromTemplate(
   return {
     title: template.name || "",
     category: template.category_name || "Wedding",
+    categoryId: template.category_id,
     themeName: template.style || template.themeCategory || "Elegant",
     tierKey: normalizeTierKey(template.packageTier),
     description: template.description || "",
@@ -134,15 +135,31 @@ export default function TemplateInspectionPage() {
     templates,
     isInitialized,
     getTemplate,
+    fetchTemplateDetail,
     saveTemplate,
     duplicateTemplate,
     deleteTemplate,
     submitForReview,
     simulateReviewAction,
     reuploadRejectedTemplate,
+    exportTemplate,
   } = useDesignerTemplates();
 
   const template = getTemplate(id);
+  const [loadedDetailId, setLoadedDetailId] = useState<string | null>(null);
+  const detailLoading =
+    Boolean(id) && !template?.backendSectionsLoaded && loadedDetailId !== id;
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void fetchTemplateDetail(id).finally(() => {
+      if (active) setLoadedDetailId(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, fetchTemplateDetail]);
 
   const [zoom, setZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -232,8 +249,9 @@ export default function TemplateInspectionPage() {
         }
       }
 
-      saveTemplate({
+      await saveTemplate({
         id: String(template.id),
+        category_id: editMeta.categoryId ?? template.category_id,
         name: editMeta.title.trim(),
         slug: template.slug,
         description: editMeta.description.trim(),
@@ -246,8 +264,14 @@ export default function TemplateInspectionPage() {
         primaryColor: template.primaryColor,
         secondaryColor: template.secondaryColor,
       });
-      message.success("Metadata template berhasil diperbarui.");
+      message.success("Metadata template berhasil diperbarui di server.");
       setIsEditModalOpen(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui metadata template.";
+      message.error(msg);
     } finally {
       setSavingMeta(false);
     }
@@ -259,17 +283,19 @@ export default function TemplateInspectionPage() {
   const isPublished = normStatus === "approved";
   const isRejected = normStatus === "rejected" || Boolean(template?.rejection_note);
 
-  const detectedWidgets = useMemo(
-    () => [
+  const detectedWidgets = useMemo(() => {
+    if (!template) return [];
+    if (Array.isArray(template.sections) && template.sections.length > 0) {
+      return template.sections.map((sec, idx) => ({
+        name: sec.name || `Section ${idx + 1}`,
+        type: `${sec.type || "section"}-${idx}`,
+      }));
+    }
+    return [
       { name: "Cover & Hero", type: "cover" },
       { name: "Detail Acara", type: "event_details" },
-      { name: "Hitung Mundur", type: "countdown" },
-      { name: "RSVP", type: "rsvp" },
-      { name: "Hadiah Digital", type: "digital_gift" },
-      { name: "Galeri Foto", type: "gallery" },
-    ],
-    []
-  );
+    ];
+  }, [template]);
 
   const validationReport = useMemo(() => {
     if (!template) return null;
@@ -277,7 +303,7 @@ export default function TemplateInspectionPage() {
   }, [template]);
 
   if (!template) {
-    if (!isInitialized) {
+    if (!isInitialized || detailLoading) {
       return (
         <div className="space-y-4 animate-pulse">
           <div className="h-5 w-44 rounded bg-[#E4DDD4]" />
@@ -307,21 +333,29 @@ export default function TemplateInspectionPage() {
 
   const tierLabel = getTierLabel(template.packageTier);
 
-  const handleDuplicate = () => {
-    const duplicatedId = duplicateTemplate(template.id);
-    if (duplicatedId) {
-      message.success(`Template "${template.name}" berhasil diduplikasi.`);
-      router.push(`/designer/templates/${duplicatedId}`);
+  const handleDuplicate = async () => {
+    try {
+      const duplicatedId = await duplicateTemplate(template.id);
+      if (duplicatedId) {
+        message.success(
+          `Template "${template.name}" berhasil diduplikasi sebagai Draft di server.`
+        );
+        router.push(`/designer/templates/${duplicatedId}`);
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal menduplikasi template.";
+      message.error(msg);
     }
   };
 
   const handleExportJson = async () => {
     try {
-      const { exportTemplateToJSON } = await import("@/lib/designer-storage");
-      exportTemplateToJSON(template);
+      await exportTemplate(template.id);
       message.success(`JSON "${template.name}" berhasil diunduh.`);
-    } catch {
-      message.error("Gagal mengekspor JSON.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Gagal mengekspor JSON.";
+      message.error(msg);
     }
   };
 
@@ -373,14 +407,20 @@ export default function TemplateInspectionPage() {
   const handleDelete = () => {
     Modal.confirm({
       title: "Hapus Template?",
-      content: `Hapus "${template.name}" secara permanen dari workspace?`,
+      content: `Hapus "${template.name}" secara permanen dari server?`,
       okText: "Hapus",
       cancelText: "Batal",
       okButtonProps: { danger: true },
-      onOk: () => {
-        deleteTemplate(template.id);
-        message.success("Template berhasil dihapus.");
-        router.push("/designer/templates");
+      onOk: async () => {
+        try {
+          await deleteTemplate(template.id);
+          message.success("Template berhasil dihapus dari server.");
+          router.push("/designer/templates");
+        } catch (err: unknown) {
+          const msg =
+            err instanceof Error ? err.message : "Gagal menghapus template.";
+          message.error(msg);
+        }
       },
     });
   };
@@ -769,24 +809,36 @@ export default function TemplateInspectionPage() {
           styles={{ body: { padding: 14 } }}
         >
           <div className="flex min-h-[580px] items-start justify-center overflow-auto rounded bg-[#EFEAE2] p-4">
-            {previewMode === "phone" && (
-              <DesignerInvitationFrame
-                url={`inviteu.id/preview/${template.slug}`}
-                title={template.name}
-                zoom={zoom}
-              >
-                {previewContent}
-              </DesignerInvitationFrame>
-            )}
-            {previewMode === "tablet" && (
-              <div className="w-[768px] max-w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
-                <div className="h-[660px] overflow-y-auto">{previewContent}</div>
+            {detailLoading && !template.backendSectionsLoaded ? (
+              <div className="w-[360px] h-[540px] rounded-[18px] border-[6px] border-[#24140B]/30 bg-white p-4 space-y-3 animate-pulse">
+                <div className="h-44 rounded bg-[#ECE7E0]" />
+                <div className="h-5 w-2/3 mx-auto rounded bg-[#E4DDD4]" />
+                <div className="h-3.5 w-1/2 mx-auto rounded bg-[#EFEAE2]" />
+                <div className="h-28 rounded bg-[#F5F1EB]" />
+                <div className="h-28 rounded bg-[#F5F1EB]" />
               </div>
-            )}
-            {previewMode === "desktop" && (
-              <div className="w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
-                <div className="h-[680px] overflow-y-auto">{previewContent}</div>
-              </div>
+            ) : (
+              <>
+                {previewMode === "phone" && (
+                  <DesignerInvitationFrame
+                    url={`inviteu.id/preview/${template.slug}`}
+                    title={template.name}
+                    zoom={zoom}
+                  >
+                    {previewContent}
+                  </DesignerInvitationFrame>
+                )}
+                {previewMode === "tablet" && (
+                  <div className="w-[768px] max-w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
+                    <div className="h-[660px] overflow-y-auto">{previewContent}</div>
+                  </div>
+                )}
+                {previewMode === "desktop" && (
+                  <div className="w-full overflow-hidden rounded-md border border-[#E4DDD4] bg-white shadow-sm">
+                    <div className="h-[680px] overflow-y-auto">{previewContent}</div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </Card>
@@ -821,14 +873,32 @@ export default function TemplateInspectionPage() {
           onCancel={() => setIsReuploadModalOpen(false)}
           existingTemplates={templates}
           reuploadTemplate={template}
-          onImportComplete={(updated, mode) => {
-            reuploadRejectedTemplate(template.id, updated, mode === "submit");
-            setIsReuploadModalOpen(false);
-            message.success(
-              mode === "submit"
-                ? `Template "${updated.name}" diunggah ulang dan diajukan ke Admin.`
-                : `Perbaikan "${updated.name}" disimpan sebagai Draft.`
-            );
+          onImportComplete={async (updated, mode, rawPayload) => {
+            try {
+              await reuploadRejectedTemplate(
+                template.id,
+                updated,
+                mode === "submit",
+                {
+                  rawJsonFile: rawPayload?.rawJsonFile,
+                  rawJsonText: rawPayload?.rawJsonText,
+                  mode,
+                }
+              );
+              setIsReuploadModalOpen(false);
+              message.success(
+                mode === "submit"
+                  ? `Template "${updated.name}" diunggah ulang ke server dan diajukan ke Admin.`
+                  : `Perbaikan "${updated.name}" disimpan sebagai Draft di server.`
+              );
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : "Gagal mengunggah ulang template ke server.";
+              message.error(msg);
+              throw err;
+            }
           }}
         />
       )}
