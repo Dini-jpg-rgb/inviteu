@@ -1,52 +1,104 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { WidgetItemData, getWidgetsFromStorage } from "./data";
 import {
-  WidgetItemData,
-  WidgetCategory,
-  WidgetAvailability,
-  WidgetStatus,
-  getWidgetsFromStorage,
-} from "./data";
+  BackendPackageDTO,
+  BackendAddonDTO,
+  listPackagesApi,
+  listAdminAddonsApi,
+  listPublishedTemplatesApi,
+  mapAdminApiError,
+} from "@/lib/admin-api";
 
 export default function AdminWidgetsPage() {
   const [widgets, setWidgets] = useState<WidgetItemData[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [packages, setPackages] = useState<BackendPackageDTO[]>([]);
+  const [addons, setAddons] = useState<BackendAddonDTO[]>([]);
+  const [publishedTemplatesCount, setPublishedTemplatesCount] = useState<number | null>(
+    null
+  );
+  const [loadingBackend, setLoadingBackend] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [categoryFilter, setCategoryFilter] = useState("Semua kategori");
   const [availabilityFilter, setAvailabilityFilter] = useState("Semua ketersediaan");
   const [statusFilter, setStatusFilter] = useState("Semua status");
   const [topSearchQuery, setTopSearchQuery] = useState("");
 
-  const loadWidgets = () => {
+  const loadWidgets = useCallback(() => {
     setWidgets(getWidgetsFromStorage());
-  };
+  }, []);
+
+  const loadBackendData = useCallback(async () => {
+    setLoadingBackend(true);
+    setErrorMsg(null);
+    try {
+      const [pkgRes, addonRes, tplRes] = await Promise.allSettled([
+        listPackagesApi(),
+        listAdminAddonsApi(),
+        listPublishedTemplatesApi({ limit: 1 }),
+      ]);
+      if (pkgRes.status === "fulfilled") {
+        setPackages(pkgRes.value);
+      } else {
+        throw pkgRes.reason;
+      }
+      if (addonRes.status === "fulfilled") {
+        setAddons(addonRes.value);
+      }
+      if (tplRes.status === "fulfilled") {
+        setPublishedTemplatesCount(tplRes.value.pagination.total);
+      }
+    } catch (err) {
+      setErrorMsg(
+        mapAdminApiError(
+          err,
+          "Gagal memuat konfigurasi widget package dari server."
+        )
+      );
+    } finally {
+      setLoadingBackend(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadWidgets();
+    void loadBackendData();
     window.addEventListener("inviteu_admin_widgets_updated", loadWidgets);
     return () => {
       window.removeEventListener("inviteu_admin_widgets_updated", loadWidgets);
     };
-  }, []);
+  }, [loadWidgets, loadBackendData]);
 
-  // Filtered widgets logic
+  // Unique widget_key matrix from backend packages[].widgets
+  const backendWidgetKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const pkg of packages) {
+      for (const w of pkg.widgets || []) {
+        keys.add(w.widget_key);
+      }
+    }
+    return Array.from(keys).sort();
+  }, [packages]);
+
+  // Filtered core widget definitions
   const filteredWidgets = useMemo(() => {
     return widgets.filter((w) => {
-      // Category filter
       if (categoryFilter !== "Semua kategori" && w.category !== categoryFilter) {
         return false;
       }
-      // Availability filter
-      if (availabilityFilter !== "Semua ketersediaan" && w.availability !== availabilityFilter) {
+      if (
+        availabilityFilter !== "Semua ketersediaan" &&
+        w.availability !== availabilityFilter
+      ) {
         return false;
       }
-      // Status filter
       if (statusFilter !== "Semua status" && w.status !== statusFilter) {
         return false;
       }
-      // Search filters
-      const q = (searchQuery || topSearchQuery).toLowerCase().trim();
+      const q = topSearchQuery.toLowerCase().trim();
       if (q) {
         const matchName = w.name.toLowerCase().includes(q);
         const matchTagline = w.tagline.toLowerCase().includes(q);
@@ -57,12 +109,16 @@ export default function AdminWidgetsPage() {
       }
       return true;
     });
-  }, [widgets, categoryFilter, availabilityFilter, statusFilter, searchQuery, topSearchQuery]);
+  }, [widgets, categoryFilter, availabilityFilter, statusFilter, topSearchQuery]);
+
+  const activeAddonsCount = addons.filter(
+    (a) => a.status.toLowerCase() === "active"
+  ).length;
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER (NO "+ Tambah Widget" button as instructed!)     */}
+      {/* 1. TOP HEADER                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5 pb-0.5">
         <div>
@@ -70,13 +126,11 @@ export default function AdminWidgetsPage() {
             Widget Management
           </h1>
           <p className="text-xs text-neutral-500 font-normal mt-1">
-            Kelola definisi fungsional widget: field, validasi, dan logic. Tampilan visual diatur Designer di canvas.
+            Kelola definisi fungsional widget: field, validasi, dan ketersediaan per package. Tampilan visual diatur Designer di canvas.
           </p>
         </div>
 
-        {/* Top Right: Search bar (NO + Tambah Widget) */}
         <div className="flex items-center gap-2.5 flex-wrap justify-end">
-          {/* Search Input on Top Header */}
           <div className="relative">
             <input
               type="text"
@@ -91,53 +145,68 @@ export default function AdminWidgetsPage() {
               viewBox="0 0 24 24"
               stroke="currentColor"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
             </svg>
           </div>
         </div>
       </div>
 
+      {/* Error banner */}
+      {errorMsg && (
+        <div className="bg-[#fef2f2] border border-[#fecaca] rounded-none px-4 py-3 flex items-center justify-between gap-3 text-xs text-[#991b1b]">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void loadBackendData()}
+            className="bg-white border border-[#fecaca] px-3 py-1 font-bold text-[#991b1b] hover:bg-[#fee2e2] rounded-none cursor-pointer shrink-0"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
+
       {/* ============================================================== */}
-      {/* 2. ROW 1: 4 METRIC SUMMARY CARDS (KOTAK / SHARP)               */}
+      {/* 2. ROW 1: 4 METRIC SUMMARY CARDS                               */}
       {/* ============================================================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Total widget */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
           <span className="text-xs text-neutral-500 font-medium block">
-            Total widget
+            Total widget standar
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {widgets.length || 7}
+            {widgets.length}
           </div>
         </div>
 
-        {/* Widget aktif */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
           <span className="text-xs text-neutral-500 font-medium block">
             Widget aktif
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {widgets.length ? widgets.filter((w) => w.status === "Aktif").length : 7}
+            {widgets.filter((w) => w.status === "Aktif").length}
           </div>
         </div>
 
-        {/* Add-on berbayar */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
           <span className="text-xs text-neutral-500 font-medium block">
-            Add-on berbayar
+            Add-on berbayar (DB)
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {widgets.length ? widgets.filter((w) => w.availability === "Add-on").length : 0}
+            {loadingBackend ? "..." : activeAddonsCount}
           </div>
         </div>
 
-        {/* Di luar MVP */}
         <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
           <span className="text-xs text-neutral-500 font-medium block">
-            Di luar MVP
+            Template terpublikasi
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {widgets.length ? widgets.filter((w) => w.availability === "Di luar MVP").length : 0}
+            {loadingBackend ? "..." : publishedTemplatesCount ?? 0}
           </div>
         </div>
       </div>
@@ -146,9 +215,7 @@ export default function AdminWidgetsPage() {
       {/* 3. ROW 2: WIDGET LIST CARD WITH FILTERS & TABLE                */}
       {/* ============================================================== */}
       <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-3.5">
-        {/* 3 Filters Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-          {/* Dropdown: Semua kategori */}
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
@@ -161,7 +228,6 @@ export default function AdminWidgetsPage() {
             <option value="Hadiah digital">Hadiah digital</option>
           </select>
 
-          {/* Dropdown: Semua ketersediaan */}
           <select
             value={availabilityFilter}
             onChange={(e) => setAvailabilityFilter(e.target.value)}
@@ -173,7 +239,6 @@ export default function AdminWidgetsPage() {
             <option value="Di luar MVP">Di luar MVP</option>
           </select>
 
-          {/* Dropdown: Semua status */}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -185,7 +250,6 @@ export default function AdminWidgetsPage() {
           </select>
         </div>
 
-        {/* Table Container */}
         <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
           <table className="w-full text-center border-collapse text-xs">
             <thead>
@@ -194,7 +258,6 @@ export default function AdminWidgetsPage() {
                 <th className="py-2.5 px-3.5 text-center">Widget</th>
                 <th className="py-2.5 px-3.5 text-center">Kategori</th>
                 <th className="py-2.5 px-3.5 text-center">Field</th>
-                <th className="py-2.5 px-3.5 text-center">Dipakai di template</th>
                 <th className="py-2.5 px-3.5 text-center">Ketersediaan</th>
                 <th className="py-2.5 px-3.5 text-center">Status</th>
                 <th className="py-2.5 px-3.5 text-center">Manage</th>
@@ -207,13 +270,14 @@ export default function AdminWidgetsPage() {
                 const isOutOfMVP = w.availability === "Di luar MVP";
 
                 return (
-                  <tr key={w.code} className="hover:bg-[#faf7f3] transition-colors">
-                    {/* ID */}
+                  <tr
+                    key={w.code}
+                    className="hover:bg-[#faf7f3] transition-colors"
+                  >
                     <td className="py-3 px-3.5 font-bold text-[#24140b]">
                       {w.code}
                     </td>
 
-                    {/* Widget */}
                     <td className="py-3 px-3.5">
                       <span className="font-bold text-[#24140b] block text-xs">
                         {w.name}
@@ -223,22 +287,14 @@ export default function AdminWidgetsPage() {
                       </span>
                     </td>
 
-                    {/* Kategori */}
                     <td className="py-3 px-3.5 text-neutral-600">
                       {w.category}
                     </td>
 
-                    {/* Field */}
                     <td className="py-3 px-3.5 font-bold text-[#24140b]">
                       {w.fieldsCount}
                     </td>
 
-                    {/* Dipakai di template */}
-                    <td className="py-3 px-3.5 text-neutral-600">
-                      {w.usedInTemplatesCount}
-                    </td>
-
-                    {/* Ketersediaan */}
                     <td className="py-3 px-3.5">
                       {isAddon ? (
                         <span className="bg-[#f5a638] text-[#24140b] text-[10px] font-bold px-2.5 py-0.5 rounded-full inline-block">
@@ -249,13 +305,10 @@ export default function AdminWidgetsPage() {
                           Di luar MVP
                         </span>
                       ) : (
-                        <span className="text-neutral-700 text-xs">
-                          Standar
-                        </span>
+                        <span className="text-neutral-700 text-xs">Standar</span>
                       )}
                     </td>
 
-                    {/* Status */}
                     <td className="py-3 px-3.5">
                       <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
                         <span
@@ -267,7 +320,6 @@ export default function AdminWidgetsPage() {
                       </span>
                     </td>
 
-                    {/* Manage Buttons: Detail | Edit */}
                     <td className="py-3 px-3.5">
                       <div className="flex items-center justify-center gap-1.5">
                         <Link
@@ -292,10 +344,79 @@ export default function AdminWidgetsPage() {
           </table>
         </div>
 
-        {/* Table Footer */}
         <div className="pt-2 text-xs text-neutral-400 font-medium">
-          Menampilkan {filteredWidgets.length} dari {widgets.length || 7} widget
+          Menampilkan {filteredWidgets.length} dari {widgets.length} definisi widget
         </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 4. ROW 3: MATRIKS WIDGET PER PACKAGE (READ-ONLY DARI BACKEND)  */}
+      {/* ============================================================== */}
+      <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[#24140b]">
+              Matriks Widget per Package (Database)
+            </h3>
+            <p className="text-[11px] text-neutral-400 mt-0.5">
+              Data read-only dari tabel package_widgets melalui endpoint GET /api/v1/packages.
+            </p>
+          </div>
+          <span className="text-xs text-neutral-400 font-medium">
+            {packages.length} package aktif
+          </span>
+        </div>
+
+        {loadingBackend ? (
+          <div className="border border-[#e5e0db] py-6 text-center text-xs text-neutral-400">
+            Memuat matriks widget dari server...
+          </div>
+        ) : backendWidgetKeys.length === 0 ? (
+          <div className="border border-[#e5e0db] py-6 text-center text-xs text-neutral-400">
+            Belum ada baris mapping di tabel <code className="font-mono">package_widgets</code> pada database saat ini.
+          </div>
+        ) : (
+          <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+            <table className="w-full text-center border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px]">
+                  <th className="py-2.5 px-3.5 text-left">Widget Key</th>
+                  {packages.map((pkg) => (
+                    <th key={pkg.id} className="py-2.5 px-3.5 text-center">
+                      {pkg.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e0db] bg-white">
+                {backendWidgetKeys.map((key) => (
+                  <tr key={key} className="hover:bg-[#faf7f3] transition-colors">
+                    <td className="py-2.5 px-3.5 text-left font-bold text-[#24140b]">
+                      {key}
+                    </td>
+                    {packages.map((pkg) => {
+                      const entry = (pkg.widgets || []).find(
+                        (w) => w.widget_key === key
+                      );
+                      const enabled = Boolean(entry?.is_enabled);
+                      return (
+                        <td key={pkg.id} className="py-2.5 px-3.5">
+                          {enabled ? (
+                            <span className="inline-flex items-center justify-center w-4 h-4 bg-[#24140b] text-white rounded-none text-[10px] font-bold">
+                              ✓
+                            </span>
+                          ) : (
+                            <span className="text-neutral-400">-</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

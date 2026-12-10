@@ -9,7 +9,7 @@ import { PartnerProvider } from "@/context/PartnerContext";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
   const [adminProfile, setAdminProfile] = React.useState({
     name: "Admin InviteU",
@@ -24,19 +24,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const savedRole = localStorage.getItem("inviteu_admin_role");
         const savedPhoto = localStorage.getItem("inviteu_admin_photo");
         setAdminProfile({
-          name: savedName || "Admin InviteU",
-          role: savedRole || "Administrator",
+          name: user?.name || savedName || "Admin InviteU",
+          role: savedRole || user?.email || "Administrator",
           photo: savedPhoto || null,
         });
       } catch {
-        // ignore
+        setAdminProfile({
+          name: user?.name || "Admin InviteU",
+          role: user?.email || "Administrator",
+          photo: null,
+        });
       }
     };
 
     loadProfile();
     window.addEventListener("inviteu_admin_profile_updated", loadProfile);
     return () => window.removeEventListener("inviteu_admin_profile_updated", loadProfile);
-  }, []);
+  }, [user?.name, user?.email]);
 
   // Menu Utama Admin persis sesuai contoh gambar
   const navigation = [

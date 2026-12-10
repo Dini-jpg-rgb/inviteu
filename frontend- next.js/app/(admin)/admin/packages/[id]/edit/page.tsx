@@ -1,36 +1,89 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
-  PackageItemData,
+  BackendPackageDTO,
+  getPackageByIdApi,
+  updatePackageApi,
+  updatePackageStatusApi,
+  listPublishedTemplatesApi,
+  listAdminTransactionsApi,
+  formatIDR,
+  formatNumberID,
+  formatDateTimeID,
+  mapAdminApiError,
+} from "@/lib/admin-api";
+import {
   PackageTierCode,
   DEFAULT_PACKAGE_DESCRIPTIONS,
-  getPackageById,
-  updatePackage,
   sortPackageTiers,
   formatAllowedTiersBullet,
   formatLockedTiersBullet,
-  formatTierTemplateLabel,
-  buildAccessibleTemplates,
+  getTierNumber,
 } from "../../data";
 
-const TIER_CHECKBOX_OPTIONS: { tier: PackageTierCode; subtitle: string }[] = [
-  { tier: "Tier 1", subtitle: "10 template" },
-  { tier: "Tier 2", subtitle: "20 template" },
-  { tier: "Tier 3", subtitle: "30 template" },
-];
+const PACKAGE_ACTIVITY_STORAGE_KEY = "inviteu_admin_package_activity_v1";
+
+function parseTierNumbersToCodes(tiers: number[] | null | undefined): PackageTierCode[] {
+  const mapped: PackageTierCode[] = [];
+  for (const t of tiers || []) {
+    if (t === 1) mapped.push("Tier 1");
+    else if (t === 2) mapped.push("Tier 2");
+    else if (t === 3) mapped.push("Tier 3");
+  }
+  return mapped.length > 0 ? sortPackageTiers(mapped) : ["Tier 1"];
+}
+
+function getHighestTierCode(tiers: PackageTierCode[]): PackageTierCode {
+  if (tiers.includes("Tier 3")) return "Tier 3";
+  if (tiers.includes("Tier 2")) return "Tier 2";
+  return "Tier 1";
+}
+
+function splitDescriptions(description: string | null | undefined): string[] {
+  if (!description || !description.trim()) return [];
+  const parts = description.includes("\n")
+    ? description.split("\n")
+    : description.split("•");
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+function pushLocalPackageActivity(title: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(PACKAGE_ACTIVITY_STORAGE_KEY);
+    const existing = raw ? JSON.parse(raw) : [];
+    const next = [
+      { title, time: `${formatDateTimeID(new Date().toISOString())} oleh Admin` },
+      ...(Array.isArray(existing) ? existing : []),
+    ].slice(0, 10);
+    localStorage.setItem(PACKAGE_ACTIVITY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
 
 export default function AdminEditPackagePage() {
   const router = useRouter();
   const params = useParams();
-  const rawId = (params?.id as string) || "pro";
+  const rawId = (params?.id as string) || "";
 
-  const [pkg, setPkg] = useState<PackageItemData | null>(null);
+  const [pkg, setPkg] = useState<BackendPackageDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [packageName, setPackageName] = useState("Package Basic");
+  const [activePartnerCount, setActivePartnerCount] = useState(0);
+  const [tierTemplateCounts, setTierTemplateCounts] = useState<Record<number, number>>({
+    1: 0,
+    2: 0,
+    3: 0,
+  });
+
+  const [packageName, setPackageName] = useState("");
   const [tierCode, setTierCode] = useState<PackageTierCode>("Tier 1");
   const [price, setPrice] = useState("150.000");
   const [status, setStatus] = useState<"Aktif" | "Nonaktif">("Aktif");
@@ -38,31 +91,87 @@ export default function AdminEditPackagePage() {
     ...DEFAULT_PACKAGE_DESCRIPTIONS,
   ]);
   const [quota, setQuota] = useState(10);
+  const [durationMonths, setDurationMonths] = useState(1);
   const [allowedTiers, setAllowedTiers] = useState<PackageTierCode[]>(["Tier 1"]);
 
-  useEffect(() => {
-    const data = getPackageById(rawId);
-    if (data) {
+  const loadData = useCallback(async () => {
+    if (!rawId) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [pkgRes, tplRes, txRes] = await Promise.allSettled([
+        getPackageByIdApi(rawId),
+        listPublishedTemplatesApi({ limit: 100 }),
+        listAdminTransactionsApi({ item_type: "package", limit: 100 }),
+      ]);
+
+      if (pkgRes.status === "rejected") {
+        throw pkgRes.reason;
+      }
+
+      const data = pkgRes.value;
       setPkg(data);
-      setPackageName(`Package ${data.name}`);
-      setTierCode(data.tierCode);
-      setPrice(data.rawPrice.toLocaleString("id-ID"));
-      setStatus(data.status);
+      setPackageName(data.name);
+
+      const parsedTiers = parseTierNumbersToCodes(data.allowed_template_tiers);
+      setAllowedTiers(parsedTiers);
+      setTierCode(getHighestTierCode(parsedTiers));
+
+      const numericPrice = Math.round(Number(data.price) || 0);
+      setPrice(formatNumberID(numericPrice));
+      setStatus("Aktif");
+
+      const parsedDesc = splitDescriptions(data.description);
       setDescriptions(
-        data.descriptions && data.descriptions.length > 0
-          ? [...data.descriptions]
-          : [...DEFAULT_PACKAGE_DESCRIPTIONS]
+        parsedDesc.length > 0 ? parsedDesc : [""]
       );
-      setQuota(data.quota);
-      setAllowedTiers(
-        data.allowedTiers && data.allowedTiers.length > 0
-          ? sortPackageTiers(data.allowedTiers)
-          : ["Tier 1"]
+      setQuota(Number(data.invitation_quota) || 0);
+      setDurationMonths(Number(data.duration_months) || 1);
+
+      if (tplRes.status === "fulfilled") {
+        const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
+        for (const t of tplRes.value.templates) {
+          if (t.tier === 1 || t.tier === 2 || t.tier === 3) {
+            counts[t.tier] += 1;
+          }
+        }
+        setTierTemplateCounts(counts);
+      }
+
+      if (txRes.status === "fulfilled") {
+        const paidPartnerIds = new Set<number>();
+        const lowerName = data.name.trim().toLowerCase();
+        for (const tx of txRes.value.transactions) {
+          if (tx.status.toLowerCase() !== "paid") continue;
+          const matched = (tx.items || []).some(
+            (item) =>
+              item.item_type === "package" &&
+              (item.item_reference_id === data.id ||
+                item.item_name.trim().toLowerCase() === lowerName)
+          );
+          if (matched && tx.partner?.id) {
+            paidPartnerIds.add(tx.partner.id);
+          }
+        }
+        setActivePartnerCount(paidPartnerIds.size);
+      }
+    } catch (err) {
+      setErrorMsg(
+        mapAdminApiError(
+          err,
+          "Package tidak ditemukan atau sedang berstatus nonaktif."
+        )
       );
+    } finally {
+      setLoading(false);
     }
   }, [rawId]);
 
-  if (!pkg) {
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (loading) {
     return (
       <div className="p-8 text-center text-xs text-neutral-500">
         Memuat form edit package...
@@ -70,18 +179,43 @@ export default function AdminEditPackagePage() {
     );
   }
 
+  if (errorMsg || !pkg) {
+    return (
+      <div className="max-w-[1400px] mx-auto space-y-4 pb-12 text-[#24140b]">
+        <div className="bg-white border border-[#e5e0db] rounded-none p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-[#24140b]">
+            {errorMsg || "Package tidak ditemukan."}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/admin/packages")}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] cursor-pointer"
+          >
+            Kembali ke Daftar Package
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const toggleTier = (tier: PackageTierCode) => {
     if (allowedTiers.includes(tier)) {
       if (allowedTiers.length > 1) {
-        setAllowedTiers(sortPackageTiers(allowedTiers.filter((t) => t !== tier)));
+        const next = sortPackageTiers(allowedTiers.filter((t) => t !== tier));
+        setAllowedTiers(next);
+        setTierCode(getHighestTierCode(next));
       }
     } else {
-      setAllowedTiers(sortPackageTiers([...allowedTiers, tier]));
+      const next = sortPackageTiers([...allowedTiers, tier]);
+      setAllowedTiers(next);
+      setTierCode(getHighestTierCode(next));
     }
   };
 
   const handleDescriptionChange = (index: number, value: string) => {
-    setDescriptions((prev) => prev.map((item, idx) => (idx === index ? value : item)));
+    setDescriptions((prev) =>
+      prev.map((item, idx) => (idx === index ? value : item))
+    );
   };
 
   const handleAddDescription = () => {
@@ -95,89 +229,98 @@ export default function AdminEditPackagePage() {
     });
   };
 
-  const handleSave = () => {
-    const numericPrice = parseInt(price.replace(/\D/g, ""), 10) || pkg.rawPrice;
-    const cleanName = packageName.replace(/^Package\s+/i, "").trim() || pkg.name;
+  const handleSave = async () => {
+    if (isSaving) return;
+
+    const cleanName = packageName.trim();
+    if (!cleanName) {
+      showAppToast({
+        title: "Nama package wajib diisi",
+        subtitle: "Silakan masukkan nama package yang valid.",
+        variant: "warning",
+      });
+      return;
+    }
+
+    const numericPrice = parseInt(price.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      showAppToast({
+        title: "Harga tidak valid",
+        subtitle: "Masukkan nominal harga berupa angka >= 0.",
+        variant: "warning",
+      });
+      return;
+    }
+
+    const quotaVal = Math.max(0, Number(quota) || 0);
+    const durationVal = Math.max(1, Number(durationMonths) || 1);
     const sortedTiers = sortPackageTiers(allowedTiers);
+    const tierNumbers = sortedTiers.map(getTierNumber);
     const cleanedDescriptions = descriptions
       .map((d) => d.trim())
       .filter((d) => d.length > 0);
-    const finalDescriptions =
-      cleanedDescriptions.length > 0
-        ? cleanedDescriptions
-        : [...DEFAULT_PACKAGE_DESCRIPTIONS];
+    const descriptionPayload =
+      cleanedDescriptions.length > 0 ? cleanedDescriptions.join(" • ") : null;
 
-    const changedParts: string[] = [];
-    if (numericPrice !== pkg.rawPrice) {
-      changedParts.push(`harga menjadi Rp ${numericPrice.toLocaleString("id-ID")}`);
-    }
-    if ((Number(quota) || 1) !== pkg.quota) {
-      changedParts.push(`quota menjadi ${Number(quota) || 1} invitation`);
-    }
-    if (tierCode !== pkg.tierCode) {
-      changedParts.push(`kode tier menjadi ${tierCode}`);
-    }
-    if (sortedTiers.join(",") !== (pkg.allowedTiers || []).join(",")) {
-      changedParts.push(`akses ${formatAllowedTiersBullet(sortedTiers, false)}`);
-    }
-    if (finalDescriptions.join("|") !== (pkg.descriptions || []).join("|")) {
-      changedParts.push("deskripsi package");
-    }
+    setIsSaving(true);
+    try {
+      await updatePackageApi(pkg.id, {
+        name: cleanName,
+        description: descriptionPayload,
+        price: String(numericPrice),
+        invitation_quota: quotaVal,
+        duration_months: durationVal,
+        allowed_template_tiers: tierNumbers,
+      });
 
-    const changeSummaryTitle =
-      changedParts.length > 0
-        ? `Package ${cleanName}: ${changedParts.join(", ")} diperbarui`
-        : `Detail package ${cleanName} diperbarui`;
+      if (status === "Nonaktif") {
+        await updatePackageStatusApi(pkg.id, "inactive");
+      }
 
-    const updated: PackageItemData = {
-      ...pkg,
-      name: cleanName,
-      tierCode,
-      accessLevel: tierCode,
-      accessLevelSubtitle: formatAllowedTiersBullet(sortedTiers, false),
-      priceText: `Rp ${numericPrice.toLocaleString("id-ID")}`,
-      rawPrice: numericPrice,
-      pricePerUnit: `Rp ${Math.round(numericPrice / (quota || 1)).toLocaleString("id-ID")} / undangan`,
-      status,
-      descriptions: finalDescriptions,
-      description: finalDescriptions.join(" • "),
-      quota: Number(quota) || 1,
-      tierTemplateLabel: formatTierTemplateLabel(sortedTiers),
-      allowedTiers: sortedTiers,
-      accessibleTemplates: buildAccessibleTemplates(sortedTiers),
-      updatedAt: "Baru saja",
-      history: [
-        {
-          title: changeSummaryTitle,
-          time: "Baru saja oleh Admin InviteU",
-        },
-        ...pkg.history,
-      ],
-    };
+      pushLocalPackageActivity(
+        `Package ${cleanName} diperbarui (${formatIDR(numericPrice)}, ${quotaVal} kuota, ${durationVal} bulan)`
+      );
 
-    updatePackage(updated);
-    showAppToast({
-      title: "Perubahan package berhasil disimpan",
-      subtitle: `Package ${cleanName} (${tierCode}) · Rp ${numericPrice.toLocaleString("id-ID")} telah diperbarui`,
-      variant: "success",
-    });
+      showAppToast({
+        title: "Perubahan package berhasil disimpan",
+        subtitle: `${cleanName} · ${formatIDR(numericPrice)} · ${quotaVal} kuota telah tersimpan di database`,
+        variant: "success",
+      });
 
-    setTimeout(() => {
-      router.push(`/admin/packages/${pkg.id}`);
-    }, 600);
+      if (status === "Nonaktif") {
+        router.push("/admin/packages");
+      } else {
+        router.push(`/admin/packages/${pkg.id}`);
+      }
+    } catch (err) {
+      showAppToast({
+        title: "Gagal menyimpan perubahan package",
+        subtitle: mapAdminApiError(err, "Periksa kembali data dan coba lagi."),
+        variant: "danger",
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const displayName = packageName.replace(/^Package\s+/i, "").trim() || pkg.name;
+  const displayName = packageName.trim() || pkg.name;
   const numericPreviewPrice = parseInt(price.replace(/\D/g, ""), 10);
-  const formattedPreviewPrice = Number.isFinite(numericPreviewPrice) && numericPreviewPrice > 0
-    ? `Rp ${numericPreviewPrice.toLocaleString("id-ID")}`
-    : `Rp ${pkg.rawPrice.toLocaleString("id-ID")}`;
+  const formattedPreviewPrice =
+    Number.isFinite(numericPreviewPrice) && numericPreviewPrice >= 0
+      ? formatIDR(numericPreviewPrice)
+      : formatIDR(pkg.price);
 
   const allowedBullet = formatAllowedTiersBullet(allowedTiers, false);
   const lockedBullet = formatLockedTiersBullet(allowedTiers, false);
   const previewDescriptions = descriptions
     .map((d) => d.trim())
     .filter((d) => d.length > 0);
+
+  const tierCheckboxOptions: { tier: PackageTierCode; subtitle: string }[] = [
+    { tier: "Tier 1", subtitle: `${tierTemplateCounts[1]} template terpublikasi` },
+    { tier: "Tier 2", subtitle: `${tierTemplateCounts[2]} template terpublikasi` },
+    { tier: "Tier 3", subtitle: `${tierTemplateCounts[3]} template terpublikasi` },
+  ];
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
@@ -197,17 +340,11 @@ export default function AdminEditPackagePage() {
       {/* 2. TWO MAIN COLUMNS: FORM (65%) & SIDEBAR PREVIEW (35%)       */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
-        {/* ============================================================ */}
-        {/* LEFT COLUMN: 8 of 12 cols (~65%)                             */}
-        {/* ============================================================ */}
         <div className="lg:col-span-8 space-y-3.5 sm:space-y-4">
           {/* Card 1: Informasi dasar */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-4">
-            <h3 className="text-sm font-bold text-[#24140b]">
-              Informasi dasar
-            </h3>
+            <h3 className="text-sm font-bold text-[#24140b]">Informasi dasar</h3>
 
-            {/* Row 1: Nama package & Kode tier */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1">
@@ -223,21 +360,17 @@ export default function AdminEditPackagePage() {
 
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1">
-                  Kode tier
+                  Level tier tertinggi
                 </label>
-                <select
+                <input
+                  type="text"
+                  readOnly
                   value={tierCode}
-                  onChange={(e) => setTierCode(e.target.value as PackageTierCode)}
-                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638] bg-white cursor-pointer"
-                >
-                  <option value="Tier 1">Tier 1</option>
-                  <option value="Tier 2">Tier 2</option>
-                  <option value="Tier 3">Tier 3</option>
-                </select>
+                  className="w-full border border-[#e5e0db] bg-[#faf7f3] rounded-none px-3 py-2 text-xs font-semibold text-neutral-600 focus:outline-none"
+                />
               </div>
             </div>
 
-            {/* Row 2: Harga (IDR) & Status */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1">
@@ -246,7 +379,10 @@ export default function AdminEditPackagePage() {
                 <input
                   type="text"
                   value={price}
-                  onChange={(e) => setPrice(e.target.value)}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    setPrice(digits ? formatNumberID(Number(digits)) : "");
+                  }}
                   className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638]"
                 />
               </div>
@@ -266,7 +402,7 @@ export default function AdminEditPackagePage() {
               </div>
             </div>
 
-            {/* Row 3: Deskripsi (multi-field + tambah field) */}
+            {/* Deskripsi */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-[#24140b] block">
@@ -308,31 +444,47 @@ export default function AdminEditPackagePage() {
                 ))}
               </div>
               <span className="text-[11px] text-neutral-400 block font-normal">
-                Setiap baris deskripsi akan tampil sebagai poin keuntungan di kartu package Partner.
+                Setiap baris deskripsi akan disimpan dan tampil sebagai poin keuntungan di kartu package Partner.
               </span>
             </div>
           </div>
 
           {/* Card 2: Batasan */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-3">
-            <h3 className="text-sm font-bold text-[#24140b]">
-              Batasan
-            </h3>
+            <h3 className="text-sm font-bold text-[#24140b]">Batasan</h3>
 
-            <div>
-              <label className="text-xs font-bold text-[#24140b] block mb-1">
-                Quota invitation (jumlah publish)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={quota}
-                onChange={(e) => setQuota(Number(e.target.value))}
-                className="w-full max-w-sm border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638]"
-              />
-              <span className="text-[11px] text-neutral-400 block mt-1.5 font-normal">
-                Quota berkurang 1 saat invitation pertama kali dipublish.
-              </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Quota invitation (jumlah publish)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={quota}
+                  onChange={(e) => setQuota(Number(e.target.value))}
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                />
+                <span className="text-[11px] text-neutral-400 block mt-1.5 font-normal">
+                  Quota berkurang 1 saat invitation pertama kali dipublish.
+                </span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Durasi aktif (bulan)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={durationMonths}
+                  onChange={(e) => setDurationMonths(Number(e.target.value))}
+                  className="w-full border border-[#e5e0db] rounded-none px-3 py-2 text-xs font-semibold text-[#24140b] focus:outline-none focus:border-[#f5a638]"
+                />
+                <span className="text-[11px] text-neutral-400 block mt-1.5 font-normal">
+                  Masa aktif undangan setelah dipublikasikan (minimal 1 bulan).
+                </span>
+              </div>
             </div>
           </div>
 
@@ -343,7 +495,7 @@ export default function AdminEditPackagePage() {
             </h3>
 
             <div className="space-y-2">
-              {TIER_CHECKBOX_OPTIONS.map((item) => {
+              {tierCheckboxOptions.map((item) => {
                 const isChecked = allowedTiers.includes(item.tier);
                 return (
                   <div
@@ -375,11 +527,8 @@ export default function AdminEditPackagePage() {
           </div>
         </div>
 
-        {/* ============================================================ */}
-        {/* RIGHT COLUMN: 4 of 12 cols (~35%)                            */}
-        {/* ============================================================ */}
+        {/* RIGHT COLUMN */}
         <div className="lg:col-span-4 space-y-3.5 sm:space-y-4">
-          {/* Card 1: Pratinjau untuk Partner (Exact Partner Card Design) */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-3">
             <h3 className="text-sm font-bold text-[#24140b]">
               Pratinjau untuk Partner
@@ -419,14 +568,13 @@ export default function AdminEditPackagePage() {
                       {quota || 0}
                     </span>
                     <span className="text-[11px] text-[#7c6f65] font-normal">
-                      quota publish
+                      quota publish · {durationMonths || 1} bulan
                     </span>
                   </div>
 
                   <div className="border-t border-[#ece3d8] my-4" />
 
                   <ul className="space-y-2.5 text-xs">
-                    {/* First checkmark: Tier yang bisa dipakai */}
                     <li className="flex items-start gap-2.5 text-[#24140b]">
                       <span className="text-xs font-bold leading-snug shrink-0 text-[#24140b]">
                         ✓
@@ -434,7 +582,6 @@ export default function AdminEditPackagePage() {
                       <span className="leading-snug">{allowedBullet}</span>
                     </li>
 
-                    {/* Locked tiers preview bullet when not all 3 tiers checked */}
                     {lockedBullet && (
                       <li className="flex items-start gap-2.5 text-[#9a9087]">
                         <span className="text-xs font-bold leading-snug shrink-0 text-[#b0a69d]">
@@ -444,7 +591,6 @@ export default function AdminEditPackagePage() {
                       </li>
                     )}
 
-                    {/* Dynamic description bullets */}
                     {previewDescriptions.map((desc, idx) => (
                       <li key={idx} className="flex items-start gap-2.5 text-[#24140b]">
                         <span className="text-xs font-bold leading-snug shrink-0 text-[#24140b]">
@@ -474,7 +620,6 @@ export default function AdminEditPackagePage() {
             </div>
           </div>
 
-          {/* Card 2: Dampak perubahan */}
           <div className="bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none space-y-2">
             <h3 className="text-sm font-bold text-[#24140b] mb-3">
               Dampak perubahan
@@ -482,25 +627,31 @@ export default function AdminEditPackagePage() {
 
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between py-1.5 border-b border-neutral-100">
-                <span className="text-neutral-500">Partner aktif memakai package ini</span>
+                <span className="text-neutral-500">
+                  Partner aktif memakai package ini
+                </span>
                 <span className="font-bold text-[#24140b]">
-                  {pkg.id === "pro" ? 5 : pkg.activePartners}
+                  {activePartnerCount}
                 </span>
               </div>
 
               <div className="flex items-center justify-between py-1.5 border-b border-neutral-100">
-                <span className="text-neutral-500">Transaksi tercatat tidak berubah</span>
+                <span className="text-neutral-500">
+                  Transaksi tercatat tidak berubah
+                </span>
                 <span className="font-bold text-[#24140b]">Ya</span>
               </div>
 
               <div className="flex items-center justify-between py-1.5 border-b border-neutral-100">
                 <span className="text-neutral-500">Berlaku untuk</span>
-                <span className="font-bold text-[#24140b]">Pembelian berikutnya</span>
+                <span className="font-bold text-[#24140b]">
+                  Pembelian berikutnya
+                </span>
               </div>
 
               <div className="flex items-center justify-between py-1.5">
-                <span className="text-neutral-500">Terakhir diubah</span>
-                <span className="font-bold text-[#24140b]">{pkg.updatedAt}</span>
+                <span className="text-neutral-500">ID Package</span>
+                <span className="font-bold text-[#24140b]">#{pkg.id}</span>
               </div>
             </div>
           </div>
@@ -512,7 +663,7 @@ export default function AdminEditPackagePage() {
       {/* ============================================================== */}
       <div className="bg-white border border-[#e5e0db] rounded-none p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-none">
         <span className="text-xs text-neutral-400 font-medium">
-          Ada perubahan yang belum disimpan.
+          Perubahan akan langsung disimpan ke server saat tombol simpan diklik.
         </span>
 
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
@@ -525,10 +676,11 @@ export default function AdminEditPackagePage() {
 
           <button
             type="button"
-            onClick={handleSave}
-            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] font-bold text-xs px-5 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer"
+            disabled={isSaving}
+            onClick={() => void handleSave()}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] font-bold text-xs px-5 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
           >
-            Simpan Perubahan
+            {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
           </button>
         </div>
       </div>

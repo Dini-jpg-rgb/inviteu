@@ -1,77 +1,275 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
-  AddonItemData,
-  AddonStatus,
-  formatRupiah,
-  getAddonById,
-  updateAddon,
-} from "../data";
+  BackendAddonDTO,
+  AdminTransactionDTO,
+  getAdminAddonByIdApi,
+  listAdminAddonsApi,
+  updateAdminAddonStatusApi,
+  listAdminTransactionsApi,
+  formatIDR,
+  formatIDRCompact,
+  formatDateID,
+  mapAdminApiError,
+} from "@/lib/admin-api";
+
+interface LocalAddonUiMeta {
+  formats: string[];
+  maxSizeMb: number;
+  maxDurationSec: number;
+  maxVideosPerInvitation: number;
+  videoSource: string;
+  partnerTermsText: string;
+}
+
+const ADDON_META_STORAGE_KEY = "inviteu_admin_addon_meta_v1";
+
+const DEFAULT_VIDEO_META: LocalAddonUiMeta = {
+  formats: ["MP4", "MOV"],
+  maxSizeMb: 50,
+  maxDurationSec: 60,
+  maxVideosPerInvitation: 1,
+  videoSource: "Unggah file",
+  partnerTermsText: "Video maksimal 60 detik dan 50 MB, format MP4 atau MOV.",
+};
+
+function readAddonUiMeta(addonId: number): LocalAddonUiMeta {
+  if (typeof window === "undefined") return DEFAULT_VIDEO_META;
+  try {
+    const raw = localStorage.getItem(ADDON_META_STORAGE_KEY);
+    if (!raw) return DEFAULT_VIDEO_META;
+    const map = JSON.parse(raw) as Record<string, Partial<LocalAddonUiMeta>>;
+    const entry = map[String(addonId)];
+    if (!entry) return DEFAULT_VIDEO_META;
+    return { ...DEFAULT_VIDEO_META, ...entry };
+  } catch {
+    return DEFAULT_VIDEO_META;
+  }
+}
+
+function isWithinLast30Days(iso: string): boolean {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return false;
+  return ts >= Date.now() - 30 * 24 * 60 * 60 * 1000;
+}
 
 export default function AdminAddonDetailPage() {
   const params = useParams();
-  const rawId = (params?.id as string) || "video-greeting";
+  const router = useRouter();
+  const rawId = (params?.id as string) || "";
 
-  const [addon, setAddon] = useState<AddonItemData | null>(null);
+  const [addon, setAddon] = useState<BackendAddonDTO | null>(null);
+  const [statusLabel, setStatusLabel] = useState<"Aktif" | "Nonaktif">("Aktif");
+  const [uiMeta, setUiMeta] = useState<LocalAddonUiMeta>(DEFAULT_VIDEO_META);
+  const [sold30Days, setSold30Days] = useState(0);
+  const [revenueTotal, setRevenueTotal] = useState(0);
+  const [recentPurchases, setRecentPurchases] = useState<
+    {
+      orderId: string;
+      partner: string;
+      invitation: string;
+      nominal: string;
+      statusDetail: "Berhasil" | "Menunggu" | "Gagal";
+      date: string;
+    }[]
+  >([]);
+
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
   const [deactivateReason, setDeactivateReason] = useState("");
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
-  const loadAddon = () => {
-    setAddon(getAddonById(rawId));
-  };
+  const loadAddon = useCallback(async () => {
+    if (!rawId) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      let resolved: BackendAddonDTO | null = null;
+      if (/^\d+$/.test(rawId)) {
+        resolved = await getAdminAddonByIdApi(rawId);
+      } else {
+        const all = await listAdminAddonsApi();
+        resolved =
+          all.find((a) => a.slug.toLowerCase() === rawId.toLowerCase()) || null;
+        if (!resolved) {
+          throw new Error("Add-on tidak ditemukan di server.");
+        }
+      }
 
-  useEffect(() => {
-    loadAddon();
-    window.addEventListener("inviteu_admin_addons_updated", loadAddon);
-    return () => {
-      window.removeEventListener("inviteu_admin_addons_updated", loadAddon);
-    };
+      setAddon(resolved);
+      setStatusLabel(
+        resolved.status.toLowerCase() === "active" ? "Aktif" : "Nonaktif"
+      );
+      setUiMeta(readAddonUiMeta(resolved.id));
+
+      // Fetch real addon transactions to calculate stats for this addon
+      try {
+        const txRes = await listAdminTransactionsApi({
+          item_type: "addon",
+          limit: 100,
+        });
+        const lowerName = resolved.name.trim().toLowerCase();
+        const matching: AdminTransactionDTO[] = txRes.transactions.filter((tx) =>
+          (tx.items || []).some(
+            (item) =>
+              item.item_type === "addon" &&
+              (item.item_reference_id === resolved!.id ||
+                item.item_name.trim().toLowerCase() === lowerName)
+          )
+        );
+
+        let sold = 0;
+        let rev = 0;
+        for (const tx of matching) {
+          if (tx.status.toLowerCase() !== "paid") continue;
+          const paidDate = tx.payment?.paid_at || tx.created_at;
+          for (const item of tx.items || []) {
+            if (
+              item.item_type === "addon" &&
+              (item.item_reference_id === resolved!.id ||
+                item.item_name.trim().toLowerCase() === lowerName)
+            ) {
+              rev += Number(item.subtotal) || 0;
+              if (isWithinLast30Days(paidDate)) {
+                sold += item.quantity || 1;
+              }
+            }
+          }
+        }
+
+        setSold30Days(sold);
+        setRevenueTotal(rev);
+        setRecentPurchases(
+          matching.slice(0, 6).map((tx) => {
+            const matchedItem = (tx.items || []).find(
+              (item) =>
+                item.item_type === "addon" &&
+                (item.item_reference_id === resolved!.id ||
+                  item.item_name.trim().toLowerCase() === lowerName)
+            );
+            const s = tx.status.toLowerCase();
+            const statusDetail: "Berhasil" | "Menunggu" | "Gagal" =
+              s === "paid" ? "Berhasil" : s === "pending" ? "Menunggu" : "Gagal";
+            return {
+              orderId: tx.order_number,
+              partner: tx.partner?.name || "Partner",
+              invitation: matchedItem?.invitation_id
+                ? `Undangan #${matchedItem.invitation_id}`
+                : matchedItem?.item_name || resolved!.name,
+              nominal: formatIDR(matchedItem?.subtotal ?? tx.total),
+              statusDetail,
+              date: formatDateID(tx.created_at),
+            };
+          })
+        );
+      } catch {
+        setSold30Days(0);
+        setRevenueTotal(0);
+        setRecentPurchases([]);
+      }
+    } catch (err) {
+      setErrorMsg(
+        mapAdminApiError(
+          err,
+          "Add-on tidak ditemukan atau sedang berstatus nonaktif di server."
+        )
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [rawId]);
 
-  if (!addon) {
+  useEffect(() => {
+    void loadAddon();
+  }, [loadAddon]);
+
+  if (loading) {
     return (
       <div className="p-8 text-center text-xs text-neutral-500">
-        Memuat detail add-on...
+        Memuat detail add-on dari server...
       </div>
     );
   }
 
-  const isActive = addon.status === "Aktif";
+  if (errorMsg || !addon) {
+    return (
+      <div className="max-w-[1400px] mx-auto space-y-4 pb-12 text-[#24140b]">
+        <div className="bg-white border border-[#e5e0db] rounded-none p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-[#24140b]">
+            {errorMsg || "Add-on tidak ditemukan."}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/admin/add-on")}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] cursor-pointer"
+          >
+            Kembali ke Daftar Add-on
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  const handleConfirmToggleStatus = () => {
-    const nextStatus: AddonStatus = isActive ? "Nonaktif" : "Aktif";
-    const updated: AddonItemData = {
-      ...addon,
-      status: nextStatus,
-      lastModified: "Hari ini",
-    };
-    updateAddon(updated);
-    setAddon(updated);
-    setIsDeactivateModalOpen(false);
-    setIsActivateModalOpen(false);
-    setDeactivateReason("");
-    showAppToast({
-      title:
-        nextStatus === "Nonaktif"
-          ? `Add-on ${addon.name} dinonaktifkan`
-          : `Add-on ${addon.name} diaktifkan kembali`,
-      subtitle:
-        nextStatus === "Nonaktif"
-          ? "Add-on tidak lagi ditawarkan pada pembelian undangan baru"
-          : "Add-on kini kembali tersedia untuk dibeli oleh Partner",
-      variant: nextStatus === "Nonaktif" ? "warning" : "success",
-    });
+  const isActive = statusLabel === "Aktif";
+  const numericPrice = Math.round(Number(addon.price) || 0);
+  const billingLabel =
+    addon.billing_type === "one_time"
+      ? "Sekali bayar (per invitation)"
+      : addon.billing_type === "monthly"
+      ? "Bulanan"
+      : addon.billing_type === "yearly"
+      ? "Tahunan"
+      : addon.billing_type;
+
+  const handleConfirmToggleStatus = async () => {
+    if (isUpdatingStatus) return;
+    const nextBackendStatus: "active" | "inactive" = isActive
+      ? "inactive"
+      : "active";
+
+    setIsUpdatingStatus(true);
+    try {
+      await updateAdminAddonStatusApi(addon.id, nextBackendStatus);
+      const nextLabel: "Aktif" | "Nonaktif" = isActive ? "Nonaktif" : "Aktif";
+      setStatusLabel(nextLabel);
+      setIsDeactivateModalOpen(false);
+      setIsActivateModalOpen(false);
+      setDeactivateReason("");
+      showAppToast({
+        title:
+          nextLabel === "Nonaktif"
+            ? `Add-on ${addon.name} dinonaktifkan`
+            : `Add-on ${addon.name} diaktifkan kembali`,
+        subtitle:
+          nextLabel === "Nonaktif"
+            ? "Add-on tidak lagi ditawarkan pada pembelian undangan baru"
+            : "Add-on kini kembali tersedia untuk dibeli oleh Partner",
+        variant: nextLabel === "Nonaktif" ? "warning" : "success",
+      });
+    } catch (err) {
+      showAppToast({
+        title: "Gagal mengubah status add-on",
+        subtitle: mapAdminApiError(
+          err,
+          "Terjadi kesalahan saat menyimpan status add-on."
+        ),
+        variant: "danger",
+      });
+    } finally {
+      setIsUpdatingStatus(false);
+    }
   };
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER (Title, Add-on + Aktif Badges, 3 Action Buttons) */}
+      {/* 1. TOP HEADER                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5 pb-0.5">
         <div>
@@ -94,16 +292,16 @@ export default function AdminAddonDetailPage() {
                     : "bg-neutral-200 text-neutral-700"
                 }`}
               >
-                {addon.status}
+                {statusLabel}
               </span>
             </div>
           </div>
           <p className="text-xs text-[#8c827a] font-normal mt-1">
-            {addon.detailSubtitle}
+            {addon.description?.trim() ||
+              `Add-on tipe ${addon.addon_type} (${addon.slug}) · ${billingLabel}`}
           </p>
         </div>
 
-        {/* Action Buttons: Kembali | Nonaktifkan (Red) | Edit Add-on (Orange) */}
         <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
           <Link
             href="/admin/add-on"
@@ -140,13 +338,13 @@ export default function AdminAddonDetailPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 2. ROW 1: 3 METRIC CARDS (Matches Gambar 3 3-of-4 width)       */}
+      {/* 2. ROW 1: 3 METRIC CARDS                                       */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
         <div className="bg-white border border-[#e5e0db] rounded-none p-4">
           <span className="text-xs text-[#5e544d] font-normal block">Harga</span>
           <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-            {formatRupiah(addon.price)}
+            {formatIDR(numericPrice)}
           </div>
         </div>
 
@@ -155,7 +353,7 @@ export default function AdminAddonDetailPage() {
             Terjual (30 hari)
           </span>
           <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-            {addon.sold30Days}
+            {sold30Days}
           </div>
         </div>
 
@@ -164,16 +362,15 @@ export default function AdminAddonDetailPage() {
             Pendapatan
           </span>
           <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
-            {addon.revenueLabel}
+            {formatIDRCompact(revenueTotal)}
           </div>
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 3. ROW 2: INFORMASI ADD-ON (7 cols) & ALUR ADD-ON (5 cols)     */}
+      {/* 3. ROW 2: INFORMASI ADD-ON & ALUR ADD-ON                       */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-        {/* Left: Informasi add-on */}
         <div className="lg:col-span-6 bg-white border border-[#e5e0db] rounded-none p-5">
           <h2 className="text-sm font-bold text-[#24140b] mb-3">
             Informasi add-on
@@ -185,36 +382,34 @@ export default function AdminAddonDetailPage() {
               <span className="font-bold text-[#24140b]">{addon.name}</span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-[#5e544d]">Section di builder</span>
+              <span className="text-[#5e544d]">Slug / ID</span>
               <span className="font-bold text-[#24140b]">
-                {addon.sectionInBuilder}
+                {addon.slug} (#{addon.id})
+              </span>
+            </div>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <span className="text-[#5e544d]">Tipe & Billing</span>
+              <span className="font-bold text-[#24140b]">
+                {addon.addon_type} · {billingLabel}
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Harga</span>
               <span className="font-bold text-[#24140b]">
-                {formatRupiah(addon.price)}
+                {formatIDR(numericPrice)}
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Status</span>
-              <span className="font-bold text-[#24140b]">{addon.status}</span>
-            </div>
-            <div className="py-3 flex items-center justify-between gap-4">
-              <span className="text-[#5e544d]">Terakhir diubah</span>
-              <span className="font-bold text-[#24140b]">
-                {addon.lastModified}
-              </span>
+              <span className="font-bold text-[#24140b]">{statusLabel}</span>
             </div>
           </div>
         </div>
 
-        {/* Right: Alur add-on (4-Step Vertical Stepper) */}
         <div className="lg:col-span-6 bg-white border border-[#e5e0db] rounded-none p-5">
           <h2 className="text-sm font-bold text-[#24140b] mb-4">Alur add-on</h2>
 
           <div className="relative pl-1 space-y-5">
-            {/* Vertical Connecting Line */}
             <div className="absolute left-[15px] top-3 bottom-3 w-[1.5px] bg-[#d9d2cb]" />
 
             {[
@@ -243,10 +438,9 @@ export default function AdminAddonDetailPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 4. ROW 3: KETENTUAN PENGGUNAAN (8 cols) & PEMBELIAN TERBARU    */}
+      {/* 4. ROW 3: KETENTUAN PENGGUNAAN & PEMBELIAN TERBARU             */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-        {/* Left: Ketentuan penggunaan */}
         <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-5">
           <h2 className="text-sm font-bold text-[#24140b] mb-3">
             Ketentuan penggunaan
@@ -256,95 +450,99 @@ export default function AdminAddonDetailPage() {
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Format video</span>
               <span className="font-bold text-[#24140b]">
-                {addon.formats.join(", ")}
+                {uiMeta.formats.join(", ")}
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Ukuran maksimum</span>
               <span className="font-bold text-[#24140b]">
-                {addon.maxSizeMb} MB
+                {uiMeta.maxSizeMb} MB
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Durasi maksimum</span>
               <span className="font-bold text-[#24140b]">
-                {addon.maxDurationSec} detik
+                {uiMeta.maxDurationSec} detik
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Jumlah video</span>
               <span className="font-bold text-[#24140b]">
-                {addon.maxVideosPerInvitation} per invitation
+                {uiMeta.maxVideosPerInvitation} per invitation
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Sumber video</span>
               <span className="font-bold text-[#24140b]">
-                {addon.videoSource}
+                {uiMeta.videoSource}
               </span>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[#5e544d]">Berlaku untuk</span>
               <span className="font-bold text-[#24140b]">
-                {addon.appliesTo}
+                Invitation yang membeli add-on
               </span>
             </div>
           </div>
         </div>
 
-        {/* Right: Pembelian terbaru */}
         <div className="lg:col-span-4 bg-white border border-[#e5e0db] rounded-none p-5">
           <h2 className="text-sm font-bold text-[#24140b] mb-3">
             Pembelian terbaru
           </h2>
 
-          <div className="divide-y divide-[#e5e0db]">
-            {addon.recentPurchases.map((trx) => {
-              const isSuccess = trx.statusDetail === "Berhasil";
-              const isPending = trx.statusDetail === "Menunggu";
-              return (
-                <div
-                  key={trx.orderId}
-                  className="py-3.5 first:pt-1 flex items-start justify-between gap-3"
-                >
-                  <div>
-                    <div className="text-xs font-bold text-[#24140b]">
-                      {trx.partner}
+          {recentPurchases.length === 0 ? (
+            <p className="text-xs text-[#8c827a] py-6 text-center">
+              Belum ada pembelian untuk add-on ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#e5e0db]">
+              {recentPurchases.map((trx) => {
+                const isSuccess = trx.statusDetail === "Berhasil";
+                const isPending = trx.statusDetail === "Menunggu";
+                return (
+                  <div
+                    key={trx.orderId}
+                    className="py-3.5 first:pt-1 flex items-start justify-between gap-3"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-[#24140b]">
+                        {trx.partner}
+                      </div>
+                      <div className="text-[11px] text-[#5e544d] mt-0.5">
+                        {trx.invitation} - {trx.nominal}
+                      </div>
+                      <div className="text-[10px] text-[#8c827a] mt-0.5">
+                        {trx.date}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[#5e544d] mt-0.5">
-                      {trx.invitation} - {trx.nominal}
-                    </div>
-                    <div className="text-[10px] text-[#8c827a] mt-0.5">
-                      {trx.date}
-                    </div>
-                  </div>
 
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#24140b] shrink-0">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isSuccess
-                          ? "bg-[#15803d]"
-                          : isPending
-                          ? "bg-[#f5a638]"
-                          : "bg-[#dc2626]"
-                      }`}
-                    />
-                    {trx.statusDetail}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#24140b] shrink-0">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isSuccess
+                            ? "bg-[#15803d]"
+                            : isPending
+                            ? "bg-[#f5a638]"
+                            : "bg-[#dc2626]"
+                        }`}
+                      />
+                      {trx.statusDetail}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 5. MODAL NONAKTIFKAN ADD-ON (GAMBAR 1)                         */}
+      {/* 5. MODAL NONAKTIFKAN ADD-ON                                    */}
       {/* ============================================================== */}
       {isDeactivateModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
           <div className="bg-white rounded-none border border-[#e5e0db] max-w-[460px] w-full p-6 shadow-2xl space-y-4">
-            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#f0ece7] pb-3">
               <h3 className="text-base font-bold text-[#24140b]">
                 Nonaktifkan {addon.name}?
@@ -359,7 +557,6 @@ export default function AdminAddonDetailPage() {
               </button>
             </div>
 
-            {/* 3 Orange Bullet Points */}
             <div className="space-y-2 text-xs text-[#24140b]">
               <div className="flex items-start gap-2.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f5a638] shrink-0 mt-1.5" />
@@ -375,7 +572,6 @@ export default function AdminAddonDetailPage() {
               </div>
             </div>
 
-            {/* Alasan (opsional) */}
             <div className="pt-1">
               <label className="text-xs font-bold text-[#24140b] block mb-1.5">
                 Alasan (opsional)
@@ -389,21 +585,22 @@ export default function AdminAddonDetailPage() {
               />
             </div>
 
-            {/* Footer Buttons: Batal | Nonaktifkan (Dark Espresso #3c2213) */}
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                disabled={isUpdatingStatus}
                 onClick={() => setIsDeactivateModalOpen(false)}
-                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer"
+                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleConfirmToggleStatus}
-                className="bg-[#3c2213] hover:bg-[#24140b] text-white font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer"
+                disabled={isUpdatingStatus}
+                onClick={() => void handleConfirmToggleStatus()}
+                className="bg-[#3c2213] hover:bg-[#24140b] text-white font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
-                Nonaktifkan
+                {isUpdatingStatus ? "Memproses..." : "Nonaktifkan"}
               </button>
             </div>
           </div>
@@ -411,12 +608,11 @@ export default function AdminAddonDetailPage() {
       )}
 
       {/* ============================================================== */}
-      {/* 6. MODAL AKTIFKAN ADD-ON (TANPA INPUT ALASAN)                  */}
+      {/* 6. MODAL AKTIFKAN ADD-ON                                       */}
       {/* ============================================================== */}
       {isActivateModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px] animate-fadeIn">
           <div className="bg-white rounded-none border border-[#e5e0db] max-w-[460px] w-full p-6 shadow-2xl space-y-4">
-            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#f0ece7] pb-3">
               <h3 className="text-base font-bold text-[#24140b]">
                 Aktifkan {addon.name}?
@@ -431,7 +627,6 @@ export default function AdminAddonDetailPage() {
               </button>
             </div>
 
-            {/* 3 Bullet Points */}
             <div className="space-y-2 text-xs text-[#24140b]">
               <div className="flex items-start gap-2.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#15803d] shrink-0 mt-1.5" />
@@ -447,21 +642,22 @@ export default function AdminAddonDetailPage() {
               </div>
             </div>
 
-            {/* Footer Buttons: Batal | Aktifkan */}
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                disabled={isUpdatingStatus}
                 onClick={() => setIsActivateModalOpen(false)}
-                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer"
+                className="bg-white hover:bg-neutral-50 border border-[#e5e0db] text-[#24140b] font-bold text-xs px-6 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleConfirmToggleStatus}
-                className="bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer"
+                disabled={isUpdatingStatus}
+                onClick={() => void handleConfirmToggleStatus()}
+                className="bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs px-7 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
               >
-                Aktifkan
+                {isUpdatingStatus ? "Memproses..." : "Aktifkan"}
               </button>
             </div>
           </div>
