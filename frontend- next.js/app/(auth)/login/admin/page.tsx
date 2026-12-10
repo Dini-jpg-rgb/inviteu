@@ -50,6 +50,7 @@ function AdminLoginForm() {
 
   return (
     <AuthSplitLayout
+      autoCycle={true}
       bannerTitle="Pusat Kendali Platform."
       bannerSubtitle="Kelola seluruh operasional ekosistem InviteU."
       portalLabel="Portal Admin"
