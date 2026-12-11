@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -22,16 +23,20 @@ type templateCatalogCategory struct {
 }
 
 type templateCatalogItem struct {
-	ID              int64                   `json:"id"`
-	Name            string                  `json:"name"`
-	Slug            string                  `json:"slug"`
-	Description     *string                 `json:"description"`
-	Price           string                  `json:"price"`
-	Style           *string                 `json:"style"`
-	Color           *string                 `json:"color"`
-	Tier            *int16                  `json:"tier"`
-	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
-	Category        templateCatalogCategory `json:"category"`
+	ID                   int64                   `json:"id"`
+	Name                 string                  `json:"name"`
+	Slug                 string                  `json:"slug"`
+	Description          *string                 `json:"description"`
+	Price                string                  `json:"price"`
+	Style                *string                 `json:"style"`
+	Color                *string                 `json:"color"`
+	Tier                 *int16                  `json:"tier"`
+	ThumbnailFileID      *int64                  `json:"thumbnail_file_id"`
+	ThumbnailURL         *string                 `json:"thumbnail_url"`
+	DetectedWidgets      json.RawMessage         `json:"detected_widgets"`
+	SupportVideoGreeting bool                    `json:"support_video_greeting"`
+	ColorPalette         json.RawMessage         `json:"color_palette"`
+	Category             templateCatalogCategory `json:"category"`
 }
 
 type templateCatalogPagination struct {
@@ -213,7 +218,9 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 		copy(listArgs, args)
 		listArgs = append(listArgs, limit, offset)
 		query := `SELECT t.id, t.name, t.slug, t.description, t.price::text,
-				t.style, t.color, t.tier, t.thumbnail_file_id, tc.id, tc.name, tc.slug
+				t.style, t.color, t.tier, t.thumbnail_file_id, t.thumbnail_url,
+				t.detected_widgets, t.support_video_greeting, t.color_palette,
+				tc.id, tc.name, tc.slug
 			` + fromWhere + `
 			ORDER BY ` + orderBy + `
 			LIMIT $` + strconv.Itoa(len(args)+1) + ` OFFSET $` + strconv.Itoa(len(args)+2)
@@ -241,6 +248,10 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 				&template.Color,
 				&template.Tier,
 				&template.ThumbnailFileID,
+				&template.ThumbnailURL,
+				&template.DetectedWidgets,
+				&template.SupportVideoGreeting,
+				&template.ColorPalette,
 				&template.Category.ID,
 				&template.Category.Name,
 				&template.Category.Slug,
@@ -284,20 +295,26 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 }
 
 type templateManageItem struct {
-	ID              int64                   `json:"id"`
-	DesignerID      int64                   `json:"designer_id"`
-	Name            string                  `json:"name"`
-	Slug            string                  `json:"slug"`
-	Description     *string                 `json:"description"`
-	Price           string                  `json:"price"`
-	Style           *string                 `json:"style"`
-	Color           *string                 `json:"color"`
-	Tier            *int16                  `json:"tier"`
-	Status          string                  `json:"status"`
-	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
-	Category        templateCatalogCategory `json:"category"`
-	CreatedAt       time.Time               `json:"created_at"`
-	UpdatedAt       time.Time               `json:"updated_at"`
+	ID                   int64                   `json:"id"`
+	DesignerID           int64                   `json:"designer_id"`
+	Name                 string                  `json:"name"`
+	Slug                 string                  `json:"slug"`
+	Description          *string                 `json:"description"`
+	Price                string                  `json:"price"`
+	Style                *string                 `json:"style"`
+	Color                *string                 `json:"color"`
+	Tier                 *int16                  `json:"tier"`
+	Status               string                  `json:"status"`
+	ThumbnailFileID      *int64                  `json:"thumbnail_file_id"`
+	ThumbnailURL         *string                 `json:"thumbnail_url"`
+	RejectionNote        *string                 `json:"rejection_note"`
+	DetectedWidgets      json.RawMessage         `json:"detected_widgets"`
+	SupportVideoGreeting bool                    `json:"support_video_greeting"`
+	ColorPalette         json.RawMessage         `json:"color_palette"`
+	SectionsCount        int64                   `json:"sections_count"`
+	Category             templateCatalogCategory `json:"category"`
+	CreatedAt            time.Time               `json:"created_at"`
+	UpdatedAt            time.Time               `json:"updated_at"`
 }
 
 // GetManageTemplates returns templates for Designer & Admin Template Management.
@@ -469,7 +486,9 @@ func GetManageTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 		copy(listArgs, args)
 		listArgs = append(listArgs, limit, offset)
 		query := `SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
-				t.style, t.color, t.tier, t.status, t.thumbnail_file_id,
+				t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
+				t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
+				(SELECT COUNT(*) FROM template_sections ts WHERE ts.template_id = t.id) AS sections_count,
 				tc.id, tc.name, tc.slug, t.created_at, t.updated_at
 			` + fromWhere + `
 			ORDER BY ` + orderBy + `
@@ -500,6 +519,12 @@ func GetManageTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 				&item.Tier,
 				&item.Status,
 				&item.ThumbnailFileID,
+				&item.ThumbnailURL,
+				&item.RejectionNote,
+				&item.DetectedWidgets,
+				&item.SupportVideoGreeting,
+				&item.ColorPalette,
+				&item.SectionsCount,
 				&item.Category.ID,
 				&item.Category.Name,
 				&item.Category.Slug,

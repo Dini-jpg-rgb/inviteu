@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"regexp"
 	"sort"
@@ -23,7 +24,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const maxTemplateJSONUploadSize = 10 * 1024 * 1024 // 10 MB
+const (
+	maxTemplateJSONUploadSize = 10 * 1024 * 1024 // 10 MB
+	maxThumbnailUploadSize    = 2 * 1024 * 1024  // 2 MB
+)
 
 var (
 	slotKeyRegex       = regexp.MustCompile(`^slot_(\d+)$`)
@@ -58,6 +62,14 @@ type ElementorElement struct {
 	ElType     string             `json:"elType"`
 }
 
+// TemplateColorPalette stores auto-extracted hex swatches and HSL-mapped standard categories (PRD v7.0 §5.3).
+type TemplateColorPalette struct {
+	Swatches   []string `json:"swatches"`
+	Categories []string `json:"categories"`
+	Primary    string   `json:"primary,omitempty"`
+	Secondary  string   `json:"secondary,omitempty"`
+}
+
 // TemplateSectionSettings is stored in template_sections.settings (JSONB).
 type TemplateSectionSettings struct {
 	ElementID            string                     `json:"element_id,omitempty"`
@@ -75,6 +87,9 @@ type TemplateSectionSettings struct {
 	ExtractedColors      []string                   `json:"extracted_colors,omitempty"`
 	WPMeta               *TemplateSectionWPMeta     `json:"wp_meta,omitempty"`
 	FieldBindings        map[string]TemplateBinding `json:"field_bindings,omitempty"`
+	SectionConfig        json.RawMessage            `json:"section_config,omitempty"`
+	ThemeConfig          json.RawMessage            `json:"theme_config,omitempty"`
+	SupportVideoGreeting bool                       `json:"support_video_greeting,omitempty"`
 }
 
 // TemplateBinding describes how a field maps back to the original Elementor widget settings.
@@ -112,10 +127,12 @@ type parsedTemplateSection struct {
 	Fields    []parsedTemplateField
 }
 
-// MountTemplateJSONRoutes mounts the WordPress Elementor/UiChemy JSON import/export and template styles endpoints.
+// MountTemplateJSONRoutes mounts template JSON import/export, assets, content, workflow, thumbnail, and styles endpoints.
 func MountTemplateJSONRoutes(engine *gin.Engine, pool *pgxpool.Pool, jwtSecret string) {
 	api := engine.Group("/api/v1")
 	api.GET("/templates/styles", GetTemplateStyles(pool))
+	api.GET("/templates/:id/assets", ListTemplateAssets(pool))
+	api.GET("/templates/:id/assets/:asset_id", ServeTemplateAsset(pool))
 
 	templatesAuth := api.Group("/templates")
 	templatesAuth.Use(middleware.AuthRequired(pool, jwtSecret))
@@ -123,6 +140,25 @@ func MountTemplateJSONRoutes(engine *gin.Engine, pool *pgxpool.Pool, jwtSecret s
 	{
 		templatesAuth.POST("/:id/import-json", ImportTemplateJSON(pool))
 		templatesAuth.GET("/:id/export-json", ExportTemplateJSON(pool))
+		templatesAuth.POST("/:id/submit", SubmitTemplateForReview(pool))
+		templatesAuth.POST("/:id/thumbnail", UploadTemplateThumbnail(pool))
+		templatesAuth.POST("/:id/assets", UploadTemplateAsset(pool))
+		templatesAuth.DELETE("/:id/assets/:asset_id", DeleteTemplateAsset(pool))
+		templatesAuth.PATCH("/:id/content", UpdateTemplateContent(pool))
+	}
+
+	templatesAdmin := api.Group("/templates")
+	templatesAdmin.Use(middleware.AuthRequired(pool, jwtSecret))
+	templatesAdmin.Use(middleware.RequireRole("admin"))
+	{
+		templatesAdmin.POST("/:id/review", ReviewTemplate(pool))
+	}
+
+	designerAuth := api.Group("/designer")
+	designerAuth.Use(middleware.AuthRequired(pool, jwtSecret))
+	designerAuth.Use(middleware.RequireRole("designer", "admin"))
+	{
+		designerAuth.GET("/dashboard", GetDesignerDashboard(pool))
 	}
 }
 
@@ -861,6 +897,475 @@ func ParseElementorTemplateJSON(rawBytes []byte) ([]parsedTemplateSection, []str
 	return sections, extractedColors, nil
 }
 
+func normalizeHexColor(raw string) string {
+	s := strings.TrimSpace(strings.ToLower(raw))
+	if !strings.HasPrefix(s, "#") {
+		return ""
+	}
+	hexPart := s[1:]
+	if len(hexPart) == 3 {
+		hexPart = string([]byte{
+			hexPart[0], hexPart[0],
+			hexPart[1], hexPart[1],
+			hexPart[2], hexPart[2],
+		})
+	}
+	if len(hexPart) == 8 {
+		hexPart = hexPart[:6]
+	}
+	if len(hexPart) != 6 {
+		return ""
+	}
+	for _, ch := range hexPart {
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+			return ""
+		}
+	}
+	return "#" + hexPart
+}
+
+// mapHexToStandardColorCategory maps a HEX color via HSL into PRD v7.0 §5.3 standard categories.
+func mapHexToStandardColorCategory(hexStr string) string {
+	norm := normalizeHexColor(hexStr)
+	if norm == "" {
+		return ""
+	}
+	rInt, err1 := strconv.ParseInt(norm[1:3], 16, 64)
+	gInt, err2 := strconv.ParseInt(norm[3:5], 16, 64)
+	bInt, err3 := strconv.ParseInt(norm[5:7], 16, 64)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return ""
+	}
+
+	r := float64(rInt) / 255.0
+	g := float64(gInt) / 255.0
+	b := float64(bInt) / 255.0
+
+	maxVal := math.Max(r, math.Max(g, b))
+	minVal := math.Min(r, math.Min(g, b))
+	delta := maxVal - minVal
+	l := (maxVal + minVal) / 2.0
+
+	var h, s float64
+	if delta > 0 {
+		if l > 0.5 {
+			s = delta / (2.0 - maxVal - minVal)
+		} else {
+			s = delta / (maxVal + minVal)
+		}
+		switch maxVal {
+		case r:
+			h = (g - b) / delta
+			if g < b {
+				h += 6.0
+			}
+		case g:
+			h = (b-r)/delta + 2.0
+		case b:
+			h = (r-g)/delta + 4.0
+		}
+		h *= 60.0
+	}
+
+	lPct := l * 100.0
+	sPct := s * 100.0
+
+	if lPct >= 93.0 && sPct <= 25.0 {
+		return "Putih/Ivory"
+	}
+	if lPct <= 18.0 && sPct <= 30.0 {
+		return "Hitam/Gelap"
+	}
+	if lPct >= 75.0 && h >= 25.0 && h <= 65.0 && sPct <= 55.0 {
+		return "Cream/Beige"
+	}
+	if sPct < 12.0 {
+		if lPct >= 75.0 {
+			return "Putih/Ivory"
+		}
+		if lPct <= 30.0 {
+			return "Hitam/Gelap"
+		}
+		return "Cream/Beige"
+	}
+
+	switch {
+	case h >= 38.0 && h <= 65.0 && lPct >= 35.0:
+		return "Emas"
+	case h > 65.0 && h <= 170.0:
+		return "Hijau/Sage"
+	case h > 170.0 && h <= 260.0:
+		return "Biru/Navy"
+	case h > 260.0 && h <= 345.0:
+		if lPct >= 50.0 {
+			return "Pink/Rose"
+		}
+		return "Merah/Marun"
+	case (h > 345.0 || h < 15.0):
+		if lPct >= 62.0 {
+			return "Pink/Rose"
+		}
+		return "Merah/Marun"
+	default: // 15 <= h < 38
+		if lPct >= 78.0 {
+			return "Cream/Beige"
+		}
+		return "Cokelat/Terracotta"
+	}
+}
+
+func buildTemplateColorPalette(rawColors []string) TemplateColorPalette {
+	swatches := make([]string, 0, 4)
+	seenHex := make(map[string]bool)
+	categories := make([]string, 0, 4)
+	seenCat := make(map[string]bool)
+
+	for _, c := range rawColors {
+		norm := normalizeHexColor(c)
+		if norm == "" || seenHex[norm] {
+			continue
+		}
+		seenHex[norm] = true
+		if len(swatches) < 4 {
+			swatches = append(swatches, norm)
+		}
+		cat := mapHexToStandardColorCategory(norm)
+		if cat != "" && !seenCat[cat] {
+			seenCat[cat] = true
+			categories = append(categories, cat)
+		}
+	}
+
+	palette := TemplateColorPalette{
+		Swatches:   swatches,
+		Categories: categories,
+	}
+	if len(swatches) > 0 {
+		palette.Primary = swatches[0]
+	}
+	if len(swatches) > 1 {
+		palette.Secondary = swatches[1]
+	}
+	return palette
+}
+
+var prdNineWidgetKeys = []string{
+	"event_details",
+	"gallery",
+	"countdown",
+	"music",
+	"rsvp",
+	"guestbook",
+	"digital_gift",
+	"location_maps",
+	"video_greeting_slot",
+}
+
+func detectTemplateWidgets(rawJSON []byte, sections []parsedTemplateSection) ([]string, bool) {
+	detected := make(map[string]bool, len(prdNineWidgetKeys))
+	supportVideo := false
+
+	scanText := func(s string) {
+		if s == "" {
+			return
+		}
+		lower := strings.ToLower(s)
+		if strings.Contains(lower, "event_details") || strings.Contains(lower, "ucx-events") || strings.Contains(lower, "acara") || strings.Contains(lower, "resepsi") || strings.Contains(lower, "akad") {
+			detected["event_details"] = true
+		}
+		if strings.Contains(lower, "gallery") || strings.Contains(lower, "ucx-gallery") || strings.Contains(lower, "galeri") {
+			detected["gallery"] = true
+		}
+		if strings.Contains(lower, "countdown") || strings.Contains(lower, "ucx-countdown") || strings.Contains(lower, "hitung_mundur") || strings.Contains(lower, "menuju hari") {
+			detected["countdown"] = true
+		}
+		if strings.Contains(lower, "music") || strings.Contains(lower, "musik") || strings.Contains(lower, "audio") || strings.Contains(lower, "backgroundmusic") {
+			detected["music"] = true
+		}
+		if strings.Contains(lower, "rsvp") || strings.Contains(lower, "konfirmasi") || strings.Contains(lower, "kehadiran") {
+			detected["rsvp"] = true
+		}
+		if strings.Contains(lower, "guestbook") || strings.Contains(lower, "buku_tamu") || strings.Contains(lower, "ucapan") || strings.Contains(lower, "wishes") {
+			detected["guestbook"] = true
+		}
+		if strings.Contains(lower, "digital_gift") || strings.Contains(lower, "ucx-gift") || strings.Contains(lower, "amplop") || strings.Contains(lower, "hadiah") || strings.Contains(lower, "rekening") {
+			detected["digital_gift"] = true
+		}
+		if strings.Contains(lower, "location_maps") || strings.Contains(lower, "maps.google") || strings.Contains(lower, "google.com/maps") || strings.Contains(lower, "maps_url") || strings.Contains(lower, "peta lokasi") {
+			detected["location_maps"] = true
+		}
+		if strings.Contains(lower, "video_greeting") || strings.Contains(lower, "videogreeting") {
+			detected["video_greeting_slot"] = true
+			supportVideo = true
+		}
+	}
+
+	// Check explicit JSON flag "support_video_greeting": true
+	var rootObj map[string]interface{}
+	if err := json.Unmarshal(rawJSON, &rootObj); err == nil {
+		if v, ok := rootObj["support_video_greeting"].(bool); ok && v {
+			detected["video_greeting_slot"] = true
+			supportVideo = true
+		}
+		if metaObj, ok := rootObj["metadata"].(map[string]interface{}); ok {
+			if v, ok := metaObj["support_video_greeting"].(bool); ok && v {
+				detected["video_greeting_slot"] = true
+				supportVideo = true
+			}
+		}
+	}
+
+	for _, sec := range sections {
+		scanText(sec.Type)
+		scanText(sec.Name)
+		scanText(sec.Settings.RawHTML)
+		if len(sec.Settings.SectionConfig) > 0 {
+			scanText(string(sec.Settings.SectionConfig))
+		}
+		if sec.Settings.SupportVideoGreeting {
+			detected["video_greeting_slot"] = true
+			supportVideo = true
+		}
+	}
+
+	result := make([]string, 0, len(detected))
+	for _, key := range prdNineWidgetKeys {
+		if detected[key] {
+			result = append(result, key)
+		}
+	}
+	return result, supportVideo
+}
+
+// ParseInviteUStructuredTemplateJSON parses InviteU structured template JSON (sections / document.sections / combinedRawHtml).
+func ParseInviteUStructuredTemplateJSON(rawBytes []byte) ([]parsedTemplateSection, []string, error) {
+	var root map[string]interface{}
+	if err := json.Unmarshal(rawBytes, &root); err != nil {
+		return nil, nil, fmt.Errorf("invalid JSON format: %w", err)
+	}
+
+	var rawSections []interface{}
+	if arr, ok := root["sections"].([]interface{}); ok && len(arr) > 0 {
+		rawSections = arr
+	} else if docObj, ok := root["document"].(map[string]interface{}); ok {
+		if arr, ok := docObj["sections"].([]interface{}); ok && len(arr) > 0 {
+			rawSections = arr
+		}
+	}
+
+	// Collect theme/color palette hints
+	colorCandidates := make([]string, 0, 8)
+	addColorIfHex := func(val interface{}) {
+		if s, ok := val.(string); ok {
+			if norm := normalizeHexColor(s); norm != "" {
+				colorCandidates = append(colorCandidates, norm)
+			}
+		}
+	}
+	extractColorsFromMap := func(m map[string]interface{}) {
+		for _, k := range []string{"primary", "secondary", "accent", "background", "surface", "text", "primaryColor", "secondaryColor", "backgroundColor", "accentColor", "textColor"} {
+			addColorIfHex(m[k])
+		}
+	}
+
+	extractColorsFromMap(root)
+	var themeConfigBytes json.RawMessage
+	if tc, ok := root["themeConfig"]; ok && tc != nil {
+		if b, err := json.Marshal(tc); err == nil {
+			themeConfigBytes = b
+		}
+		if tcMap, ok := tc.(map[string]interface{}); ok {
+			extractColorsFromMap(tcMap)
+			if cp, ok := tcMap["colorPalette"].(map[string]interface{}); ok {
+				extractColorsFromMap(cp)
+			}
+		}
+	}
+	if tt, ok := root["theme_tokens"]; ok && tt != nil {
+		if len(themeConfigBytes) == 0 {
+			if b, err := json.Marshal(tt); err == nil {
+				themeConfigBytes = b
+			}
+		}
+		if ttMap, ok := tt.(map[string]interface{}); ok {
+			extractColorsFromMap(ttMap)
+			if cp, ok := ttMap["colorPalette"].(map[string]interface{}); ok {
+				extractColorsFromMap(cp)
+			}
+		}
+	}
+	if metaObj, ok := root["metadata"].(map[string]interface{}); ok {
+		extractColorsFromMap(metaObj)
+		if tc, ok := metaObj["themeConfig"].(map[string]interface{}); ok {
+			extractColorsFromMap(tc)
+			if cp, ok := tc["colorPalette"].(map[string]interface{}); ok {
+				extractColorsFromMap(cp)
+			}
+		}
+	}
+
+	supportVideo := false
+	if v, ok := root["support_video_greeting"].(bool); ok && v {
+		supportVideo = true
+	}
+
+	combinedHTML := stringFromMap(root, "combinedRawHtml")
+	combinedCSS := stringFromMap(root, "combinedRawCss")
+	siteHead := stringFromMap(root, "site_custom_code_head")
+	pageHead := stringFromMap(root, "page_custom_code_head")
+	pageFooter := stringFromMap(root, "page_custom_code_footer")
+
+	if len(rawSections) == 0 && strings.TrimSpace(combinedHTML) == "" {
+		return nil, nil, errors.New("JSON must contain either Elementor 'content' or InviteU 'sections'")
+	}
+
+	sections := make([]parsedTemplateSection, 0, len(rawSections)+1)
+
+	if len(rawSections) == 0 && strings.TrimSpace(combinedHTML) != "" {
+		fields, tmplHTML, bindings := extractFieldsFromRawHTML("Invitation", combinedHTML)
+		cssColors := extractColorsFromCSS(siteHead, pageHead, combinedCSS)
+		colorCandidates = append(colorCandidates, cssColors...)
+		secSettings := TemplateSectionSettings{
+			RawHTML:              combinedHTML,
+			TemplateHTML:         tmplHTML,
+			RenderedHTML:         combinedHTML,
+			RawCSS:               combinedCSS,
+			SiteCustomCodeHead:   siteHead,
+			PageCustomCodeHead:   pageHead,
+			PageCustomCodeFooter: pageFooter,
+			ExtractedColors:      colorCandidates,
+			FieldBindings:        bindings,
+			ThemeConfig:          themeConfigBytes,
+			SupportVideoGreeting: supportVideo,
+		}
+		sections = append(sections, parsedTemplateSection{
+			Name:      "Main Invitation",
+			Type:      "cover",
+			SortOrder: 1,
+			Settings:  secSettings,
+			Fields:    fields,
+		})
+		return sections, buildTemplateColorPalette(colorCandidates).Swatches, nil
+	}
+
+	for i, rawSec := range rawSections {
+		secMap, ok := rawSec.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		secName := strings.TrimSpace(stringFromMap(secMap, "name"))
+		secType := strings.TrimSpace(stringFromMap(secMap, "type"))
+		if secType == "" {
+			secType = "custom"
+		}
+		if secName == "" {
+			secName = fmt.Sprintf("Section %d", i+1)
+		}
+		if len(secType) > 100 {
+			secType = secType[:100]
+		}
+
+		if settingsMap, ok := secMap["settings"].(map[string]interface{}); ok {
+			extractColorsFromMap(settingsMap)
+		}
+
+		secConfigBytes, _ := json.Marshal(secMap)
+		rawHTML := stringFromMap(secMap, "raw_html")
+		rawCSS := stringFromMap(secMap, "raw_css")
+		if settingsMap, ok := secMap["settings"].(map[string]interface{}); ok {
+			if rawHTML == "" {
+				rawHTML = stringFromMap(settingsMap, "raw_html")
+			}
+			if rawCSS == "" {
+				rawCSS = stringFromMap(settingsMap, "raw_css")
+			}
+		}
+
+		fields := make([]parsedTemplateField, 0)
+		bindings := make(map[string]TemplateBinding)
+		templateHTML := rawHTML
+
+		if strings.TrimSpace(rawHTML) != "" {
+			fields, templateHTML, bindings = extractFieldsFromRawHTML(secName, rawHTML)
+		} else if contentMap, ok := secMap["content"].(map[string]interface{}); ok {
+			contentKeys := make([]string, 0, len(contentMap))
+			for k := range contentMap {
+				contentKeys = append(contentKeys, k)
+			}
+			sort.Strings(contentKeys)
+			sortOrder := 1
+			for _, k := range contentKeys {
+				valStr, ok := contentMap[k].(string)
+				if !ok || strings.TrimSpace(valStr) == "" {
+					continue
+				}
+				fieldType := "text"
+				lowerK := strings.ToLower(k)
+				if strings.Contains(lowerK, "image") || strings.Contains(lowerK, "photo") || strings.Contains(lowerK, "avatar") {
+					fieldType = "image"
+				} else if strings.Contains(lowerK, "url") || strings.Contains(lowerK, "link") || strings.Contains(lowerK, "maps") {
+					fieldType = "url"
+				}
+				fieldKey := slugifyTemplateName(k)
+				if len(fieldKey) > 100 {
+					fieldKey = fieldKey[:100]
+				}
+				fields = append(fields, parsedTemplateField{
+					FieldKey:     fieldKey,
+					Label:        fmt.Sprintf("%s - %s", secName, truncateLabel(k, 60)),
+					FieldType:    fieldType,
+					DefaultValue: strings.TrimSpace(valStr),
+					SortOrder:    sortOrder,
+				})
+				sortOrder++
+			}
+		}
+
+		secSettings := TemplateSectionSettings{
+			ElementID:            stringFromMap(secMap, "id"),
+			RawHTML:              rawHTML,
+			TemplateHTML:         templateHTML,
+			RenderedHTML:         rawHTML,
+			RawCSS:               rawCSS,
+			FieldBindings:        bindings,
+			SectionConfig:        secConfigBytes,
+			SupportVideoGreeting: supportVideo,
+		}
+		if i == 0 {
+			secSettings.SiteCustomCodeHead = siteHead
+			secSettings.PageCustomCodeHead = pageHead
+			secSettings.PageCustomCodeFooter = pageFooter
+			secSettings.ThemeConfig = themeConfigBytes
+			if strings.TrimSpace(combinedHTML) != "" && secSettings.RawHTML == "" {
+				secSettings.RawHTML = combinedHTML
+				secSettings.RenderedHTML = combinedHTML
+			}
+			if strings.TrimSpace(combinedCSS) != "" && secSettings.RawCSS == "" {
+				secSettings.RawCSS = combinedCSS
+			}
+		}
+
+		sections = append(sections, parsedTemplateSection{
+			Name:      secName,
+			Type:      secType,
+			SortOrder: i + 1,
+			Settings:  secSettings,
+			Fields:    fields,
+		})
+	}
+
+	if len(sections) == 0 {
+		return nil, nil, errors.New("no valid sections found in JSON")
+	}
+
+	cssColors := extractColorsFromCSS(siteHead, pageHead, combinedCSS)
+	colorCandidates = append(colorCandidates, cssColors...)
+	palette := buildTemplateColorPalette(colorCandidates)
+	sections[0].Settings.ExtractedColors = palette.Swatches
+
+	return sections, palette.Swatches, nil
+}
+
 // RenderSectionSettingsWithFields injects effective field values into section settings' TemplateHTML/RawHTML
 // and sets settings.rendered_html so Frontend can render the section directly without a page builder.
 func RenderSectionSettingsWithFields(rawSettings json.RawMessage, fieldValues map[string]string) json.RawMessage {
@@ -988,15 +1493,26 @@ func ImportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		parsedSections, extractedColors, err := ParseElementorTemplateJSON(rawJSON)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"success": false,
-				"message": "Invalid WordPress/Elementor template JSON: " + err.Error(),
-				"errors": gin.H{
-					"json": err.Error(),
-				},
-			})
-			return
+			// Fallback: support InviteU Structured Template JSON (PRD v7.0 localhost -> online JSON)
+			structuredSections, structuredColors, structErr := ParseInviteUStructuredTemplateJSON(rawJSON)
+			if structErr != nil {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Invalid template JSON: " + err.Error(),
+					"errors": gin.H{
+						"json": err.Error(),
+					},
+				})
+				return
+			}
+			parsedSections = structuredSections
+			extractedColors = structuredColors
 		}
+
+		colorPalette := buildTemplateColorPalette(extractedColors)
+		detectedWidgets, supportVideoGreeting := detectTemplateWidgets(rawJSON, parsedSections)
+		colorPaletteBytes, _ := json.Marshal(colorPalette)
+		detectedWidgetsBytes, _ := json.Marshal(detectedWidgets)
 
 		ctx := c.Request.Context()
 		tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
@@ -1150,7 +1666,8 @@ func ImportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 			})
 		}
 
-		// Auto-populate template color if currently empty and colors were extracted from CSS :root
+		// Auto-populate template color if currently empty and colors were extracted,
+		// and always persist PRD v7.0 color_palette, detected_widgets, support_video_greeting.
 		var updatedColor *string = currentColor
 		if (currentColor == nil || strings.TrimSpace(*currentColor) == "") && len(extractedColors) > 0 {
 			joinedColors := strings.Join(extractedColors, ",")
@@ -1160,15 +1677,22 @@ func ImportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 			updatedColor = &joinedColors
 			_, err = tx.Exec(ctx, `
 				UPDATE templates
-				SET color = $2, updated_at = CURRENT_TIMESTAMP
+				SET color = $2,
+				    color_palette = $3,
+				    detected_widgets = $4,
+				    support_video_greeting = $5,
+				    updated_at = CURRENT_TIMESTAMP
 				WHERE id = $1
-			`, templateID, joinedColors)
+			`, templateID, joinedColors, colorPaletteBytes, detectedWidgetsBytes, supportVideoGreeting)
 		} else {
 			_, err = tx.Exec(ctx, `
 				UPDATE templates
-				SET updated_at = CURRENT_TIMESTAMP
+				SET color_palette = $2,
+				    detected_widgets = $3,
+				    support_video_greeting = $4,
+				    updated_at = CURRENT_TIMESTAMP
 				WHERE id = $1
-			`, templateID)
+			`, templateID, colorPaletteBytes, detectedWidgetsBytes, supportVideoGreeting)
 		}
 		if err != nil {
 			log.Printf("ImportTemplateJSON: update template timestamp/color: %v", err)
@@ -1192,12 +1716,16 @@ func ImportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 			"success": true,
 			"message": "Template JSON imported and unpacked successfully",
 			"data": gin.H{
-				"template_id":      templateID,
-				"sections_count":   len(respSections),
-				"fields_count":     totalFields,
-				"extracted_colors": extractedColors,
-				"color":            updatedColor,
-				"sections":         respSections,
+				"template_id":            templateID,
+				"sections_count":         len(respSections),
+				"fields_count":           totalFields,
+				"extracted_colors":       extractedColors,
+				"color_categories":       colorPalette.Categories,
+				"color_palette":          colorPalette,
+				"detected_widgets":       detectedWidgets,
+				"support_video_greeting": supportVideoGreeting,
+				"color":                  updatedColor,
+				"sections":               respSections,
 			},
 		})
 	}
@@ -1355,6 +1883,25 @@ func ExportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 		fieldRows.Close()
 
 		firstSettings := sections[0].Settings
+
+		// If imported as InviteU Structured JSON (not Elementor WPMeta), export structured JSON cleanly.
+		if firstSettings.WPMeta == nil && len(firstSettings.SectionConfig) > 0 {
+			exportedSections := make([]json.RawMessage, 0, len(sections))
+			for _, sec := range sections {
+				if len(sec.Settings.SectionConfig) > 0 {
+					exportedSections = append(exportedSections, sec.Settings.SectionConfig)
+				}
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"schemaVersion":          "1.0.0",
+				"name":                   templateName,
+				"support_video_greeting": firstSettings.SupportVideoGreeting,
+				"themeConfig":            firstSettings.ThemeConfig,
+				"sections":               exportedSections,
+			})
+			return
+		}
+
 		sharedPageHead := firstSettings.PageCustomCodeHead
 		sharedSiteHead := firstSettings.SiteCustomCodeHead
 		sharedPageFooter := firstSettings.PageCustomCodeFooter
@@ -1495,5 +2042,446 @@ func ExportTemplateJSON(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, exportDoc)
+	}
+}
+
+// SubmitTemplateForReview handles POST /api/v1/templates/:id/submit.
+// Transitions a designer's template from draft/revision/decline to need_review after verifying sections exist.
+func SubmitTemplateForReview(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, role, ok := templateAuthUser(c)
+		if !ok {
+			return
+		}
+
+		templateID, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
+		if err != nil || templateID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "id must be a positive integer",
+			})
+			return
+		}
+
+		ctx := c.Request.Context()
+		var (
+			designerID    int64
+			currentStatus string
+			sectionsCount int64
+		)
+		err = pool.QueryRow(ctx, `
+			SELECT t.designer_id, t.status,
+			       (SELECT COUNT(*) FROM template_sections ts WHERE ts.template_id = t.id)
+			FROM templates t
+			WHERE t.id = $1
+		`, templateID).Scan(&designerID, &currentStatus, &sectionsCount)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{
+					"success": false,
+					"message": "Template not found",
+				})
+				return
+			}
+			log.Printf("SubmitTemplateForReview: query template %d: %v", templateID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Internal server error",
+			})
+			return
+		}
+
+		if role == "designer" && designerID != userID {
+			c.JSON(http.StatusForbidden, gin.H{
+				"success": false,
+				"message": "You do not have permission to submit this template",
+			})
+			return
+		}
+
+		if currentStatus != TemplateStatusDraft &&
+			currentStatus != TemplateStatusRevision &&
+			currentStatus != TemplateStatusDecline {
+			c.JSON(http.StatusConflict, gin.H{
+				"success": false,
+				"message": "Only draft or revision templates can be submitted for review",
+				"errors": gin.H{
+					"status": "invalid_template_status_transition",
+				},
+			})
+			return
+		}
+
+		if sectionsCount == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Upload a valid template JSON before submitting for review",
+				"errors": gin.H{
+					"sections": "template_has_no_sections",
+				},
+			})
+			return
+		}
+
+		var res TemplateWriteResponse
+		err = pool.QueryRow(ctx, `
+			UPDATE templates
+			SET status = $2,
+			    rejection_note = NULL,
+			    updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+			RETURNING id, category_id, designer_id, name, slug, description,
+			          thumbnail_file_id, price::text, style, color, tier, status, created_at, updated_at
+		`, templateID, TemplateStatusNeedReview).Scan(
+			&res.ID,
+			&res.CategoryID,
+			&res.DesignerID,
+			&res.Name,
+			&res.Slug,
+			&res.Description,
+			&res.ThumbnailFileID,
+			&res.Price,
+			&res.Style,
+			&res.Color,
+			&res.Tier,
+			&res.Status,
+			&res.CreatedAt,
+			&res.UpdatedAt,
+		)
+		if err != nil {
+			log.Printf("SubmitTemplateForReview: update template %d: %v", templateID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not submit template for review",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Template submitted for review successfully",
+			"data":    res,
+		})
+	}
+}
+
+type reviewTemplateRequest struct {
+	Action string `json:"action" binding:"required"`
+	Note   string `json:"note"`
+}
+
+// ReviewTemplate handles POST /api/v1/templates/:id/review (Admin approval/rejection per PRD v7.0 §7.3).
+func ReviewTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		templateID, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
+		if err != nil || templateID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "id must be a positive integer",
+			})
+			return
+		}
+
+		var req reviewTemplateRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Invalid review request body",
+			})
+			return
+		}
+
+		action := strings.ToLower(strings.TrimSpace(req.Action))
+		note := strings.TrimSpace(req.Note)
+
+		var nextStatus string
+		var rejectionNote *string
+
+		switch action {
+		case "approve", "publish":
+			nextStatus = TemplateStatusPublish
+			rejectionNote = nil
+		case "reject", "revision", "request_revision":
+			if note == "" {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Rejection reason is required",
+					"errors": gin.H{
+						"note": "note is required when rejecting or requesting revision",
+					},
+				})
+				return
+			}
+			nextStatus = TemplateStatusRevision
+			rejectionNote = &note
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "action must be approve or reject",
+			})
+			return
+		}
+
+		var res TemplateWriteResponse
+		err = pool.QueryRow(c.Request.Context(), `
+			UPDATE templates
+			SET status = $2,
+			    rejection_note = $3,
+			    updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+			RETURNING id, category_id, designer_id, name, slug, description,
+			          thumbnail_file_id, price::text, style, color, tier, status, created_at, updated_at
+		`, templateID, nextStatus, rejectionNote).Scan(
+			&res.ID,
+			&res.CategoryID,
+			&res.DesignerID,
+			&res.Name,
+			&res.Slug,
+			&res.Description,
+			&res.ThumbnailFileID,
+			&res.Price,
+			&res.Style,
+			&res.Color,
+			&res.Tier,
+			&res.Status,
+			&res.CreatedAt,
+			&res.UpdatedAt,
+		)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{
+					"success": false,
+					"message": "Template not found",
+				})
+				return
+			}
+			log.Printf("ReviewTemplate: update template %d: %v", templateID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not update template review status",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Template review saved successfully",
+			"data": gin.H{
+				"template":       res,
+				"rejection_note": rejectionNote,
+			},
+		})
+	}
+}
+
+// UploadTemplateThumbnail handles POST /api/v1/templates/:id/thumbnail.
+// Persists a designer-uploaded thumbnail image (multipart file or data URL) into templates.thumbnail_url.
+func UploadTemplateThumbnail(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, role, ok := templateAuthUser(c)
+		if !ok {
+			return
+		}
+
+		templateID, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
+		if err != nil || templateID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "id must be a positive integer",
+			})
+			return
+		}
+
+		ctx := c.Request.Context()
+		var designerID int64
+		var status string
+		err = pool.QueryRow(ctx, `SELECT designer_id, status FROM templates WHERE id = $1`, templateID).Scan(&designerID, &status)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{
+					"success": false,
+					"message": "Template not found",
+				})
+				return
+			}
+			log.Printf("UploadTemplateThumbnail: query template %d: %v", templateID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Internal server error",
+			})
+			return
+		}
+
+		if role == "designer" {
+			if designerID != userID {
+				c.JSON(http.StatusForbidden, gin.H{
+					"success": false,
+					"message": "You do not have permission to modify this template",
+				})
+				return
+			}
+			if status != TemplateStatusDraft && status != TemplateStatusRevision {
+				c.JSON(http.StatusConflict, gin.H{
+					"success": false,
+					"message": "Thumbnail can only be updated when template status is draft or revision",
+				})
+				return
+			}
+		}
+
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4*1024*1024)
+		contentType := strings.ToLower(c.GetHeader("Content-Type"))
+
+		if strings.HasPrefix(contentType, "multipart/form-data") {
+			fileHeader, err := c.FormFile("file")
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "multipart form must include a 'file' field",
+				})
+				return
+			}
+			f, err := fileHeader.Open()
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Could not open uploaded thumbnail file",
+				})
+				return
+			}
+			defer f.Close()
+
+			imgBytes, err := io.ReadAll(io.LimitReader(f, maxThumbnailUploadSize+1))
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Could not read thumbnail file",
+				})
+				return
+			}
+			if int64(len(imgBytes)) > maxThumbnailUploadSize {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Thumbnail file exceeds 2MB limit",
+				})
+				return
+			}
+
+			detectedMime := http.DetectContentType(imgBytes)
+			var ext string
+			switch detectedMime {
+			case "image/jpeg":
+				ext = ".jpg"
+			case "image/png":
+				ext = ".png"
+			case "image/webp":
+				ext = ".webp"
+			default:
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Thumbnail must be a JPEG, PNG, or WebP image",
+				})
+				return
+			}
+
+			origName := sanitizeUploadedFilename(fileHeader.Filename)
+			saved, err := storeTemplateAssetRecord(ctx, pool, templateID, userID, "thumbnail", "thumbnail", origName, detectedMime, imgBytes, ext)
+			if err != nil {
+				log.Printf("UploadTemplateThumbnail: store multipart for template %d: %v", templateID, err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not save template thumbnail",
+				})
+				return
+			}
+
+			c.JSON(http.StatusOK, gin.H{
+				"success": true,
+				"message": "Template thumbnail updated successfully",
+				"data": gin.H{
+					"template_id":     templateID,
+					"thumbnail_url":   saved.URL,
+					"storage_file_id": saved.StorageFileID,
+					"asset":           saved,
+				},
+			})
+			return
+		}
+
+		var body struct {
+			ThumbnailURL string `json:"thumbnail_url"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Invalid thumbnail payload",
+			})
+			return
+		}
+		trimmed := strings.TrimSpace(body.ThumbnailURL)
+		if trimmed == "" {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "thumbnail_url is required",
+			})
+			return
+		}
+
+		// If client sent a base64 data URL image, decode and store on local disk + storage_files + template_assets!
+		if imgBytes, mimeType, ext, ok := decodeDataURLImage(trimmed); ok {
+			saved, err := storeTemplateAssetRecord(ctx, pool, templateID, userID, "thumbnail", "thumbnail", "thumbnail"+ext, mimeType, imgBytes, ext)
+			if err != nil {
+				log.Printf("UploadTemplateThumbnail: store dataurl for template %d: %v", templateID, err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not save template thumbnail",
+				})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"success": true,
+				"message": "Template thumbnail updated successfully",
+				"data": gin.H{
+					"template_id":     templateID,
+					"thumbnail_url":   saved.URL,
+					"storage_file_id": saved.StorageFileID,
+					"asset":           saved,
+				},
+			})
+			return
+		}
+
+		lower := strings.ToLower(trimmed)
+		if !strings.HasPrefix(lower, "https://") &&
+			!strings.HasPrefix(lower, "http://") &&
+			!strings.HasPrefix(trimmed, "/") {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "thumbnail_url must be a valid image data URL or HTTP(S) URL",
+			})
+			return
+		}
+
+		if _, err := pool.Exec(ctx, `
+			UPDATE templates
+			SET thumbnail_url = $2, updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+		`, templateID, trimmed); err != nil {
+			log.Printf("UploadTemplateThumbnail: update template %d: %v", templateID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not save template thumbnail",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Template thumbnail updated successfully",
+			"data": gin.H{
+				"template_id":   templateID,
+				"thumbnail_url": trimmed,
+			},
+		})
 	}
 }

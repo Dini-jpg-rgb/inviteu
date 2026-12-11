@@ -42,7 +42,20 @@ import { showAppToast } from "@/components/ui/GlobalToast";
 import { ApiError } from "@/lib/api-client";
 import {
   BackendTemplateCatalogItem,
+  BackendTemplateColorPalette,
+  BackendTemplateDetail,
+  createTemplateApi,
+  deleteTemplateApi,
+  designerTierToBackendTier,
   fetchAllManageTemplates,
+  fetchManageTemplateById,
+  fetchTemplateCategories,
+  importTemplateJsonApi,
+  resolveBackendAssetUrl,
+  submitTemplateForReviewApi,
+  updateTemplateApi,
+  uploadTemplateAssetApi,
+  uploadTemplateThumbnailApi,
 } from "@/lib/templates-api";
 
 export interface SubmissionHistoryItem {
@@ -145,13 +158,41 @@ export interface LocalDesignerTemplate {
   };
   defaultSimulationData?: Record<string, string>;
   photoOverrides?: Record<string, string>;
+  photoTransforms?: Record<string, { x: number; y: number; scale: number; fit?: "cover" | "contain" }>;
   mapOverrides?: Record<string, string>;
+  detectedWidgets?: string[];
+  supportVideoGreeting?: boolean;
+  colorPalette?: BackendTemplateColorPalette;
+  sectionsCount?: number;
+  backendDetailLoaded?: boolean;
+}
+
+export interface PersistImportedTemplateInput {
+  targetId?: number | null;
+  name: string;
+  categoryName?: string;
+  categoryId?: number;
+  style: string;
+  description: string;
+  tier: string | number;
+  color?: string;
+  thumbnailDataUrl?: string | null;
+  bgImageFile?: File | null;
+  bgVideoFile?: File | null;
+  attachedAssetFiles?: Array<{ file: File; originalUrls: string[] }>;
+  rawJsonFile?: File | null;
+  rawJsonText?: string | null;
+  mode: "draft" | "submit";
 }
 
 interface DesignerTemplatesContextValue {
   templates: LocalDesignerTemplate[];
   isInitialized: boolean;
   refreshTemplates: () => Promise<void>;
+  loadTemplateDetail: (id: number) => Promise<LocalDesignerTemplate | null>;
+  persistImportedTemplateToDb: (
+    input: PersistImportedTemplateInput
+  ) => Promise<LocalDesignerTemplate>;
   getTemplate: (id: string) => LocalDesignerTemplate | undefined;
   saveTemplate: (template: LocalTemplateUpdateInput) => number;
   saveBuilderDraft: (
@@ -242,6 +283,7 @@ type LocalTemplateUpdateInput = TemplateDataInput &
       | "backgroundMusic"
       | "defaultSimulationData"
       | "photoOverrides"
+      | "photoTransforms"
       | "mapOverrides"
     >
   >;
@@ -403,7 +445,7 @@ function normalizeLoadedTemplate(template: LocalDesignerTemplate): LocalDesigner
     rejection_note:
       normalizedStatus === "rejected"
         ? template.rejection_note ||
-          "Perlu penyesuaian desain sesuai catatan kurator."
+        "Perlu penyesuaian desain sesuai catatan kurator."
         : template.rejection_note ?? null,
   };
 }
@@ -449,101 +491,404 @@ function mergeWithPartnerTemplates(
   return [...cleanedStored, ...missingPartner];
 }
 
+function extractFirstHexFromColor(colorStr?: string | null): string | null {
+  if (!colorStr) return null;
+  const match = colorStr.match(/#[0-9a-fA-F]{6}\b/);
+  return match ? match[0].toLowerCase() : null;
+}
+
+function extractSecondHexFromColor(colorStr?: string | null): string | null {
+  if (!colorStr) return null;
+  const matches = colorStr.match(/#[0-9a-fA-F]{6}\b/g);
+  return matches && matches.length > 1 ? matches[1].toLowerCase() : null;
+}
+
 export function mapBackendTemplateToDesigner(
   row: BackendTemplateCatalogItem,
-  richLocal?: LocalDesignerTemplate
+  existingLoaded?: LocalDesignerTemplate
 ): LocalDesignerTemplate {
   const slug = String(row.slug || `template-${row.id}`);
-  const partnerMatch = PARTNER_TEMPLATES.find(
-    (p) => p.slug === slug || p.id === slug
-  );
   const now = new Date().toISOString();
-  const normalizedStatus = normalizeDesignerStatus(row.status || "publish");
-  const styleVal = row.style || partnerMatch?.style || richLocal?.style || "Elegant";
+  const normalizedStatus = normalizeDesignerStatus(row.status || "draft");
+  const styleVal = row.style || existingLoaded?.style || "Minimalist";
+
+  const palette = row.color_palette || existingLoaded?.colorPalette || undefined;
+  const primaryColor =
+    palette?.primary ||
+    palette?.swatches?.[0] ||
+    extractFirstHexFromColor(row.color) ||
+    existingLoaded?.primaryColor ||
+    "#3D2516";
+  const secondaryColor =
+    palette?.secondary ||
+    palette?.swatches?.[1] ||
+    extractSecondHexFromColor(row.color) ||
+    existingLoaded?.secondaryColor ||
+    "#F5A638";
+
+  const keepLoadedDetail =
+    Boolean(existingLoaded?.backendDetailLoaded) && existingLoaded?.id === Number(row.id);
 
   return {
     id: Number(row.id),
-    category_id: Number(row.category?.id) || richLocal?.category_id || 1,
-    designer_id: Number(row.designer_id) || richLocal?.designer_id || 1,
-    partnerSourceId: partnerMatch?.id ?? richLocal?.partnerSourceId,
-    partnerThemeSlug: partnerMatch?.themeSlug ?? richLocal?.partnerThemeSlug ?? slug,
-    name: String(row.name || partnerMatch?.name || "Template"),
-    description: String(row.description ?? partnerMatch?.description ?? ""),
+    category_id: Number(row.category?.id) || existingLoaded?.category_id || 1,
+    designer_id: Number(row.designer_id) || existingLoaded?.designer_id || 1,
+    name: String(row.name || "Template"),
+    description: String(row.description ?? ""),
     slug,
-    category_name: String(row.category?.name || partnerMatch?.category || "Wedding"),
+    category_name: String(row.category?.name || "Wedding"),
     style: styleVal,
-    color: String(row.color ?? partnerMatch?.color ?? ""),
+    color: String(row.color ?? ""),
     price: String(row.price || "0"),
     themeCategory: styleVal,
     status: normalizedStatus,
-    packageTier: getTierLabel(row.tier ?? partnerMatch?.tier ?? "tier_1"),
-    themeId: partnerMatch?.themeSlug || richLocal?.themeId || slug,
-    themeConfig: richLocal?.themeConfig ?? {
-      colorPalette: {
-        primary: partnerMatch?.dotColor || "#3D2516",
-        secondary: "#F5A638",
-        accent: "#C5A880",
-        background: "#FAF8F5",
+    packageTier: getTierLabel(row.tier ?? 1),
+    themeId: slug,
+    themeConfig: keepLoadedDetail
+      ? existingLoaded?.themeConfig
+      : {
+        colorPalette: {
+          primary: primaryColor,
+          secondary: secondaryColor,
+          accent: palette?.swatches?.[2] || "#C5A880",
+          background: palette?.swatches?.[3] || "#FAF8F5",
+        },
       },
-    },
     rejection_note:
-      normalizedStatus === "rejected"
-        ? richLocal?.rejection_note ?? null
+      typeof row.rejection_note === "string" && row.rejection_note.trim()
+        ? row.rejection_note
         : null,
-    primaryColor: richLocal?.primaryColor || partnerMatch?.dotColor || "#3D2516",
-    secondaryColor: richLocal?.secondaryColor || "#F5A638",
+    primaryColor,
+    secondaryColor,
     thumbnail:
-      richLocal?.thumbnail ||
-      partnerMatch?.thumbnail ||
-      "/templates/wedding/couple-main.jpg",
+      resolveBackendAssetUrl(row.thumbnail_url) ||
+      (keepLoadedDetail ? existingLoaded?.thumbnail : "") ||
+      "",
     thumbnail_file_id:
       typeof row.thumbnail_file_id === "number" ? row.thumbnail_file_id : null,
-    backgroundMedia: richLocal?.backgroundMedia,
-    builderDocument: richLocal?.builderDocument,
-    version: richLocal?.version || "1.0.0",
-    submissionHistory: richLocal?.submissionHistory,
-    versionHistory: richLocal?.versionHistory,
-    created_at: row.created_at || richLocal?.created_at || now,
-    updated_at: row.updated_at || richLocal?.updated_at || now,
-    sections:
-      richLocal?.sections && richLocal.sections.length > 0
-        ? richLocal.sections
-        : buildLightweightSectionsFromList(
-            partnerMatch ? partnerMatch.sections.split(",") : ["Cover", "Acara", "Penutup"],
-            String(row.name || "INVITATION").toUpperCase(),
-            partnerMatch?.dotColor || "#3D2516",
-            partnerMatch?.thumbnail || "/templates/wedding/couple-main.jpg"
-          ),
-    site_custom_code_head: richLocal?.site_custom_code_head,
-    page_custom_code_head: richLocal?.page_custom_code_head,
-    page_custom_code_footer: richLocal?.page_custom_code_footer,
-    combinedRawCss: richLocal?.combinedRawCss,
-    combinedRawHtml: richLocal?.combinedRawHtml,
-    initialCombinedRawHtml: richLocal?.initialCombinedRawHtml,
-    editableFields: richLocal?.editableFields,
-    audioUrl: richLocal?.audioUrl,
-    backgroundMusic: richLocal?.backgroundMusic,
-    defaultSimulationData: richLocal?.defaultSimulationData,
-    photoOverrides: richLocal?.photoOverrides,
-    mapOverrides: richLocal?.mapOverrides,
+    backgroundMedia: keepLoadedDetail ? existingLoaded?.backgroundMedia : undefined,
+    builderDocument: keepLoadedDetail ? existingLoaded?.builderDocument : undefined,
+    version: "1.0.0",
+    submissionHistory: keepLoadedDetail ? existingLoaded?.submissionHistory : undefined,
+    versionHistory: keepLoadedDetail ? existingLoaded?.versionHistory : undefined,
+    created_at: row.created_at || existingLoaded?.created_at || now,
+    updated_at: row.updated_at || existingLoaded?.updated_at || now,
+    sections: keepLoadedDetail ? existingLoaded?.sections || [] : [],
+    site_custom_code_head: keepLoadedDetail
+      ? existingLoaded?.site_custom_code_head
+      : undefined,
+    page_custom_code_head: keepLoadedDetail
+      ? existingLoaded?.page_custom_code_head
+      : undefined,
+    page_custom_code_footer: keepLoadedDetail
+      ? existingLoaded?.page_custom_code_footer
+      : undefined,
+    combinedRawCss: keepLoadedDetail ? existingLoaded?.combinedRawCss : undefined,
+    combinedRawHtml: keepLoadedDetail ? existingLoaded?.combinedRawHtml : undefined,
+    initialCombinedRawHtml: keepLoadedDetail
+      ? existingLoaded?.initialCombinedRawHtml
+      : undefined,
+    editableFields: keepLoadedDetail ? existingLoaded?.editableFields : undefined,
+    audioUrl: keepLoadedDetail ? existingLoaded?.audioUrl : undefined,
+    backgroundMusic: keepLoadedDetail ? existingLoaded?.backgroundMusic : undefined,
+    defaultSimulationData: keepLoadedDetail
+      ? existingLoaded?.defaultSimulationData
+      : undefined,
+    photoOverrides: keepLoadedDetail ? existingLoaded?.photoOverrides : undefined,
+    photoTransforms: keepLoadedDetail ? existingLoaded?.photoTransforms : undefined,
+    mapOverrides: keepLoadedDetail ? existingLoaded?.mapOverrides : undefined,
+    detectedWidgets: Array.isArray(row.detected_widgets)
+      ? row.detected_widgets
+      : existingLoaded?.detectedWidgets || [],
+    supportVideoGreeting: Boolean(
+      row.support_video_greeting ?? existingLoaded?.supportVideoGreeting ?? false
+    ),
+    colorPalette: palette,
+    sectionsCount:
+      typeof row.sections_count === "number"
+        ? row.sections_count
+        : keepLoadedDetail
+          ? existingLoaded?.sections?.length ?? 0
+          : 0,
+    backendDetailLoaded: keepLoadedDetail,
   };
 }
 
-// Single source of truth fetch from backend Golang (/api/v1/templates/manage or /api/v1/templates)
+/**
+ * Konversi detail template lengkap dari PostgreSQL (GET /api/v1/templates/manage/:id)
+ * menjadi objek LocalDesignerTemplate siap render di UnifiedTemplatePreview.
+ */
+export function mapBackendDetailToDesigner(
+  detail: BackendTemplateDetail
+): LocalDesignerTemplate {
+  const base = mapBackendTemplateToDesigner(detail);
+  const dbSections = Array.isArray(detail.sections) ? detail.sections : [];
+
+  const htmlParts: string[] = [];
+  const cssParts: string[] = [];
+  let siteCustomCodeHead = "";
+  let pageCustomCodeHead = "";
+  let pageCustomCodeFooter = "";
+  let extractedThemeConfig: Record<string, unknown> | undefined;
+  let supportVideo = Boolean(detail.support_video_greeting);
+  let combinedRawHtmlOverride = "";
+  let savedSimulationOverrides: Record<string, string> = {};
+  let savedPhotoOverrides: Record<string, string> = {};
+  let savedPhotoTransforms: Record<
+    string,
+    { x: number; y: number; scale: number; fit?: "cover" | "contain" }
+  > = {};
+  let savedMapOverrides: Record<string, string> = {};
+
+  const editableFields: EditableFieldDefinition[] = [];
+  const defaultSimulationData: Record<string, string> = {};
+  const mappedSections: SectionConfig[] = [];
+
+  for (const dbSec of dbSections) {
+    const rawSettings = (dbSec.settings || {}) as Record<string, unknown>;
+
+    if (!siteCustomCodeHead && typeof rawSettings.site_custom_code_head === "string") {
+      siteCustomCodeHead = rawSettings.site_custom_code_head;
+    }
+    if (!pageCustomCodeHead && typeof rawSettings.page_custom_code_head === "string") {
+      pageCustomCodeHead = rawSettings.page_custom_code_head;
+    }
+    if (!pageCustomCodeFooter && typeof rawSettings.page_custom_code_footer === "string") {
+      pageCustomCodeFooter = rawSettings.page_custom_code_footer;
+    }
+    if (
+      !combinedRawHtmlOverride &&
+      typeof rawSettings.combined_raw_html_override === "string" &&
+      rawSettings.combined_raw_html_override.trim()
+    ) {
+      combinedRawHtmlOverride = rawSettings.combined_raw_html_override;
+    }
+    if (
+      rawSettings.editor_overrides &&
+      typeof rawSettings.editor_overrides === "object"
+    ) {
+      const eo = rawSettings.editor_overrides as Record<string, unknown>;
+      if (eo.simulation_data && typeof eo.simulation_data === "object") {
+        savedSimulationOverrides = {
+          ...savedSimulationOverrides,
+          ...(eo.simulation_data as Record<string, string>),
+        };
+      }
+      if (eo.photo_overrides && typeof eo.photo_overrides === "object") {
+        savedPhotoOverrides = {
+          ...savedPhotoOverrides,
+          ...(eo.photo_overrides as Record<string, string>),
+        };
+      }
+      if (eo.photo_transforms && typeof eo.photo_transforms === "object") {
+        const rawTransforms = eo.photo_transforms as Record<string, unknown>;
+        for (const [k, v] of Object.entries(rawTransforms)) {
+          if (v && typeof v === "object") {
+            const obj = v as Record<string, unknown>;
+            const x = typeof obj.x === "number" && Number.isFinite(obj.x) ? obj.x : 50;
+            const y = typeof obj.y === "number" && Number.isFinite(obj.y) ? obj.y : 50;
+            const scale =
+              typeof obj.scale === "number" && Number.isFinite(obj.scale) ? obj.scale : 1;
+            const fit = obj.fit === "contain" ? "contain" : "cover";
+            savedPhotoTransforms[k] = { x, y, scale, fit };
+          }
+        }
+      }
+      if (eo.map_overrides && typeof eo.map_overrides === "object") {
+        savedMapOverrides = {
+          ...savedMapOverrides,
+          ...(eo.map_overrides as Record<string, string>),
+        };
+      }
+    }
+    if (
+      !extractedThemeConfig &&
+      rawSettings.theme_config &&
+      typeof rawSettings.theme_config === "object"
+    ) {
+      extractedThemeConfig = rawSettings.theme_config as Record<string, unknown>;
+    }
+    if (rawSettings.support_video_greeting === true) {
+      supportVideo = true;
+    }
+
+    const renderedOrRawHtml =
+      (typeof rawSettings.rendered_html === "string" && rawSettings.rendered_html.trim()) ||
+      (typeof rawSettings.raw_html === "string" && rawSettings.raw_html.trim()) ||
+      "";
+    const rawCss =
+      typeof rawSettings.raw_css === "string" ? rawSettings.raw_css : "";
+    const rawJs = typeof rawSettings.raw_js === "string" ? rawSettings.raw_js : "";
+
+    if (renderedOrRawHtml) {
+      htmlParts.push(renderedOrRawHtml);
+    }
+    if (rawCss.trim()) {
+      cssParts.push(rawCss);
+    }
+
+    // Extract editable fields & defaults from template_fields rows in PostgreSQL
+    if (Array.isArray(dbSec.fields)) {
+      for (const fld of dbSec.fields) {
+        editableFields.push({
+          block_key: dbSec.type || `section_${dbSec.id}`,
+          field_key: fld.field_key,
+          label: fld.label || fld.field_key,
+        });
+        if (fld.default_value !== null && fld.default_value !== undefined) {
+          defaultSimulationData[fld.field_key] = fld.default_value;
+        }
+      }
+    }
+
+    // Reconstruct SectionConfig for both InviteU Structured JSON and Elementor JSON
+    const structuredSec =
+      rawSettings.section_config && typeof rawSettings.section_config === "object"
+        ? (rawSettings.section_config as Record<string, unknown>)
+        : null;
+
+    if (structuredSec) {
+      mappedSections.push({
+        ...(structuredSec as unknown as SectionConfig),
+        id: String(structuredSec.id || `sec-${dbSec.id}`),
+        name: String(structuredSec.name || dbSec.name),
+        type: (structuredSec.type || dbSec.type || "cover") as SectionConfig["type"],
+        sortOrder:
+          typeof structuredSec.sortOrder === "number"
+            ? structuredSec.sortOrder
+            : dbSec.sort_order,
+        visible: structuredSec.visible !== false,
+        settings: {
+          ...((structuredSec.settings as Record<string, unknown>) || {}),
+          ...(renderedOrRawHtml ? { raw_html: renderedOrRawHtml } : {}),
+          ...(rawCss ? { raw_css: rawCss } : {}),
+        },
+        content: (structuredSec.content as Record<string, unknown>) || {},
+      } as SectionConfig);
+    } else {
+      mappedSections.push({
+        id: `sec-${dbSec.id}`,
+        name: dbSec.name,
+        type: (dbSec.type || "cover") as SectionConfig["type"],
+        sortOrder: dbSec.sort_order,
+        visible: true,
+        settings: {
+          ...rawSettings,
+          raw_html: renderedOrRawHtml,
+          raw_css: rawCss,
+          raw_js: rawJs,
+        } as SectionConfig["settings"],
+        content: {
+          title: dbSec.name,
+        },
+      });
+    }
+  }
+
+  const initialCombinedRawHtml = htmlParts.join("\n");
+  const combinedRawHtml = combinedRawHtmlOverride || initialCombinedRawHtml;
+  const combinedRawCss = cssParts.join("\n");
+
+  // Rehydrate media assets from PostgreSQL template_assets + storage_files
+  let resolvedThumbnail = base.thumbnail;
+  let resolvedAudioUrl: string | undefined;
+  let resolvedBackgroundMusic:
+    | { title?: string; url?: string; size?: number }
+    | undefined;
+  let resolvedBackgroundMedia: TemplateBackgroundMedia | undefined;
+  const assetPhotoOverrides: Record<string, string> = { ...savedPhotoOverrides };
+
+  if (Array.isArray(detail.assets)) {
+    for (const asset of detail.assets) {
+      const fullUrl = resolveBackendAssetUrl(asset.url);
+      if (!fullUrl) continue;
+      if (asset.asset_type === "thumbnail" && !resolvedThumbnail) {
+        resolvedThumbnail = fullUrl;
+      } else if (asset.asset_type === "audio") {
+        resolvedAudioUrl = fullUrl;
+        resolvedBackgroundMusic = {
+          title: asset.original_name || "Musik Latar",
+          url: fullUrl,
+          size: typeof asset.size === "number" ? asset.size : 0,
+        };
+      } else if (asset.asset_type === "background_video") {
+        resolvedBackgroundMedia = {
+          type: "video",
+          assetId: String(asset.id),
+          url: fullUrl,
+          fileName: asset.original_name || "Background Video",
+          fileSize: typeof asset.size === "number" ? asset.size : undefined,
+          mimeType: asset.mime_type || "video/mp4",
+        };
+      } else if (asset.asset_type === "background_image" && !resolvedBackgroundMedia) {
+        resolvedBackgroundMedia = {
+          type: "image",
+          assetId: String(asset.id),
+          url: fullUrl,
+          fileName: asset.original_name || "Background Foto",
+          fileSize: typeof asset.size === "number" ? asset.size : undefined,
+          mimeType: asset.mime_type || "image/jpeg",
+        };
+      } else if (asset.asset_type === "photo" && asset.asset_key) {
+        assetPhotoOverrides[asset.asset_key] = fullUrl;
+      }
+    }
+  }
+
+  const mergedSimulationData = {
+    ...defaultSimulationData,
+    ...savedSimulationOverrides,
+  };
+
+  return {
+    ...base,
+    thumbnail: resolvedThumbnail,
+    backgroundMedia: resolvedBackgroundMedia,
+    audioUrl: resolvedAudioUrl,
+    backgroundMusic: resolvedBackgroundMusic,
+    themeConfig: extractedThemeConfig || base.themeConfig,
+    supportVideoGreeting: supportVideo,
+    sections: mappedSections,
+    sectionsCount: dbSections.length,
+    builderDocument: {
+      sections: mappedSections as unknown as BuilderDocument["sections"],
+    },
+    combinedRawHtml: combinedRawHtml || undefined,
+    initialCombinedRawHtml: initialCombinedRawHtml || undefined,
+    combinedRawCss: combinedRawCss || undefined,
+    site_custom_code_head: siteCustomCodeHead || undefined,
+    page_custom_code_head: pageCustomCodeHead || undefined,
+    page_custom_code_footer: pageCustomCodeFooter || undefined,
+    editableFields,
+    defaultSimulationData:
+      Object.keys(mergedSimulationData).length > 0
+        ? mergedSimulationData
+        : undefined,
+    photoOverrides:
+      Object.keys(assetPhotoOverrides).length > 0
+        ? assetPhotoOverrides
+        : undefined,
+    photoTransforms:
+      Object.keys(savedPhotoTransforms).length > 0
+        ? savedPhotoTransforms
+        : undefined,
+    mapOverrides:
+      Object.keys(savedMapOverrides).length > 0
+        ? savedMapOverrides
+        : undefined,
+    backendDetailLoaded: true,
+  };
+}
+
+// Single source of truth fetch from backend Golang (PostgreSQL) — tanpa data seeder/localStorage!
 async function fetchBackendTemplatesFromApi(): Promise<LocalDesignerTemplate[]> {
   if (typeof window === "undefined") return [];
-  const [remoteRows, idbStored] = await Promise.all([
-    fetchAllManageTemplates(),
-    loadTemplatesFromIndexedDB().catch(() => null),
-  ]);
-  const fastCache = loadTemplatesFromLocalStorageCache();
-  const localEnrichmentPool = [...(idbStored || []), ...(fastCache || [])];
+  const remoteRows = await fetchAllManageTemplates();
+  const previousLoaded = inMemoryTemplatesCache || [];
 
   return remoteRows.map((row) => {
-    const richLocal = localEnrichmentPool.find(
-      (local) => local.id === row.id || local.slug === row.slug
-    );
-    return mapBackendTemplateToDesigner(row, richLocal);
+    const existingLoaded = previousLoaded.find((item) => item.id === row.id);
+    return mapBackendTemplateToDesigner(row, existingLoaded);
   });
 }
 
@@ -642,6 +987,137 @@ export function DesignerTemplatesProvider({
     const resolved = await hydrateTemplatesOnce(true);
     await restoreMediaAndCommit(resolved);
   }, [restoreMediaAndCommit]);
+
+  const loadTemplateDetail = useCallback(
+    async (id: number): Promise<LocalDesignerTemplate | null> => {
+      try {
+        const detail = await fetchManageTemplateById(id);
+        const mapped = mapBackendDetailToDesigner(detail);
+        setTemplates((current) => {
+          const exists = current.some((t) => t.id === mapped.id);
+          const next = exists
+            ? current.map((t) => (t.id === mapped.id ? mapped : t))
+            : [mapped, ...current];
+          inMemoryTemplatesCache = next;
+          return next;
+        });
+        return mapped;
+      } catch {
+        return null;
+      }
+    },
+    []
+  );
+
+  const persistImportedTemplateToDb = useCallback(
+    async (input: PersistImportedTemplateInput): Promise<LocalDesignerTemplate> => {
+      let resolvedCategoryId = input.categoryId;
+      if (!resolvedCategoryId || resolvedCategoryId <= 0) {
+        const categories = await fetchTemplateCategories().catch(() => []);
+        const wanted = (input.categoryName || "").trim().toLowerCase();
+        const match = categories.find(
+          (c) =>
+            c.name.toLowerCase() === wanted || c.slug.toLowerCase() === wanted
+        );
+        resolvedCategoryId = match?.id || categories[0]?.id || 1;
+      }
+
+      const tierNum = designerTierToBackendTier(input.tier) || 1;
+      let templateId = input.targetId && input.targetId > 0 ? input.targetId : 0;
+      let createdFresh = false;
+
+      if (templateId > 0) {
+        await updateTemplateApi(templateId, {
+          name: input.name.trim(),
+          category_id: resolvedCategoryId,
+          description: input.description.trim() || null,
+          style: input.style.trim() || null,
+          tier: tierNum,
+        });
+      } else {
+        const created = await createTemplateApi({
+          name: input.name.trim(),
+          category_id: resolvedCategoryId,
+          description: input.description.trim() || null,
+          style: input.style.trim() || null,
+          color: input.color?.trim() || null,
+          tier: tierNum,
+        });
+        templateId = Number(created.id);
+        createdFresh = true;
+      }
+
+      try {
+        if (input.thumbnailDataUrl && input.thumbnailDataUrl.trim()) {
+          await uploadTemplateThumbnailApi(templateId, input.thumbnailDataUrl.trim());
+        }
+
+        if (input.bgVideoFile) {
+          await uploadTemplateAssetApi(templateId, input.bgVideoFile, {
+            assetType: "background_video",
+            assetKey: "bg_media",
+          });
+        } else if (input.bgImageFile) {
+          await uploadTemplateAssetApi(templateId, input.bgImageFile, {
+            assetType: "background_image",
+            assetKey: "bg_media",
+          });
+        }
+
+        // Upload any attached local replacement assets to storage_files + template_assets
+        // and rewrite broken local WordPress URLs (e.g. inviteu.local/*.webp) to real backend URLs!
+        let jsonToImport = input.rawJsonText || "";
+        if (
+          input.attachedAssetFiles &&
+          input.attachedAssetFiles.length > 0 &&
+          jsonToImport.trim()
+        ) {
+          for (let i = 0; i < input.attachedAssetFiles.length; i++) {
+            const entry = input.attachedAssetFiles[i];
+            const uploaded = await uploadTemplateAssetApi(templateId, entry.file, {
+              assetType: "photo",
+              assetKey: `imported_asset_${i + 1}`,
+            });
+            const permanentUrl = resolveBackendAssetUrl(uploaded.url);
+            if (permanentUrl) {
+              for (const origUrl of entry.originalUrls) {
+                const escaped = origUrl.replace(/\\/g, "\\\\").replace(/\//g, "\\/");
+                jsonToImport = jsonToImport.replaceAll(origUrl, permanentUrl);
+                if (escaped !== origUrl) {
+                  jsonToImport = jsonToImport.replaceAll(escaped, permanentUrl);
+                }
+              }
+            }
+          }
+        }
+
+        if (jsonToImport.trim()) {
+          const fileName = input.rawJsonFile?.name || `${input.name.trim() || "template"}.json`;
+          await importTemplateJsonApi(templateId, jsonToImport, fileName);
+        } else if (input.rawJsonFile) {
+          await importTemplateJsonApi(templateId, input.rawJsonFile);
+        }
+
+        if (input.mode === "submit") {
+          await submitTemplateForReviewApi(templateId);
+        }
+      } catch (err) {
+        if (createdFresh && templateId > 0) {
+          await deleteTemplateApi(templateId).catch(() => { });
+        }
+        throw err;
+      }
+
+      const freshDetail = await loadTemplateDetail(templateId);
+      await refreshTemplates();
+      if (freshDetail) {
+        return freshDetail;
+      }
+      const fallbackDetail = await fetchManageTemplateById(templateId);
+      return mapBackendDetailToDesigner(fallbackDetail);
+    },
+    [loadTemplateDetail, refreshTemplates]
+  );
 
   // Deduplicated one-time hydration from backend API on first mount
   useEffect(() => {
@@ -767,8 +1243,8 @@ export function DesignerTemplatesProvider({
       mutateTemplates((current) =>
         existing
           ? current.map((template) =>
-              template.id === existing.id ? saved : template
-            )
+            template.id === existing.id ? saved : template
+          )
           : [saved, ...current]
       );
 
@@ -799,24 +1275,24 @@ export function DesignerTemplatesProvider({
         current.map((template) =>
           template.id === id
             ? {
-                ...template,
-                name: sanitizeTemplateTitle(metadata.name),
-                description: sanitizeTierCopy(metadata.description),
-                slug: metadata.slug,
-                category_name: metadata.category_name,
-                themeCategory: metadata.themeCategory,
-                style: metadata.themeCategory,
-                primaryColor: metadata.primaryColor,
-                secondaryColor: metadata.secondaryColor,
-                packageTier: getTierLabel(
-                  metadata.packageTier ?? template.packageTier
-                ),
-                themeId: metadata.themeId ?? template.themeId,
-                themeConfig: metadata.themeConfig ?? template.themeConfig,
-                builderDocument: document,
-                updated_at: new Date().toISOString(),
-                status: metadata.status ?? template.status,
-              }
+              ...template,
+              name: sanitizeTemplateTitle(metadata.name),
+              description: sanitizeTierCopy(metadata.description),
+              slug: metadata.slug,
+              category_name: metadata.category_name,
+              themeCategory: metadata.themeCategory,
+              style: metadata.themeCategory,
+              primaryColor: metadata.primaryColor,
+              secondaryColor: metadata.secondaryColor,
+              packageTier: getTierLabel(
+                metadata.packageTier ?? template.packageTier
+              ),
+              themeId: metadata.themeId ?? template.themeId,
+              themeConfig: metadata.themeConfig ?? template.themeConfig,
+              builderDocument: document,
+              updated_at: new Date().toISOString(),
+              status: metadata.status ?? template.status,
+            }
             : template
         )
       );
@@ -1196,10 +1672,10 @@ export function DesignerTemplatesProvider({
         current.map((t) =>
           t.id === id
             ? {
-                ...t,
-                name: trimmed,
-                updated_at: new Date().toISOString(),
-              }
+              ...t,
+              name: trimmed,
+              updated_at: new Date().toISOString(),
+            }
             : t
         )
       );
@@ -1287,14 +1763,14 @@ export function DesignerTemplatesProvider({
         current.map((template) =>
           template.id === id
             ? {
-                ...template,
-                status: normalizeDesignerStatus(status),
-                rejection_note:
-                  rejectionNote !== undefined
-                    ? rejectionNote
-                    : template.rejection_note,
-                updated_at: new Date().toISOString(),
-              }
+              ...template,
+              status: normalizeDesignerStatus(status),
+              rejection_note:
+                rejectionNote !== undefined
+                  ? rejectionNote
+                  : template.rejection_note,
+              updated_at: new Date().toISOString(),
+            }
             : template
         )
       );
@@ -1316,6 +1792,8 @@ export function DesignerTemplatesProvider({
       templates,
       isInitialized,
       refreshTemplates,
+      loadTemplateDetail,
+      persistImportedTemplateToDb,
       getTemplate,
       saveTemplate,
       saveBuilderDraft,
@@ -1338,6 +1816,8 @@ export function DesignerTemplatesProvider({
       templates,
       isInitialized,
       refreshTemplates,
+      loadTemplateDetail,
+      persistImportedTemplateToDb,
       getTemplate,
       saveTemplate,
       saveBuilderDraft,

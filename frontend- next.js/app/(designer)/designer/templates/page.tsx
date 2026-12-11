@@ -43,10 +43,12 @@ import {
   createTemplateApi,
   deleteTemplateApi,
   designerTierToBackendTier,
+  exportTemplateJsonApi,
   fetchManageTemplates,
   fetchPublicTemplates,
   fetchTemplateCategories,
   fetchTemplateStyles,
+  importTemplateJsonApi,
   updateTemplateApi,
 } from "@/lib/templates-api";
 
@@ -310,7 +312,7 @@ export default function DesignerTemplatesPage() {
   const {
     templates,
     refreshTemplates,
-    importTemplate,
+    persistImportedTemplateToDb,
   } = useDesignerTemplates();
   const templatesRef = useRef(templates);
   templatesRef.current = templates;
@@ -479,16 +481,27 @@ export default function DesignerTemplatesPage() {
 
   const handleExportJson = useCallback(async (template: LocalDesignerTemplate) => {
     try {
-      const { exportTemplateToJSON } = await import("@/lib/designer-storage");
-      exportTemplateToJSON(template);
+      const jsonDoc = await exportTemplateJsonApi(template.id);
+      const blob = new Blob([JSON.stringify(jsonDoc, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${template.slug || `template-${template.id}`}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
       showAppToast({
         title: "Ekspor JSON berhasil",
-        subtitle: `Template "${template.name}" diekspor ke JSON.`,
+        subtitle: `Template "${template.name}" diekspor langsung dari database.`,
         variant: "success",
       });
-    } catch {
+    } catch (err) {
       showAppToast({
         title: "Gagal mengekspor JSON",
+        subtitle: err instanceof ApiError ? err.message : undefined,
         variant: "danger",
       });
     }
@@ -521,7 +534,7 @@ export default function DesignerTemplatesPage() {
       try {
         const defaultCategoryId =
           template.category_id || backendCategories[0]?.id || 1;
-        await createTemplateApi({
+        const created = await createTemplateApi({
           name: `${template.name} (Copy)`,
           category_id: defaultCategoryId,
           description: template.description || undefined,
@@ -529,11 +542,21 @@ export default function DesignerTemplatesPage() {
           color: template.color || undefined,
           tier: designerTierToBackendTier(template.packageTier) || 1,
         });
+        try {
+          const exported = await exportTemplateJsonApi(template.id);
+          await importTemplateJsonApi(
+            Number(created.id),
+            JSON.stringify(exported),
+            `${created.slug}.json`
+          );
+        } catch {
+          // Source template may not have imported JSON sections yet
+        }
         await refreshTemplates();
         setReloadNonce((n) => n + 1);
         showAppToast({
           title: "Template diduplikasi",
-          subtitle: `Template "${template.name}" berhasil diduplikasi sebagai Draft.`,
+          subtitle: `Template "${template.name}" berhasil diduplikasi sebagai Draft di database.`,
           variant: "success",
         });
       } catch (err) {
@@ -853,12 +876,25 @@ export default function DesignerTemplatesPage() {
           open={isImportModalOpen}
           onCancel={() => setIsImportModalOpen(false)}
           existingTemplates={templates}
-          onImportComplete={(importedTemplate, mode) => {
-            const nextStatus = mode === "submit" ? "in_review" : "draft";
-            importTemplate({
-              ...importedTemplate,
-              status: nextStatus,
+          onImportComplete={async (importedTemplate, mode, artifacts) => {
+            const saved = await persistImportedTemplateToDb({
+              name: importedTemplate.name,
+              categoryName: importedTemplate.category_name,
+              categoryId: artifacts?.categoryId,
+              style: importedTemplate.style || importedTemplate.themeCategory,
+              description: importedTemplate.description,
+              tier: importedTemplate.packageTier || "tier_1",
+              color: importedTemplate.color || undefined,
+              thumbnailDataUrl: artifacts?.thumbnailDataUrl,
+              bgImageFile: artifacts?.bgImageFile,
+              bgVideoFile: artifacts?.bgVideoFile,
+              attachedAssetFiles: artifacts?.attachedAssetFiles,
+              rawJsonFile: artifacts?.rawJsonFile,
+              rawJsonText: artifacts?.rawJsonText,
+              mode: mode === "submit" ? "submit" : "draft",
             });
+            setReloadNonce((n) => n + 1);
+            setIsImportModalOpen(false);
             showAppToast({
               title:
                 mode === "submit"
@@ -866,11 +902,11 @@ export default function DesignerTemplatesPage() {
                   : "Template disimpan sebagai Draft",
               subtitle:
                 mode === "submit"
-                  ? `Template "${importedTemplate.name}" berhasil diajukan ke Admin untuk direview.`
-                  : `Template "${importedTemplate.name}" disimpan sebagai Draft.`,
+                  ? `Template "${saved.name}" tersimpan di database dan diajukan ke Admin.`
+                  : `Template "${saved.name}" tersimpan di database sebagai Draft.`,
               variant: "success",
             });
-            router.push(`/designer/templates/${importedTemplate.id}`);
+            router.push(`/designer/templates/${saved.id}`);
           }}
         />
       )}

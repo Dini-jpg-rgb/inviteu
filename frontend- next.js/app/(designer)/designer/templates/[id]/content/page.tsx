@@ -40,6 +40,9 @@ import {
   Calendar,
   MapPin,
   ExternalLink,
+  ChevronDown,
+  ChevronRight,
+  Crosshair,
 } from "lucide-react";
 import {
   LocalDesignerTemplate,
@@ -76,7 +79,14 @@ import {
   TemplateMapSlot,
 } from "@/components/designer/preview/preview-utils";
 import { formatByteSize } from "@/lib/asset-safety";
-import { saveMediaBlobToIndexedDB } from "@/lib/designer-storage";
+import {
+  designerTierToBackendTier,
+  resolveBackendAssetUrl,
+  saveTemplateContentApi,
+  updateTemplateApi,
+  uploadTemplateAssetApi,
+  uploadTemplateThumbnailApi,
+} from "@/lib/templates-api";
 
 function isValidPhotoUrl(url: string | undefined): boolean {
   if (!url || typeof url !== "string") return false;
@@ -85,13 +95,18 @@ function isValidPhotoUrl(url: string | undefined): boolean {
   if (trimmed.startsWith("data:image/")) return true;
   if (trimmed.startsWith("blob:")) return true;
   if (trimmed.startsWith("https://")) return true;
+  if (trimmed.startsWith("http://localhost:8080/api/") || trimmed.startsWith("http://127.0.0.1:8080/api/")) {
+    return true;
+  }
   if (
     trimmed.startsWith("http://") &&
     !trimmed.includes("localhost") &&
-    !trimmed.includes("127.0.0.1")
+    !trimmed.includes("127.0.0.1") &&
+    !/^http:\/\/[a-z0-9-]+\.(?:local|test)\b/i.test(trimmed)
   ) {
     return true;
   }
+  if (trimmed.startsWith("/api/v1/templates/")) return true;
   if (trimmed.startsWith("/") && /\.(jpg|jpeg|png|webp|svg)(\?.*)?$/i.test(trimmed)) {
     return true;
   }
@@ -99,14 +114,26 @@ function isValidPhotoUrl(url: string | undefined): boolean {
 }
 
 const BLOCK_METAS: Record<string, { label: string; icon: React.ReactNode }> = {
-  cover: { label: "Sampul", icon: <FileText size={13} className="text-[#361E10]" /> },
+  cover: { label: "Sampul (Cover)", icon: <FileText size={13} className="text-[#361E10]" /> },
   couple: { label: "Mempelai", icon: <Heart size={13} className="text-[#361E10]" /> },
-  event_details: { label: "Acara", icon: <Calendar size={13} className="text-[#361E10]" /> },
-  event: { label: "Acara", icon: <Calendar size={13} className="text-[#361E10]" /> },
-  gallery: { label: "Galeri", icon: <ImageIcon size={13} className="text-[#361E10]" /> },
-  closing: { label: "Penutup", icon: <CheckCircle2 size={13} className="text-[#361E10]" /> },
-  penutup: { label: "Penutup", icon: <CheckCircle2 size={13} className="text-[#361E10]" /> },
+  event_details: { label: "Acara & Lokasi", icon: <Calendar size={13} className="text-[#361E10]" /> },
+  event: { label: "Acara & Lokasi", icon: <Calendar size={13} className="text-[#361E10]" /> },
+  gallery: { label: "Galeri Foto", icon: <ImageIcon size={13} className="text-[#361E10]" /> },
+  closing: { label: "Penutup & Doa", icon: <CheckCircle2 size={13} className="text-[#361E10]" /> },
+  penutup: { label: "Penutup & Doa", icon: <CheckCircle2 size={13} className="text-[#361E10]" /> },
 };
+
+const SECTION_ORDER = ["cover", "couple", "event", "gallery", "closing"];
+
+function normalizeSectionKey(raw?: string): string {
+  const key = (raw || "cover").toLowerCase().trim();
+  if (key === "event_details" || key === "acara" || key === "lokasi") return "event";
+  if (key === "penutup") return "closing";
+  if (key === "sampul" || key === "hero") return "cover";
+  if (key === "mempelai") return "couple";
+  if (key === "galeri") return "gallery";
+  return key || "cover";
+}
 
 function buildMetaFromTemplate(
   template: LocalDesignerTemplate
@@ -137,10 +164,19 @@ export default function TemplateContentEditorPage() {
   const { message } = AntdApp.useApp();
   const id = typeof params?.id === "string" ? params.id : "";
 
-  const { templates, getTemplate, saveTemplate, isInitialized } =
-    useDesignerTemplates();
+  const {
+    templates,
+    getTemplate,
+    loadTemplateDetail,
+    refreshTemplates,
+    isInitialized,
+  } = useDesignerTemplates();
 
-  const template = getTemplate(id);
+  const numericId = Number(id);
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [loadedDetail, setLoadedDetail] = useState<LocalDesignerTemplate | null>(null);
+
+  const template = loadedDetail || getTemplate(id);
 
   // Top Switcher: Metadata (left default) + Edit Isi/Konten + Musik + Add-on
   const [activePanel, setActivePanel] = useState<EditorPanelKey>("metadata");
@@ -153,20 +189,20 @@ export default function TemplateContentEditorPage() {
     template
       ? buildMetaFromTemplate(template)
       : {
-          title: "",
-          category: "Wedding",
-          themeName: "",
-          tierKey: "tier_1",
-          description: "",
-          thumbnailPreview: null,
-          bgMediaMode: "none",
-          bgImageFile: null,
-          bgImagePreviewUrl: null,
-          bgImageFileName: "",
-          bgVideoFile: null,
-          bgVideoPreviewUrl: null,
-          bgVideoFileName: "",
-        }
+        title: "",
+        category: "Wedding",
+        themeName: "",
+        tierKey: "tier_1",
+        description: "",
+        thumbnailPreview: null,
+        bgMediaMode: "none",
+        bgImageFile: null,
+        bgImagePreviewUrl: null,
+        bgImageFileName: "",
+        bgVideoFile: null,
+        bgVideoPreviewUrl: null,
+        bgVideoFileName: "",
+      }
   );
   const [metaValidated, setMetaValidated] = useState(false);
 
@@ -197,6 +233,49 @@ export default function TemplateContentEditorPage() {
   const [addonSyncVersion, setAddonSyncVersion] = useState(0);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const pendingPhotoFilesRef = useRef<Map<string, File>>(new Map());
+  const pendingAudioFileRef = useRef<File | null>(null);
+  const audioDeletedRef = useRef(false);
+
+  const syncEditorStateFromTemplate = useCallback((tmpl: LocalDesignerTemplate) => {
+    setMeta(buildMetaFromTemplate(tmpl));
+    setSimulationData(tmpl.defaultSimulationData || {});
+    setPhotoOverrides(tmpl.photoOverrides || {});
+    setMapOverrides(tmpl.mapOverrides || {});
+    setAudioUrl(tmpl.audioUrl || tmpl.backgroundMusic?.url || "");
+    setAudioTitle(
+      tmpl.backgroundMusic?.title || (tmpl.audioUrl ? "Musik Latar" : "")
+    );
+    setAudioSize(tmpl.backgroundMusic?.size || 0);
+    pendingPhotoFilesRef.current.clear();
+    pendingAudioFileRef.current = null;
+    audioDeletedRef.current = false;
+    setHasUnsavedChanges(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      setDetailLoading(false);
+      return;
+    }
+    setDetailLoading(true);
+    loadTemplateDetail(numericId)
+      .then((detail) => {
+        if (!active) return;
+        if (detail) {
+          setLoadedDetail(detail);
+          syncEditorStateFromTemplate(detail);
+        }
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [numericId, loadTemplateDetail, syncEditorStateFromTemplate]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -254,6 +333,13 @@ export default function TemplateContentEditorPage() {
 
   const [activePhotoSlot, setActivePhotoSlot] = useState<string | null>(null);
   const [highlightedSlotKey, setHighlightedSlotKey] = useState<string | null>(null);
+  const [activeSectionFilter, setActiveSectionFilter] = useState<string>("all");
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [focusSlotRequest, setFocusSlotRequest] = useState<{
+    slotKey: string;
+    slotType: "text" | "photo" | "map";
+    nonce: number;
+  } | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -268,38 +354,6 @@ export default function TemplateContentEditorPage() {
     []
   );
 
-  const handleSlotSelect = useCallback((slotKey: string) => {
-    if (!slotKey) return;
-    setActivePanel("content");
-    setHighlightedSlotKey(slotKey);
-
-    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
-    highlightTimeoutRef.current = setTimeout(() => {
-      setHighlightedSlotKey(null);
-    }, 1500);
-
-    setTimeout(() => {
-      const el = document.querySelector(`[data-sidebar-slot="${slotKey}"]`);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 60);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    const onWindowMessage = (e: MessageEvent) => {
-      if (e.data && e.data.type === "INVITEU_SELECT_SLOT" && e.data.slotKey) {
-        handleSlotSelect(e.data.slotKey);
-      }
-    };
-    window.addEventListener("message", onWindowMessage);
-    return () => window.removeEventListener("message", onWindowMessage);
-  }, [handleSlotSelect]);
-
   const photoSlots: TemplatePhotoSlot[] = useMemo(
     () => (template ? getTemplatePhotoSlots(template) : []),
     [template]
@@ -313,15 +367,132 @@ export default function TemplateContentEditorPage() {
     [template]
   );
 
-  const groupedTextSlots = useMemo(() => {
-    const groups: Record<string, TemplateTextSlot[]> = {};
-    for (const slot of textSlots) {
-      const key = slot.sectionContext || "cover";
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(slot);
+  const unifiedSections = useMemo(() => {
+    const bucketMap = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        icon: React.ReactNode;
+        photos: TemplatePhotoSlot[];
+        texts: TemplateTextSlot[];
+        maps: TemplateMapSlot[];
+      }
+    >();
+
+    const ensureBucket = (rawKey?: string) => {
+      const key = normalizeSectionKey(rawKey);
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        const metaInfo = BLOCK_METAS[key] || {
+          label: key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+          icon: <Layers size={13} className="text-[#361E10]" />,
+        };
+        bucket = {
+          key,
+          label: metaInfo.label,
+          icon: metaInfo.icon,
+          photos: [],
+          texts: [],
+          maps: [],
+        };
+        bucketMap.set(key, bucket);
+      }
+      return bucket;
+    };
+
+    for (const slot of photoSlots) {
+      ensureBucket(slot.sectionContext).photos.push(slot);
     }
-    return groups;
-  }, [textSlots]);
+    for (const slot of textSlots) {
+      ensureBucket(slot.sectionContext).texts.push(slot);
+    }
+    for (const slot of mapSlots) {
+      ensureBucket(slot.sectionContext || "event").maps.push(slot);
+    }
+
+    return Array.from(bucketMap.values())
+      .map((sec) => ({
+        ...sec,
+        totalCount: sec.photos.length + sec.texts.length + sec.maps.length,
+      }))
+      .sort((a, b) => {
+        const idxA = SECTION_ORDER.indexOf(a.key);
+        const idxB = SECTION_ORDER.indexOf(b.key);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a.label.localeCompare(b.label);
+      });
+  }, [photoSlots, textSlots, mapSlots]);
+
+  const slotToSectionMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const sec of unifiedSections) {
+      sec.photos.forEach((p) => {
+        map[p.slotKey] = sec.key;
+      });
+      sec.texts.forEach((t) => {
+        map[t.slotKey] = sec.key;
+      });
+      sec.maps.forEach((m) => {
+        map[m.slotKey] = sec.key;
+      });
+    }
+    return map;
+  }, [unifiedSections]);
+
+  const handleSlotSelect = useCallback(
+    (slotKey: string, slotType?: "text" | "photo" | "map") => {
+      if (!slotKey) return;
+      setActivePanel("content");
+
+      const targetSection = slotToSectionMap[slotKey];
+      if (targetSection) {
+        setCollapsedSections((prev) =>
+          prev[targetSection] ? { ...prev, [targetSection]: false } : prev
+        );
+        setActiveSectionFilter((prev) =>
+          prev !== "all" && prev !== targetSection ? "all" : prev
+        );
+      }
+
+      setHighlightedSlotKey(slotKey);
+      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+      highlightTimeoutRef.current = setTimeout(() => {
+        setHighlightedSlotKey(null);
+      }, 2400);
+
+      setTimeout(() => {
+        const container = document.querySelector(`[data-sidebar-slot="${slotKey}"]`);
+        if (container) {
+          container.scrollIntoView({ behavior: "smooth", block: "center" });
+          if (slotType !== "photo") {
+            const inputEl = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+              "input, textarea"
+            );
+            if (inputEl) {
+              inputEl.focus({ preventScroll: true });
+            }
+          }
+        }
+      }, 90);
+    },
+    [slotToSectionMap]
+  );
+
+  const handleFocusInPreview = useCallback(
+    (slotKey: string, slotType: "text" | "photo" | "map") => {
+      setFocusSlotRequest({ slotKey, slotType, nonce: Date.now() });
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+    };
+  }, []);
 
   const handleFieldUpdate = useCallback((fieldKey: string, value: string) => {
     setSimulationData((prev) => ({ ...prev, [fieldKey]: value }));
@@ -333,13 +504,17 @@ export default function TemplateContentEditorPage() {
     setHasUnsavedChanges(true);
   }, []);
 
-  const handlePhotoPick = useCallback((slotKey: string) => {
-    setActivePhotoSlot(slotKey);
-    if (photoInputRef.current) {
-      photoInputRef.current.value = "";
-      photoInputRef.current.click();
-    }
-  }, []);
+  const handlePhotoPick = useCallback(
+    (slotKey: string) => {
+      handleFocusInPreview(slotKey, "photo");
+      setActivePhotoSlot(slotKey);
+      if (photoInputRef.current) {
+        photoInputRef.current.value = "";
+        photoInputRef.current.click();
+      }
+    },
+    [handleFocusInPreview]
+  );
 
   const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -356,11 +531,15 @@ export default function TemplateContentEditorPage() {
       return;
     }
 
+    const targetSlot = activePhotoSlot;
+    pendingPhotoFilesRef.current.set(targetSlot, file);
+
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
       if (dataUrl) {
-        setPhotoOverrides((prev) => ({ ...prev, [activePhotoSlot]: dataUrl }));
+        setPhotoOverrides((prev) => ({ ...prev, [targetSlot]: dataUrl }));
+        handleFocusInPreview(targetSlot, "photo");
         setHasUnsavedChanges(true);
       }
     };
@@ -368,6 +547,7 @@ export default function TemplateContentEditorPage() {
   };
 
   const handleRemovePhotoOverride = useCallback((slotKey: string) => {
+    pendingPhotoFilesRef.current.delete(slotKey);
     setPhotoOverrides((prev) => {
       const next = { ...prev };
       delete next[slotKey];
@@ -386,10 +566,13 @@ export default function TemplateContentEditorPage() {
       message.error("Format audio harus MP3, WAV, atau OGG.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      message.error("Ukuran audio maksimal 5 MB.");
+    if (file.size > 10 * 1024 * 1024) {
+      message.error("Ukuran audio maksimal 10 MB.");
       return;
     }
+
+    pendingAudioFileRef.current = file;
+    audioDeletedRef.current = false;
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -413,13 +596,15 @@ export default function TemplateContentEditorPage() {
       audioPlayerRef.current
         .play()
         .then(() => setIsPlayingAudio(true))
-        .catch(() => {});
+        .catch(() => { });
     }
   };
 
   const handleDeleteAudio = () => {
     if (audioPlayerRef.current) audioPlayerRef.current.pause();
     setIsPlayingAudio(false);
+    pendingAudioFileRef.current = null;
+    audioDeletedRef.current = true;
     setAudioUrl("");
     setAudioTitle("");
     setAudioSize(0);
@@ -479,92 +664,97 @@ export default function TemplateContentEditorPage() {
 
     setSaving(true);
     try {
+      // 1. Update metadata template di PostgreSQL
+      const tierNum = designerTierToBackendTier(meta.tierKey) || 1;
+      await updateTemplateApi(template.id, {
+        name: meta.title.trim(),
+        ...(meta.categoryId ? { category_id: meta.categoryId } : {}),
+        description: meta.description.trim() || null,
+        style: meta.themeName.trim() || null,
+        tier: tierNum,
+      });
+
+      // 2. Upload thumbnail jika berubah (tersimpan ke storage_files + template_assets + templates.thumbnail_file_id)
+      if (
+        meta.thumbnailPreview &&
+        meta.thumbnailPreview !== template.thumbnail
+      ) {
+        await uploadTemplateThumbnailApi(template.id, meta.thumbnailPreview);
+      }
+
+      // 3. Upload seluruh foto slot baru ke storage_files + template_assets -> ganti dataURL dengan URL permanen server
+      const finalPhotoOverrides: Record<string, string> = { ...photoOverrides };
+      for (const [slotKey, file] of pendingPhotoFilesRef.current.entries()) {
+        const uploaded = await uploadTemplateAssetApi(template.id, file, {
+          assetType: "photo",
+          assetKey: slotKey,
+        });
+        const permanentUrl = resolveBackendAssetUrl(uploaded.url);
+        if (permanentUrl) {
+          finalPhotoOverrides[slotKey] = permanentUrl;
+        }
+      }
+
+      // 4. Upload musik latar jika baru dipilih
+      if (pendingAudioFileRef.current) {
+        await uploadTemplateAssetApi(template.id, pendingAudioFileRef.current, {
+          assetType: "audio",
+          assetKey: "background_music",
+        });
+      }
+
+      // 5. Upload background foto/video (Tier 2/3) jika baru dipilih
+      const cap = TIER_CAPABILITIES[meta.tierKey];
+      let clearBackground = false;
+      if (meta.tierKey === "tier_1" || meta.bgMediaMode === "none") {
+        clearBackground = true;
+      } else if (meta.bgMediaMode === "video" && cap.allowVideoBackground && meta.bgVideoFile) {
+        await uploadTemplateAssetApi(template.id, meta.bgVideoFile, {
+          assetType: "background_video",
+          assetKey: "bg_media",
+        });
+      } else if (meta.bgMediaMode === "image" && cap.allowImageBackground && meta.bgImageFile) {
+        await uploadTemplateAssetApi(template.id, meta.bgImageFile, {
+          assetType: "background_image",
+          assetKey: "bg_media",
+        });
+      }
+
+      // 6. Terapkan teks, foto URL permanen, dan peta ke HTML lalu simpan ke PostgreSQL
       let updatedHtml = template.combinedRawHtml || "";
       if (Object.keys(simulationData).length > 0) {
         updatedHtml = applySimulationDataToHtml(updatedHtml, simulationData);
       }
-      if (Object.keys(photoOverrides).length > 0) {
-        updatedHtml = applyPhotoOverridesToHtml(updatedHtml, photoOverrides);
+      if (Object.keys(finalPhotoOverrides).length > 0) {
+        updatedHtml = applyPhotoOverridesToHtml(updatedHtml, finalPhotoOverrides);
       }
       if (Object.keys(mapOverrides).length > 0) {
         updatedHtml = applyMapOverridesToHtml(updatedHtml, mapOverrides);
       }
 
-      const cap = TIER_CAPABILITIES[meta.tierKey];
-      let persistedBg: TemplateBackgroundMedia | undefined;
-      if (meta.tierKey === "tier_1" || meta.bgMediaMode === "none") {
-        persistedBg = undefined;
-      } else if (meta.bgMediaMode === "video" && cap.allowVideoBackground) {
-        if (meta.bgVideoFile) {
-          const saved = await saveMediaBlobToIndexedDB(meta.bgVideoFile, "video");
-          persistedBg = {
-            type: "video",
-            assetId: saved.assetId,
-            url: saved.previewUrl,
-            fileName: meta.bgVideoFile.name,
-            fileSize: meta.bgVideoFile.size,
-            mimeType: meta.bgVideoFile.type || "video/mp4",
-          };
-        } else if (meta.bgVideoPreviewUrl) {
-          persistedBg = {
-            ...(template.backgroundMedia || {}),
-            type: "video",
-            url: meta.bgVideoPreviewUrl,
-            fileName: meta.bgVideoFileName,
-          };
-        }
-      } else if (meta.bgMediaMode === "image" && cap.allowImageBackground) {
-        if (meta.bgImageFile) {
-          const saved = await saveMediaBlobToIndexedDB(meta.bgImageFile, "images");
-          persistedBg = {
-            type: "image",
-            assetId: saved.assetId,
-            url: saved.previewUrl,
-            fileName: meta.bgImageFile.name,
-            fileSize: meta.bgImageFile.size,
-            mimeType: meta.bgImageFile.type || "image/jpeg",
-          };
-        } else if (meta.bgImagePreviewUrl) {
-          persistedBg = {
-            ...(template.backgroundMedia || {}),
-            type: "image",
-            url: meta.bgImagePreviewUrl,
-            fileName: meta.bgImageFileName,
-          };
-        }
-      }
-
-      saveTemplate({
-        id: String(template.id),
-        name: meta.title.trim(),
-        slug: template.slug,
-        description: meta.description.trim(),
-        category_name: meta.category,
-        style: meta.themeName.trim(),
-        themeCategory: meta.themeName.trim(),
-        packageTier: cap.label,
-        thumbnail: meta.thumbnailPreview || template.thumbnail,
-        primaryColor: template.primaryColor,
-        secondaryColor: template.secondaryColor,
-        backgroundMedia: persistedBg,
-        combinedRawHtml: updatedHtml,
-        initialCombinedRawHtml:
-          template.initialCombinedRawHtml || template.combinedRawHtml,
-        defaultSimulationData: simulationData,
-        photoOverrides,
-        mapOverrides,
-        audioUrl: audioUrl || undefined,
-        backgroundMusic: audioUrl
-          ? {
-              title: audioTitle || "Musik Latar",
-              url: audioUrl,
-              size: audioSize || 0,
-            }
-          : undefined,
+      await saveTemplateContentApi(template.id, {
+        combined_raw_html: updatedHtml || undefined,
+        simulation_data: simulationData,
+        photo_overrides: finalPhotoOverrides,
+        map_overrides: mapOverrides,
+        clear_audio: audioDeletedRef.current && !pendingAudioFileRef.current,
+        clear_background: clearBackground,
       });
 
-      setHasUnsavedChanges(false);
-      message.success("Perubahan berhasil disimpan.");
+      // 7. Muat ulang data terbaru dari PostgreSQL agar state sinkron 100%
+      const fresh = await loadTemplateDetail(template.id);
+      if (fresh) {
+        setLoadedDetail(fresh);
+        syncEditorStateFromTemplate(fresh);
+      }
+      await refreshTemplates();
+      message.success("Perubahan berhasil disimpan ke database.");
+    } catch (err) {
+      message.error(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal menyimpan perubahan ke database."
+      );
     } finally {
       setSaving(false);
     }
@@ -574,42 +764,35 @@ export default function TemplateContentEditorPage() {
     if (!template) return;
     Modal.confirm({
       title: "Reset Bawaan Template?",
-      content: "Kembalikan seluruh teks, foto, dan musik ke bawaan awal template.",
+      content: "Kembalikan seluruh teks, foto, dan musik ke bawaan awal hasil import JSON di database.",
       okText: "Reset",
       cancelText: "Batal",
       okButtonProps: { danger: true },
-      onOk: () => {
-        const initialHtml =
-          template.initialCombinedRawHtml || template.combinedRawHtml;
-        setSimulationData({});
-        setPhotoOverrides({});
-        setMapOverrides({});
-        setMeta(buildMetaFromTemplate(template));
-        setAudioUrl(template.audioUrl || "");
-        setAudioTitle(template.backgroundMusic?.title || "");
-        setAudioSize(template.backgroundMusic?.size || 0);
-
-        saveTemplate({
-          id: String(template.id),
-          name: template.name,
-          slug: template.slug,
-          themeCategory: template.themeCategory || template.style,
-          primaryColor: template.primaryColor,
-          secondaryColor: template.secondaryColor,
-          combinedRawHtml: initialHtml,
-          defaultSimulationData: {},
-          photoOverrides: {},
-          mapOverrides: {},
-        });
-
-        setHasUnsavedChanges(false);
-        message.info("Template dikembalikan ke kondisi bawaan.");
+      onOk: async () => {
+        try {
+          await saveTemplateContentApi(template.id, {
+            reset_to_initial: true,
+          });
+          const fresh = await loadTemplateDetail(template.id);
+          if (fresh) {
+            setLoadedDetail(fresh);
+            syncEditorStateFromTemplate(fresh);
+          }
+          await refreshTemplates();
+          message.info("Template dikembalikan ke kondisi bawaan di database.");
+        } catch (err) {
+          message.error(
+            err instanceof ApiError
+              ? err.message
+              : "Gagal mereset template ke kondisi bawaan."
+          );
+        }
       },
     });
   };
 
-  if (!template) {
-    if (!isInitialized) {
+  if (!template || (detailLoading && !template.backendDetailLoaded)) {
+    if (!isInitialized || detailLoading) {
       return (
         <div className="space-y-4 animate-pulse">
           <div className="h-12 rounded-md bg-white border border-[#E4DDD4]" />
@@ -732,11 +915,10 @@ export default function TemplateContentEditorPage() {
                 key={item.key}
                 type="button"
                 onClick={() => setActivePanel(item.key)}
-                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "bg-[#361E10] text-white"
-                    : "text-[#5A4B40] hover:text-[#24140B]"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${active
+                  ? "bg-[#361E10] text-white"
+                  : "text-[#5A4B40] hover:text-[#24140B]"
+                  }`}
               >
                 <Icon size={13} />
                 <span>{item.label}</span>
@@ -773,251 +955,387 @@ export default function TemplateContentEditorPage() {
           )}
 
           {activePanel === "content" && (
-            <div className="space-y-4">
-              {/* Slot Foto */}
-              <div className="space-y-2.5 border-b border-[#EFEAE2] pb-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#24140B] flex items-center gap-1.5">
-                    <ImageIcon size={13} /> Slot Foto
-                  </span>
-                  <span className="text-[11px] font-mono text-[#7A6C61]">
-                    {photoSlots.length} slot
-                  </span>
-                </div>
-
-                {photoSlots.length === 0 ? (
-                  <div className="p-3 text-center border border-[#E4DDD4] rounded bg-[#FAF6F0] text-[11px] text-[#7A6C61]">
-                    Tidak ada slot foto pada template ini.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {photoSlots.map((slot) => {
-                      const currentVal =
-                        photoOverrides[slot.slotKey] || slot.currentSrc || "";
-                      const isOverridden = Boolean(photoOverrides[slot.slotKey]);
-                      const hasValidPhoto = isValidPhotoUrl(currentVal);
-                      const isHighlighted = highlightedSlotKey === slot.slotKey;
-
-                      return (
-                        <div
-                          key={slot.slotKey}
-                          data-sidebar-slot={slot.slotKey}
-                          className={`p-2.5 rounded border transition-colors space-y-2 ${
-                            isHighlighted
-                              ? "border-[#361E10] bg-[#FAF1E2]"
-                              : "border-[#E4DDD4] bg-[#FAF6F0]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-xs text-[#24140B] truncate">
-                              {slot.label}
-                            </span>
-                            <code className="text-[10px] text-[#7A6C61] font-mono">
-                              {slot.slotKey}
-                            </code>
-                          </div>
-
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-12 h-12 rounded border border-[#E4DDD4] bg-white overflow-hidden shrink-0 flex items-center justify-center">
-                              {hasValidPhoto ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={currentVal}
-                                  alt={slot.label}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <ImageIcon size={15} className="text-[#93857A]" />
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <Button
-                                size="small"
-                                icon={<Upload size={11} />}
-                                onClick={() => handlePhotoPick(slot.slotKey)}
-                              >
-                                {hasValidPhoto ? "Ganti" : "Unggah"}
-                              </Button>
-                              {isOverridden && (
-                                <Button
-                                  size="small"
-                                  onClick={() =>
-                                    handleRemovePhotoOverride(slot.slotKey)
-                                  }
-                                >
-                                  Reset
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+            <div className="space-y-3">
+              {/* Petunjuk singkat interaksi langsung dengan preview */}
+              <div className="rounded-md border border-[#E5CFAF] bg-[#FAF1E2]/70 px-3 py-2 text-[11px] text-[#5C3D18] leading-relaxed">
+                <strong className="text-[#24140B]">Tips:</strong> Klik field teks, foto, atau lokasi di bawah untuk langsung menggulir preview ke posisi tersebut — atau klik konten di preview untuk menuju field editnya.
               </div>
 
-              {/* Tautan Google Maps */}
-              {mapSlots.length > 0 && (
-                <div className="space-y-2.5 border-b border-[#EFEAE2] pb-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-[#24140B] flex items-center gap-1.5">
-                      <MapPin size={13} /> Tautan Lokasi
-                    </span>
-                    <span className="text-[11px] font-mono text-[#7A6C61]">
-                      {mapSlots.length} lokasi
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {mapSlots.map((slot) => {
-                      const currentUrl =
-                        mapOverrides[slot.slotKey] !== undefined
-                          ? mapOverrides[slot.slotKey]
-                          : slot.defaultUrl;
-                      const isOverridden = Boolean(mapOverrides[slot.slotKey]);
-                      const hasValidLink = Boolean(
-                        currentUrl && /^https?:\/\//i.test(currentUrl)
-                      );
-
-                      return (
-                        <div
-                          key={slot.slotKey}
-                          data-sidebar-slot={slot.slotKey}
-                          className="p-2.5 rounded border border-[#E4DDD4] bg-[#FAF6F0] space-y-1.5"
-                        >
-                          <div className="text-xs font-semibold text-[#24140B]">
-                            {slot.label}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Input
-                              size="small"
-                              value={currentUrl}
-                              onChange={(e) =>
-                                handleMapUpdate(slot.slotKey, e.target.value)
-                              }
-                              placeholder="https://maps.google.com/..."
-                              className="flex-1"
-                            />
-                            {hasValidLink && (
-                              <Button
-                                size="small"
-                                icon={<ExternalLink size={12} />}
-                                href={currentUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              />
-                            )}
-                            {isOverridden && (
-                              <Button
-                                size="small"
-                                onClick={() => {
-                                  setMapOverrides((prev) => {
-                                    const next = { ...prev };
-                                    delete next[slot.slotKey];
-                                    return next;
-                                  });
-                                  setHasUnsavedChanges(true);
-                                }}
-                              >
-                                Reset
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+              {/* Filter cepat per section */}
+              {unifiedSections.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-[#EFEAE2]">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSectionFilter("all")}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${activeSectionFilter === "all"
+                      ? "bg-[#361E10] text-white"
+                      : "bg-[#F5EFE6] text-[#5A4B40] hover:bg-[#EAE0D2]"
+                      }`}
+                  >
+                    Semua ({photoSlots.length + textSlots.length + mapSlots.length})
+                  </button>
+                  {unifiedSections.map((sec) => {
+                    const active = activeSectionFilter === sec.key;
+                    return (
+                      <button
+                        key={sec.key}
+                        type="button"
+                        onClick={() => {
+                          setActiveSectionFilter(sec.key);
+                          setCollapsedSections((prev) => ({ ...prev, [sec.key]: false }));
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${active
+                          ? "bg-[#361E10] text-white"
+                          : "bg-[#F5EFE6] text-[#5A4B40] hover:bg-[#EAE0D2]"
+                          }`}
+                      >
+                        <span>{sec.label}</span>
+                        <span className={active ? "text-[#F5A638]" : "text-[#8A7B70]"}>
+                          {sec.totalCount}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              {/* Teks Template */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#24140B] flex items-center gap-1.5">
-                    <FileText size={13} /> Teks Template
-                  </span>
-                  <span className="text-[11px] font-mono text-[#7A6C61]">
-                    {textSlots.length} kolom
-                  </span>
+              {unifiedSections.length === 0 ? (
+                <div className="p-4 text-center border border-[#E4DDD4] rounded bg-[#FAF6F0] text-xs text-[#7A6C61]">
+                  Tidak ada slot foto, teks, atau peta yang terdeteksi pada template ini.
                 </div>
+              ) : (
+                <div className="space-y-3">
+                  {unifiedSections
+                    .filter(
+                      (sec) =>
+                        activeSectionFilter === "all" || activeSectionFilter === sec.key
+                    )
+                    .map((sec) => {
+                      const isCollapsed = Boolean(collapsedSections[sec.key]);
+                      return (
+                        <div
+                          key={sec.key}
+                          className="rounded-md border border-[#E4DDD4] bg-white overflow-hidden"
+                        >
+                          {/* Header Section */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedSections((prev) => ({
+                                ...prev,
+                                [sec.key]: !prev[sec.key],
+                              }))
+                            }
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-[#FAF6F0] hover:bg-[#F4ECE0] transition-colors text-left cursor-pointer border-b border-[#EFEAE2]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              {isCollapsed ? (
+                                <ChevronRight size={14} className="text-[#7A6C61] shrink-0" />
+                              ) : (
+                                <ChevronDown size={14} className="text-[#7A6C61] shrink-0" />
+                              )}
+                              {sec.icon}
+                              <span className="font-bold text-xs text-[#24140B] truncate">
+                                {sec.label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-medium text-[#7A6C61]">
+                              {sec.photos.length > 0 && (
+                                <span className="rounded bg-white border border-[#E4DDD4] px-1.5 py-0.5">
+                                  {sec.photos.length} foto
+                                </span>
+                              )}
+                              {sec.texts.length > 0 && (
+                                <span className="rounded bg-white border border-[#E4DDD4] px-1.5 py-0.5">
+                                  {sec.texts.length} teks
+                                </span>
+                              )}
+                              {sec.maps.length > 0 && (
+                                <span className="rounded bg-white border border-[#E4DDD4] px-1.5 py-0.5">
+                                  {sec.maps.length} peta
+                                </span>
+                              )}
+                            </div>
+                          </button>
 
-                {textSlots.length === 0 ? (
-                  <div className="p-3 text-center border border-[#E4DDD4] rounded bg-[#FAF6F0] text-[11px] text-[#7A6C61]">
-                    Tidak ada kolom teks yang terdeteksi.
-                  </div>
-                ) : (
-                  Object.entries(groupedTextSlots).map(([sectionKey, slots]) => {
-                    const blockMeta = BLOCK_METAS[sectionKey] || {
-                      label: sectionKey
-                        .replace(/_/g, " ")
-                        .replace(/\b\w/g, (c) => c.toUpperCase()),
-                      icon: <Layers size={13} className="text-[#361E10]" />,
-                    };
+                          {!isCollapsed && (
+                            <div className="p-3 space-y-3">
+                              {/* Foto pada section ini */}
+                              {sec.photos.length > 0 && (
+                                <div className="space-y-2">
+                                  <div className="text-[11px] font-bold text-[#6E5D50] uppercase tracking-wider flex items-center gap-1.5">
+                                    <ImageIcon size={12} /> Gambar / Foto
+                                  </div>
+                                  <div className="space-y-2">
+                                    {sec.photos.map((slot) => {
+                                      const currentVal =
+                                        photoOverrides[slot.slotKey] ||
+                                        slot.currentSrc ||
+                                        "";
+                                      const isOverridden = Boolean(
+                                        photoOverrides[slot.slotKey]
+                                      );
+                                      const hasValidPhoto = isValidPhotoUrl(currentVal);
+                                      const isHighlighted =
+                                        highlightedSlotKey === slot.slotKey;
 
-                    return (
-                      <div
-                        key={sectionKey}
-                        className="space-y-2 pb-3 border-b border-[#EFEAE2] last:border-b-0"
-                      >
-                        <div className="font-semibold text-xs text-[#24140B] flex items-center gap-1.5">
-                          {blockMeta.icon} {blockMeta.label}
+                                      return (
+                                        <div
+                                          key={slot.slotKey}
+                                          data-sidebar-slot={slot.slotKey}
+                                          onClick={() =>
+                                            handleFocusInPreview(slot.slotKey, "photo")
+                                          }
+                                          className={`p-2.5 rounded-md border transition-all space-y-2 cursor-pointer ${
+                                            isHighlighted
+                                              ? "border-[#F5A638] ring-2 ring-[#F5A638]/35 bg-[#FFF8EC]"
+                                              : "border-[#E4DDD4] bg-[#FAF6F0] hover:border-[#CDB9A2]"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-xs text-[#24140B] truncate">
+                                              {slot.label}
+                                            </span>
+                                            <code className="text-[10px] text-[#7A6C61] font-mono shrink-0">
+                                              {slot.slotKey}
+                                            </code>
+                                          </div>
+
+                                          <div className="flex items-center gap-2.5">
+                                            <div className="w-12 h-12 rounded border border-[#E4DDD4] bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                                              {hasValidPhoto ? (
+                                                // eslint-disable-next-line @next/next/no-img-element
+                                                <img
+                                                  src={currentVal}
+                                                  alt={slot.label}
+                                                  className="w-full h-full object-cover"
+                                                />
+                                              ) : (
+                                                <ImageIcon
+                                                  size={15}
+                                                  className="text-[#93857A]"
+                                                />
+                                              )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <Button
+                                                size="small"
+                                                icon={<Upload size={11} />}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handlePhotoPick(slot.slotKey);
+                                                }}
+                                              >
+                                                {hasValidPhoto ? "Ganti" : "Unggah"}
+                                              </Button>
+                                              {isOverridden && (
+                                                <Button
+                                                  size="small"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleRemovePhotoOverride(
+                                                      slot.slotKey
+                                                    );
+                                                  }}
+                                                >
+                                                  Reset
+                                                </Button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Teks pada section ini */}
+                              {sec.texts.length > 0 && (
+                                <div className="space-y-2">
+                                  <div className="text-[11px] font-bold text-[#6E5D50] uppercase tracking-wider flex items-center gap-1.5">
+                                    <FileText size={12} /> Teks
+                                  </div>
+                                  <div className="space-y-2">
+                                    {sec.texts.map((slot) => {
+                                      const currentValue =
+                                        simulationData[slot.slotKey] !== undefined
+                                          ? simulationData[slot.slotKey]
+                                          : slot.defaultValue;
+                                      const isHighlighted =
+                                        highlightedSlotKey === slot.slotKey;
+
+                                      return (
+                                        <div
+                                          key={slot.slotKey}
+                                          data-sidebar-slot={slot.slotKey}
+                                          onClick={() =>
+                                            handleFocusInPreview(slot.slotKey, "text")
+                                          }
+                                          className={`p-2 rounded-md border transition-all space-y-1 ${
+                                            isHighlighted
+                                              ? "border-[#F5A638] ring-2 ring-[#F5A638]/35 bg-[#FFF8EC]"
+                                              : "border-[#E4DDD4] bg-[#FAF6F0] hover:border-[#CDB9A2]"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-2">
+                                            <label className="text-[11px] font-semibold text-[#24140B] block truncate cursor-pointer">
+                                              {slot.label}
+                                            </label>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleFocusInPreview(
+                                                  slot.slotKey,
+                                                  "text"
+                                                );
+                                              }}
+                                              title="Sorot teks ini di preview"
+                                              className="text-[#8A7B70] hover:text-[#361E10] p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                            >
+                                              <Crosshair size={12} />
+                                            </button>
+                                          </div>
+                                          {slot.defaultValue &&
+                                            slot.defaultValue.length > 60 ? (
+                                            <Input.TextArea
+                                              rows={2}
+                                              value={currentValue}
+                                              onFocus={() =>
+                                                handleFocusInPreview(slot.slotKey, "text")
+                                              }
+                                              onChange={(e) =>
+                                                handleFieldUpdate(
+                                                  slot.slotKey,
+                                                  e.target.value
+                                                )
+                                              }
+                                            />
+                                          ) : (
+                                            <Input
+                                              size="small"
+                                              value={currentValue}
+                                              onFocus={() =>
+                                                handleFocusInPreview(slot.slotKey, "text")
+                                              }
+                                              onChange={(e) =>
+                                                handleFieldUpdate(
+                                                  slot.slotKey,
+                                                  e.target.value
+                                                )
+                                              }
+                                            />
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Tautan Lokasi (Google Maps) pada section ini */}
+                              {sec.maps.length > 0 && (
+                                <div className="space-y-2">
+                                  <div className="text-[11px] font-bold text-[#6E5D50] uppercase tracking-wider flex items-center gap-1.5">
+                                    <MapPin size={12} /> Tautan Lokasi (Google Maps)
+                                  </div>
+                                  <div className="space-y-2">
+                                    {sec.maps.map((slot) => {
+                                      const currentUrl =
+                                        mapOverrides[slot.slotKey] !== undefined
+                                          ? mapOverrides[slot.slotKey]
+                                          : slot.defaultUrl;
+                                      const isOverridden = Boolean(
+                                        mapOverrides[slot.slotKey]
+                                      );
+                                      const hasValidLink = Boolean(
+                                        currentUrl && /^https?:\/\//i.test(currentUrl)
+                                      );
+                                      const isHighlighted =
+                                        highlightedSlotKey === slot.slotKey;
+
+                                      return (
+                                        <div
+                                          key={slot.slotKey}
+                                          data-sidebar-slot={slot.slotKey}
+                                          className={`p-2.5 rounded-md border transition-all space-y-1.5 ${isHighlighted
+                                            ? "border-[#F5A638] ring-2 ring-[#F5A638]/35 bg-[#FFF8EC]"
+                                            : "border-[#E4DDD4] bg-[#FAF6F0]"
+                                            }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-[#24140B] truncate">
+                                              {slot.label}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleFocusInPreview(
+                                                  slot.slotKey,
+                                                  "map"
+                                                )
+                                              }
+                                              title="Sorot tombol peta di preview"
+                                              className="text-[#8A7B70] hover:text-[#361E10] p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                            >
+                                              <Crosshair size={12} />
+                                            </button>
+                                          </div>
+                                          <div className="flex items-center gap-1.5">
+                                            <Input
+                                              size="small"
+                                              value={currentUrl}
+                                              onFocus={() =>
+                                                handleFocusInPreview(slot.slotKey, "map")
+                                              }
+                                              onChange={(e) =>
+                                                handleMapUpdate(
+                                                  slot.slotKey,
+                                                  e.target.value
+                                                )
+                                              }
+                                              placeholder="https://maps.google.com/..."
+                                              className="flex-1"
+                                            />
+                                            {hasValidLink && (
+                                              <Button
+                                                size="small"
+                                                icon={<ExternalLink size={12} />}
+                                                href={currentUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                              />
+                                            )}
+                                            {isOverridden && (
+                                              <Button
+                                                size="small"
+                                                onClick={() => {
+                                                  setMapOverrides((prev) => {
+                                                    const next = { ...prev };
+                                                    delete next[slot.slotKey];
+                                                    return next;
+                                                  });
+                                                  setHasUnsavedChanges(true);
+                                                }}
+                                              >
+                                                Reset
+                                              </Button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className="space-y-2">
-                          {slots.map((slot) => {
-                            const currentValue =
-                              simulationData[slot.slotKey] !== undefined
-                                ? simulationData[slot.slotKey]
-                                : slot.defaultValue;
-                            const isHighlighted =
-                              highlightedSlotKey === slot.slotKey;
-
-                            return (
-                              <div
-                                key={slot.slotKey}
-                                data-sidebar-slot={slot.slotKey}
-                                className={`p-2 rounded border space-y-1 ${
-                                  isHighlighted
-                                    ? "border-[#361E10] bg-[#FAF1E2]"
-                                    : "border-[#E4DDD4] bg-[#FAF6F0]"
-                                }`}
-                              >
-                                <label className="text-[11px] font-semibold text-[#24140B] block">
-                                  {slot.label}
-                                </label>
-                                {slot.defaultValue &&
-                                slot.defaultValue.length > 60 ? (
-                                  <Input.TextArea
-                                    rows={2}
-                                    value={currentValue}
-                                    onChange={(e) =>
-                                      handleFieldUpdate(
-                                        slot.slotKey,
-                                        e.target.value
-                                      )
-                                    }
-                                  />
-                                ) : (
-                                  <Input
-                                    size="small"
-                                    value={currentValue}
-                                    onChange={(e) =>
-                                      handleFieldUpdate(
-                                        slot.slotKey,
-                                        e.target.value
-                                      )
-                                    }
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           )}
 
@@ -1108,20 +1426,20 @@ export default function TemplateContentEditorPage() {
                     !isVideoGreetingAvailable
                       ? "default"
                       : videoGreetingMode === "active"
-                      ? "success"
-                      : videoGreetingMode === "watermark"
-                      ? "warning"
-                      : "default"
+                        ? "success"
+                        : videoGreetingMode === "watermark"
+                          ? "warning"
+                          : "default"
                   }
                   className="!m-0 text-[10px]"
                 >
                   {!isVideoGreetingAvailable
                     ? "Nonaktif"
                     : videoGreetingMode === "active"
-                    ? "Aktif"
-                    : videoGreetingMode === "watermark"
-                    ? "Watermark"
-                    : "Nonaktif"}
+                      ? "Aktif"
+                      : videoGreetingMode === "watermark"
+                        ? "Watermark"
+                        : "Nonaktif"}
                 </Tag>
               </div>
 
@@ -1159,6 +1477,16 @@ export default function TemplateContentEditorPage() {
                   mapOverrides={mapOverrides}
                   videoGreetingMode={videoGreetingMode}
                   audioUrl={audioUrl}
+                  autoPlayAudio
+                  interactiveContentEditing
+                  focusSlotRequest={focusSlotRequest}
+                  externalAudioMuted={isPlayingAudio}
+                  onAudioToggle={(playing) => {
+                    if (playing && audioPlayerRef.current) {
+                      audioPlayerRef.current.pause();
+                      setIsPlayingAudio(false);
+                    }
+                  }}
                   onFieldUpdate={handleFieldUpdate}
                   onPhotoPick={handlePhotoPick}
                   onSelectSlot={handleSlotSelect}
@@ -1185,6 +1513,16 @@ export default function TemplateContentEditorPage() {
                   mapOverrides={mapOverrides}
                   videoGreetingMode={videoGreetingMode}
                   audioUrl={audioUrl}
+                  autoPlayAudio
+                  interactiveContentEditing
+                  focusSlotRequest={focusSlotRequest}
+                  externalAudioMuted={isPlayingAudio}
+                  onAudioToggle={(playing) => {
+                    if (playing && audioPlayerRef.current) {
+                      audioPlayerRef.current.pause();
+                      setIsPlayingAudio(false);
+                    }
+                  }}
                   onFieldUpdate={handleFieldUpdate}
                   onPhotoPick={handlePhotoPick}
                   onSelectSlot={handleSlotSelect}
@@ -1202,6 +1540,16 @@ export default function TemplateContentEditorPage() {
                 mapOverrides={mapOverrides}
                 videoGreetingMode={videoGreetingMode}
                 audioUrl={audioUrl}
+                autoPlayAudio
+                interactiveContentEditing
+                focusSlotRequest={focusSlotRequest}
+                externalAudioMuted={isPlayingAudio}
+                onAudioToggle={(playing) => {
+                  if (playing && audioPlayerRef.current) {
+                    audioPlayerRef.current.pause();
+                    setIsPlayingAudio(false);
+                  }
+                }}
                 onFieldUpdate={handleFieldUpdate}
                 onPhotoPick={handlePhotoPick}
                 onSelectSlot={handleSlotSelect}

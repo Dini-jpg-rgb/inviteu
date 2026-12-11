@@ -3,6 +3,7 @@ import {
   apiRequest,
   getStoredAuthToken,
   isLegacyMockToken,
+  resolveApiBaseUrl,
 } from "./api-client";
 import {
   getPartnerTemplateBySlug,
@@ -14,6 +15,13 @@ export interface BackendTemplateCategory {
   name: string;
   slug: string;
   description?: string | null;
+}
+
+export interface BackendTemplateColorPalette {
+  swatches?: string[];
+  categories?: string[];
+  primary?: string;
+  secondary?: string;
 }
 
 export interface BackendTemplateCatalogItem {
@@ -28,6 +36,12 @@ export interface BackendTemplateCatalogItem {
   tier: number | null;
   status?: string;
   thumbnail_file_id: number | null;
+  thumbnail_url?: string | null;
+  rejection_note?: string | null;
+  detected_widgets?: string[];
+  support_video_greeting?: boolean;
+  color_palette?: BackendTemplateColorPalette | null;
+  sections_count?: number;
   category: {
     id: number;
     name: string;
@@ -47,6 +61,37 @@ export interface BackendTemplatePagination {
 export interface BackendTemplateListData {
   templates: BackendTemplateCatalogItem[];
   pagination: BackendTemplatePagination;
+}
+
+export interface BackendTemplateAsset {
+  id: number;
+  template_id?: number;
+  asset_type: string;
+  asset_key: string | null;
+  storage_file_id: number;
+  sort_order: number;
+  original_name?: string | null;
+  mime_type?: string | null;
+  size?: number | null;
+  url?: string;
+}
+
+export function resolveBackendAssetUrl(rawUrl?: string | null): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("/api/")) {
+    const backendOrigin = resolveApiBaseUrl().replace(/\/api\/v1$/i, "");
+    return `${backendOrigin}${trimmed}`;
+  }
+  return trimmed;
 }
 
 export interface BackendTemplateDetail extends BackendTemplateCatalogItem {
@@ -69,13 +114,7 @@ export interface BackendTemplateDetail extends BackendTemplateCatalogItem {
       sort_order: number;
     }>;
   }>;
-  assets?: Array<{
-    id: number;
-    asset_type: string;
-    asset_key: string | null;
-    storage_file_id: number;
-    sort_order: number;
-  }>;
+  assets?: BackendTemplateAsset[];
 }
 
 export interface TemplateListQuery {
@@ -199,8 +238,8 @@ export function mapBackendTemplateToPartnerItem(
     tier === "pro"
       ? "Akun Pro"
       : tier === "medium"
-      ? "Akun Medium"
-      : "Akun Basic";
+        ? "Akun Medium"
+        : "Akun Basic";
 
   return {
     id: String(item.id),
@@ -440,4 +479,281 @@ export async function deleteTemplateApi(id: number): Promise<void> {
     method: "DELETE",
     auth: true,
   });
+}
+
+export interface ImportTemplateJsonResponse {
+  template_id: number;
+  sections_count: number;
+  fields_count: number;
+  extracted_colors: string[];
+  color_categories?: string[];
+  color_palette?: BackendTemplateColorPalette;
+  detected_widgets?: string[];
+  support_video_greeting?: boolean;
+  color?: string | null;
+  sections: NonNullable<BackendTemplateDetail["sections"]>;
+}
+
+export async function importTemplateJsonApi(
+  id: number,
+  jsonInput: File | string,
+  fileName = "template.json"
+): Promise<ImportTemplateJsonResponse> {
+  const formData = new FormData();
+  if (typeof jsonInput === "string") {
+    const blob = new Blob([jsonInput], { type: "application/json" });
+    formData.append("file", blob, fileName);
+  } else {
+    formData.append("file", jsonInput, jsonInput.name || fileName);
+  }
+
+  const res = await apiRequest<ImportTemplateJsonResponse>(
+    `/templates/${id}/import-json`,
+    {
+      method: "POST",
+      body: formData,
+      auth: true,
+    }
+  );
+
+  if (!res.data) {
+    throw new ApiError(500, "Respons import JSON dari server tidak valid.");
+  }
+
+  return res.data;
+}
+
+export async function exportTemplateJsonApi(
+  id: number
+): Promise<Record<string, unknown>> {
+  const token = getStoredAuthToken();
+  const url = `${resolveApiBaseUrl()}/templates/${id}/export-json`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (!response.ok || !data || data.success === false) {
+    throw new ApiError(
+      response.status,
+      (typeof data?.message === "string" && data.message) ||
+      "Gagal mengekspor JSON template dari server."
+    );
+  }
+
+  return data;
+}
+
+export async function submitTemplateForReviewApi(
+  id: number
+): Promise<BackendTemplateCatalogItem> {
+  const res = await apiRequest<BackendTemplateCatalogItem>(
+    `/templates/${id}/submit`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
+
+  if (!res.data) {
+    throw new ApiError(500, "Respons pengajuan review dari server tidak valid.");
+  }
+
+  return res.data;
+}
+
+export async function reviewTemplateApi(
+  id: number,
+  payload: { action: "approve" | "reject"; note?: string }
+): Promise<{ template: BackendTemplateCatalogItem; rejection_note: string | null }> {
+  const res = await apiRequest<{
+    template: BackendTemplateCatalogItem;
+    rejection_note: string | null;
+  }>(`/templates/${id}/review`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+
+  if (!res.data?.template) {
+    throw new ApiError(500, "Respons review template dari server tidak valid.");
+  }
+
+  return res.data;
+}
+
+export async function uploadTemplateThumbnailApi(
+  id: number,
+  thumbnailInput: File | string
+): Promise<{ template_id: number; thumbnail_url: string }> {
+  const body =
+    typeof thumbnailInput === "string"
+      ? { thumbnail_url: thumbnailInput }
+      : (() => {
+        const fd = new FormData();
+        fd.append("file", thumbnailInput, thumbnailInput.name || "thumbnail.webp");
+        return fd;
+      })();
+
+  const res = await apiRequest<{ template_id: number; thumbnail_url: string }>(
+    `/templates/${id}/thumbnail`,
+    {
+      method: "POST",
+      body,
+      auth: true,
+    }
+  );
+
+  if (!res.data?.thumbnail_url) {
+    throw new ApiError(500, "Respons upload thumbnail dari server tidak valid.");
+  }
+
+  return res.data;
+}
+
+export async function uploadTemplateAssetApi(
+  templateId: number,
+  file: File,
+  options?: {
+    assetType?: "photo" | "thumbnail" | "background_image" | "background_video" | "audio";
+    assetKey?: string;
+  }
+): Promise<BackendTemplateAsset> {
+  const fd = new FormData();
+  fd.append("file", file, file.name || "asset");
+  if (options?.assetType) {
+    fd.append("asset_type", options.assetType);
+  }
+  if (options?.assetKey) {
+    fd.append("asset_key", options.assetKey);
+  }
+
+  const res = await apiRequest<{ asset: BackendTemplateAsset }>(
+    `/templates/${templateId}/assets`,
+    {
+      method: "POST",
+      body: fd,
+      auth: true,
+    }
+  );
+
+  if (!res.data?.asset) {
+    throw new ApiError(500, "Respons upload aset template dari server tidak valid.");
+  }
+
+  return res.data.asset;
+}
+
+export async function deleteTemplateAssetApi(
+  templateId: number,
+  assetId: number
+): Promise<void> {
+  await apiRequest(`/templates/${templateId}/assets/${assetId}`, {
+    method: "DELETE",
+    auth: true,
+  });
+}
+
+export interface PhotoTransformPayload {
+  x: number;
+  y: number;
+  scale: number;
+  fit?: "cover" | "contain";
+}
+
+export interface SaveTemplateContentPayload {
+  combined_raw_html?: string;
+  simulation_data?: Record<string, string>;
+  photo_overrides?: Record<string, string>;
+  photo_transforms?: Record<string, PhotoTransformPayload>;
+  map_overrides?: Record<string, string>;
+  clear_audio?: boolean;
+  clear_background?: boolean;
+  reset_to_initial?: boolean;
+}
+
+export async function saveTemplateContentApi(
+  templateId: number,
+  payload: SaveTemplateContentPayload
+): Promise<void> {
+  await apiRequest(`/templates/${templateId}/content`, {
+    method: "PATCH",
+    body: payload,
+    auth: true,
+  });
+}
+
+export interface DesignerDashboardKPI {
+  total: number;
+  published: number;
+  draft: number;
+  in_review: number;
+  rejected: number;
+  tier_1: number;
+  tier_2: number;
+  tier_3: number;
+  tier_2_and_3: number;
+  video_greeting_supported: number;
+  activity_in_period: number;
+}
+
+export interface DesignerDashboardTrendPoint {
+  label: string;
+  date: string;
+  created: number;
+  updated: number;
+  published: number;
+  cumulative: number;
+}
+
+export interface DesignerDashboardBreakdownItem {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface DesignerDashboardAnalytics {
+  period: "7d" | "30d" | "90d" | "1y";
+  trend_range: "7d" | "30d" | "90d" | "1y";
+  kpi: DesignerDashboardKPI;
+  status_breakdown: DesignerDashboardBreakdownItem[];
+  tier_breakdown: DesignerDashboardBreakdownItem[];
+  activity_series: DesignerDashboardTrendPoint[];
+  trend_series: DesignerDashboardTrendPoint[];
+}
+
+export async function fetchDesignerDashboardApi(
+  params?: {
+    period?: "7d" | "30d" | "90d" | "1y";
+    trendRange?: "7d" | "30d" | "90d" | "1y";
+  },
+  signal?: AbortSignal
+): Promise<DesignerDashboardAnalytics> {
+  const qs = new URLSearchParams();
+  if (params?.period) qs.set("period", params.period);
+  if (params?.trendRange) qs.set("trend_range", params.trendRange);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+
+  const res = await apiRequest<DesignerDashboardAnalytics>(
+    `/designer/dashboard${query}`,
+    {
+      method: "GET",
+      auth: true,
+      signal,
+    }
+  );
+
+  if (!res.data) {
+    throw new ApiError(500, "Format respons analitik dashboard dari server tidak valid.");
+  }
+
+  return res.data;
 }

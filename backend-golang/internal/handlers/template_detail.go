@@ -49,21 +49,29 @@ type templateDetailAsset struct {
 	AssetKey      *string `json:"asset_key"`
 	StorageFileID int64   `json:"storage_file_id"`
 	SortOrder     int     `json:"sort_order"`
+	OriginalName  *string `json:"original_name,omitempty"`
+	MimeType      *string `json:"mime_type,omitempty"`
+	Size          *int64  `json:"size,omitempty"`
+	URL           string  `json:"url"`
 }
 
 type templateDetailResponse struct {
-	ID              int64                   `json:"id"`
-	Name            string                  `json:"name"`
-	Slug            string                  `json:"slug"`
-	Description     *string                 `json:"description"`
-	Price           string                  `json:"price"`
-	Style           *string                 `json:"style"`
-	Color           *string                 `json:"color"`
-	Tier            *int16                  `json:"tier"`
-	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
-	Category        templateDetailCategory  `json:"category"`
-	Sections        []templateDetailSection `json:"sections"`
-	Assets          []templateDetailAsset   `json:"assets"`
+	ID                   int64                   `json:"id"`
+	Name                 string                  `json:"name"`
+	Slug                 string                  `json:"slug"`
+	Description          *string                 `json:"description"`
+	Price                string                  `json:"price"`
+	Style                *string                 `json:"style"`
+	Color                *string                 `json:"color"`
+	Tier                 *int16                  `json:"tier"`
+	ThumbnailFileID      *int64                  `json:"thumbnail_file_id"`
+	ThumbnailURL         *string                 `json:"thumbnail_url"`
+	DetectedWidgets      json.RawMessage         `json:"detected_widgets"`
+	SupportVideoGreeting bool                    `json:"support_video_greeting"`
+	ColorPalette         json.RawMessage         `json:"color_palette"`
+	Category             templateDetailCategory  `json:"category"`
+	Sections             []templateDetailSection `json:"sections"`
+	Assets               []templateDetailAsset   `json:"assets"`
 }
 
 func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
@@ -81,7 +89,9 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		err = pool.QueryRow(
 			c.Request.Context(),
 			`SELECT t.id, t.name, t.slug, t.description, t.price::text,
-				t.style, t.color, t.tier, t.thumbnail_file_id, tc.id, tc.name, tc.slug
+				t.style, t.color, t.tier, t.thumbnail_file_id, t.thumbnail_url,
+				t.detected_widgets, t.support_video_greeting, t.color_palette,
+				tc.id, tc.name, tc.slug
 			 FROM templates AS t
 			 INNER JOIN template_categories AS tc ON tc.id = t.category_id
 			 WHERE t.id = $1 AND t.status = $2`,
@@ -97,6 +107,10 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			&template.Color,
 			&template.Tier,
 			&template.ThumbnailFileID,
+			&template.ThumbnailURL,
+			&template.DetectedWidgets,
+			&template.SupportVideoGreeting,
+			&template.ColorPalette,
 			&template.Category.ID,
 			&template.Category.Name,
 			&template.Category.Slug,
@@ -242,10 +256,12 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		template.Assets = make([]templateDetailAsset, 0)
 		assetRows, err := pool.Query(
 			c.Request.Context(),
-			`SELECT id, asset_type, asset_key, storage_file_id, sort_order
-			 FROM template_assets
-			 WHERE template_id = $1
-			 ORDER BY sort_order ASC, id ASC`,
+			`SELECT ta.id, ta.asset_type, ta.asset_key, ta.storage_file_id, ta.sort_order,
+			        sf.original_name, sf.mime_type, sf.size
+			 FROM template_assets ta
+			 LEFT JOIN storage_files sf ON sf.id = ta.storage_file_id AND sf.deleted_at IS NULL
+			 WHERE ta.template_id = $1
+			 ORDER BY ta.sort_order ASC, ta.id ASC`,
 			templateID,
 		)
 		if err != nil {
@@ -265,6 +281,9 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 				&asset.AssetKey,
 				&asset.StorageFileID,
 				&asset.SortOrder,
+				&asset.OriginalName,
+				&asset.MimeType,
+				&asset.Size,
 			); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -272,6 +291,7 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 				})
 				return
 			}
+			asset.URL = templateAssetPublicPath(templateID, asset.ID)
 			template.Assets = append(template.Assets, asset)
 		}
 		if err := assetRows.Err(); err != nil {
@@ -294,22 +314,27 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 }
 
 type templateManageDetailResponse struct {
-	ID              int64                   `json:"id"`
-	DesignerID      int64                   `json:"designer_id"`
-	Name            string                  `json:"name"`
-	Slug            string                  `json:"slug"`
-	Description     *string                 `json:"description"`
-	Price           string                  `json:"price"`
-	Style           *string                 `json:"style"`
-	Color           *string                 `json:"color"`
-	Tier            *int16                  `json:"tier"`
-	Status          string                  `json:"status"`
-	ThumbnailFileID *int64                  `json:"thumbnail_file_id"`
-	Category        templateDetailCategory  `json:"category"`
-	Sections        []templateDetailSection `json:"sections"`
-	Assets          []templateDetailAsset   `json:"assets"`
-	CreatedAt       time.Time               `json:"created_at"`
-	UpdatedAt       time.Time               `json:"updated_at"`
+	ID                   int64                   `json:"id"`
+	DesignerID           int64                   `json:"designer_id"`
+	Name                 string                  `json:"name"`
+	Slug                 string                  `json:"slug"`
+	Description          *string                 `json:"description"`
+	Price                string                  `json:"price"`
+	Style                *string                 `json:"style"`
+	Color                *string                 `json:"color"`
+	Tier                 *int16                  `json:"tier"`
+	Status               string                  `json:"status"`
+	ThumbnailFileID      *int64                  `json:"thumbnail_file_id"`
+	ThumbnailURL         *string                 `json:"thumbnail_url"`
+	RejectionNote        *string                 `json:"rejection_note"`
+	DetectedWidgets      json.RawMessage         `json:"detected_widgets"`
+	SupportVideoGreeting bool                    `json:"support_video_greeting"`
+	ColorPalette         json.RawMessage         `json:"color_palette"`
+	Category             templateDetailCategory  `json:"category"`
+	Sections             []templateDetailSection `json:"sections"`
+	Assets               []templateDetailAsset   `json:"assets"`
+	CreatedAt            time.Time               `json:"created_at"`
+	UpdatedAt            time.Time               `json:"updated_at"`
 }
 
 // GetManageTemplateByID returns a template detail for Designer & Admin across allowed statuses.
@@ -337,7 +362,8 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			row = pool.QueryRow(
 				c.Request.Context(),
 				`SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
-					t.style, t.color, t.tier, t.status, t.thumbnail_file_id,
+					t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
+					t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
 					tc.id, tc.name, tc.slug, t.created_at, t.updated_at
 				 FROM templates AS t
 				 INNER JOIN template_categories AS tc ON tc.id = t.category_id
@@ -350,7 +376,8 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			row = pool.QueryRow(
 				c.Request.Context(),
 				`SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
-					t.style, t.color, t.tier, t.status, t.thumbnail_file_id,
+					t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
+					t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
 					tc.id, tc.name, tc.slug, t.created_at, t.updated_at
 				 FROM templates AS t
 				 INNER JOIN template_categories AS tc ON tc.id = t.category_id
@@ -371,6 +398,11 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			&template.Tier,
 			&template.Status,
 			&template.ThumbnailFileID,
+			&template.ThumbnailURL,
+			&template.RejectionNote,
+			&template.DetectedWidgets,
+			&template.SupportVideoGreeting,
+			&template.ColorPalette,
 			&template.Category.ID,
 			&template.Category.Name,
 			&template.Category.Slug,
@@ -518,10 +550,12 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		template.Assets = make([]templateDetailAsset, 0)
 		assetRows, err := pool.Query(
 			c.Request.Context(),
-			`SELECT id, asset_type, asset_key, storage_file_id, sort_order
-			 FROM template_assets
-			 WHERE template_id = $1
-			 ORDER BY sort_order ASC, id ASC`,
+			`SELECT ta.id, ta.asset_type, ta.asset_key, ta.storage_file_id, ta.sort_order,
+			        sf.original_name, sf.mime_type, sf.size
+			 FROM template_assets ta
+			 LEFT JOIN storage_files sf ON sf.id = ta.storage_file_id AND sf.deleted_at IS NULL
+			 WHERE ta.template_id = $1
+			 ORDER BY ta.sort_order ASC, ta.id ASC`,
 			templateID,
 		)
 		if err != nil {
@@ -541,6 +575,9 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 				&asset.AssetKey,
 				&asset.StorageFileID,
 				&asset.SortOrder,
+				&asset.OriginalName,
+				&asset.MimeType,
+				&asset.Size,
 			); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -548,6 +585,7 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 				})
 				return
 			}
+			asset.URL = templateAssetPublicPath(templateID, asset.ID)
 			template.Assets = append(template.Assets, asset)
 		}
 		if err := assetRows.Err(); err != nil {

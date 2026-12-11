@@ -71,6 +71,19 @@ import {
   WidgetItemData,
   getWidgetsFromStorage,
 } from "@/app/(admin)/admin/widgets/data";
+import { ApiError } from "@/lib/api-client";
+import {
+  createTemplateApi,
+  deleteTemplateApi,
+  designerTierToBackendTier,
+  exportTemplateJsonApi,
+  importTemplateJsonApi,
+  saveTemplateContentApi,
+  submitTemplateForReviewApi,
+  updateTemplateApi,
+  uploadTemplateAssetApi,
+  uploadTemplateThumbnailApi,
+} from "@/lib/templates-api";
 
 const DesignerTemplatePreviewModal = dynamic(
   () =>
@@ -103,9 +116,9 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString("id-ID", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
 }
 
 function buildMetaFormFromTemplate(
@@ -139,15 +152,36 @@ export default function TemplateInspectionPage() {
     templates,
     isInitialized,
     getTemplate,
-    saveTemplate,
-    duplicateTemplate,
-    deleteTemplate,
-    submitForReview,
-    simulateReviewAction,
-    reuploadRejectedTemplate,
+    loadTemplateDetail,
+    refreshTemplates,
+    persistImportedTemplateToDb,
   } = useDesignerTemplates();
 
-  const template = getTemplate(id);
+  const numericId = Number(id);
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [loadedDetail, setLoadedDetail] = useState<LocalDesignerTemplate | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      setDetailLoading(false);
+      return;
+    }
+    setDetailLoading(true);
+    loadTemplateDetail(numericId)
+      .then((detail) => {
+        if (!active) return;
+        setLoadedDetail(detail);
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [numericId, loadTemplateDetail]);
+
+  const template = loadedDetail || getTemplate(id);
 
   const [zoom, setZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -157,8 +191,6 @@ export default function TemplateInspectionPage() {
   // Modals
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isReuploadModalOpen, setIsReuploadModalOpen] = useState(false);
-  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
-  const [rejectFeedback, setRejectFeedback] = useState("");
 
   // Edit Metadata Modal State (identical structure to Import Step 1)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -192,67 +224,58 @@ export default function TemplateInspectionPage() {
 
     setSavingMeta(true);
     try {
-      const tierCap = TIER_CAPABILITIES[editMeta.tierKey];
-      let backgroundMedia: TemplateBackgroundMedia | undefined;
+      const tierNum = designerTierToBackendTier(editMeta.tierKey) || 1;
+      await updateTemplateApi(template.id, {
+        name: editMeta.title.trim(),
+        ...(editMeta.categoryId ? { category_id: editMeta.categoryId } : {}),
+        description: editMeta.description.trim(),
+        style: editMeta.themeName.trim(),
+        tier: tierNum,
+      });
 
-      if (editMeta.tierKey === "tier_1" || editMeta.bgMediaMode === "none") {
-        backgroundMedia = undefined;
-      } else if (editMeta.bgMediaMode === "video" && tierCap.allowVideoBackground) {
-        if (editMeta.bgVideoFile) {
-          const saved = await saveMediaBlobToIndexedDB(editMeta.bgVideoFile, "video");
-          backgroundMedia = {
-            type: "video",
-            assetId: saved.assetId,
-            url: saved.previewUrl,
-            fileName: editMeta.bgVideoFile.name,
-            fileSize: editMeta.bgVideoFile.size,
-            mimeType: editMeta.bgVideoFile.type || "video/mp4",
-          };
-        } else if (editMeta.bgVideoPreviewUrl) {
-          backgroundMedia = {
-            ...(template.backgroundMedia || {}),
-            type: "video",
-            url: editMeta.bgVideoPreviewUrl,
-            fileName: editMeta.bgVideoFileName,
-          };
-        }
-      } else if (editMeta.bgMediaMode === "image" && tierCap.allowImageBackground) {
-        if (editMeta.bgImageFile) {
-          const saved = await saveMediaBlobToIndexedDB(editMeta.bgImageFile, "images");
-          backgroundMedia = {
-            type: "image",
-            assetId: saved.assetId,
-            url: saved.previewUrl,
-            fileName: editMeta.bgImageFile.name,
-            fileSize: editMeta.bgImageFile.size,
-            mimeType: editMeta.bgImageFile.type || "image/jpeg",
-          };
-        } else if (editMeta.bgImagePreviewUrl) {
-          backgroundMedia = {
-            ...(template.backgroundMedia || {}),
-            type: "image",
-            url: editMeta.bgImagePreviewUrl,
-            fileName: editMeta.bgImageFileName,
-          };
-        }
+      if (
+        editMeta.thumbnailPreview &&
+        editMeta.thumbnailPreview !== template.thumbnail
+      ) {
+        await uploadTemplateThumbnailApi(template.id, editMeta.thumbnailPreview);
       }
 
-      saveTemplate({
-        id: String(template.id),
-        name: editMeta.title.trim(),
-        slug: template.slug,
-        description: editMeta.description.trim(),
-        category_name: editMeta.category,
-        style: editMeta.themeName.trim(),
-        themeCategory: editMeta.themeName.trim(),
-        packageTier: tierCap.label,
-        thumbnail: editMeta.thumbnailPreview || template.thumbnail,
-        backgroundMedia,
-        primaryColor: template.primaryColor,
-        secondaryColor: template.secondaryColor,
-      });
-      message.success("Metadata template berhasil diperbarui.");
+      const tierCap = TIER_CAPABILITIES[editMeta.tierKey];
+      if (editMeta.tierKey === "tier_1" || editMeta.bgMediaMode === "none") {
+        if (template.backgroundMedia) {
+          await saveTemplateContentApi(template.id, { clear_background: true });
+        }
+      } else if (
+        editMeta.bgMediaMode === "video" &&
+        tierCap.allowVideoBackground &&
+        editMeta.bgVideoFile
+      ) {
+        await uploadTemplateAssetApi(template.id, editMeta.bgVideoFile, {
+          assetType: "background_video",
+          assetKey: "bg_media",
+        });
+      } else if (
+        editMeta.bgMediaMode === "image" &&
+        tierCap.allowImageBackground &&
+        editMeta.bgImageFile
+      ) {
+        await uploadTemplateAssetApi(template.id, editMeta.bgImageFile, {
+          assetType: "background_image",
+          assetKey: "bg_media",
+        });
+      }
+
+      const fresh = await loadTemplateDetail(template.id);
+      if (fresh) setLoadedDetail(fresh);
+      await refreshTemplates();
+      message.success("Metadata template berhasil diperbarui di database.");
       setIsEditModalOpen(false);
+    } catch (err) {
+      message.error(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal memperbarui metadata template."
+      );
     } finally {
       setSavingMeta(false);
     }
@@ -287,30 +310,38 @@ export default function TemplateInspectionPage() {
     };
   }, []);
 
-  const detectedWidgets = useMemo(
-    () =>
-      [
-        { name: "Cover & Hero", type: "cover" },
-        { name: "Detail Acara", type: "event_details" },
-        { name: "Hitung Mundur", type: "countdown" },
-        { name: "RSVP", type: "rsvp" },
-        { name: "Hadiah Digital", type: "digital_gift" },
-        { name: "Galeri Foto", type: "gallery" },
-      ].filter(
-        (w) =>
-          w.type === "cover" ||
-          isWidgetEnabledForDesigner(w.type, adminWidgets)
-      ),
-    [adminWidgets]
-  );
+  const detectedWidgets = useMemo(() => {
+    const WIDGET_LABELS: Record<string, string> = {
+      event_details: "Detail Acara",
+      gallery: "Galeri Foto",
+      countdown: "Hitung Mundur",
+      music: "Musik Latar",
+      rsvp: "RSVP",
+      guestbook: "Buku Tamu",
+      digital_gift: "Hadiah Digital",
+      location_maps: "Peta Lokasi",
+      video_greeting_slot: "Slot Video Ucapan",
+    };
+
+    if (template?.detectedWidgets && template.detectedWidgets.length > 0) {
+      return template.detectedWidgets
+        .filter((key) => isWidgetEnabledForDesigner(key, adminWidgets))
+        .map((key) => ({
+          type: key,
+          name: WIDGET_LABELS[key] || key,
+        }));
+    }
+
+    return [];
+  }, [template?.detectedWidgets, adminWidgets]);
 
   const validationReport = useMemo(() => {
     if (!template) return null;
     return validateTemplateForSubmission(template);
   }, [template]);
 
-  if (!template) {
-    if (!isInitialized) {
+  if (!template || (detailLoading && !template.backendDetailLoaded)) {
+    if (!isInitialized || detailLoading) {
       return (
         <div className="space-y-4 animate-pulse">
           <div className="h-5 w-44 rounded bg-[#E4DDD4]" />
@@ -323,7 +354,7 @@ export default function TemplateInspectionPage() {
     }
     return (
       <Card className="rounded-md border-[#E4DDD4] bg-white shadow-none py-12 text-center">
-        <Empty description="Template tidak ditemukan.">
+        <Empty description="Template tidak ditemukan di database.">
           <Link href="/designer/templates">
             <Button
               type="primary"
@@ -340,21 +371,56 @@ export default function TemplateInspectionPage() {
 
   const tierLabel = getTierLabel(template.packageTier);
 
-  const handleDuplicate = () => {
-    const duplicatedId = duplicateTemplate(template.id);
-    if (duplicatedId) {
-      message.success(`Template "${template.name}" berhasil diduplikasi.`);
-      router.push(`/designer/templates/${duplicatedId}`);
+  const handleDuplicate = async () => {
+    try {
+      const created = await createTemplateApi({
+        name: `${template.name} (Copy)`,
+        category_id: template.category_id || 1,
+        description: template.description || undefined,
+        style: template.style || template.themeCategory || undefined,
+        color: template.color || undefined,
+        tier: designerTierToBackendTier(template.packageTier) || 1,
+      });
+      // Clone JSON sections/fields from DB if available
+      try {
+        const exported = await exportTemplateJsonApi(template.id);
+        await importTemplateJsonApi(
+          Number(created.id),
+          JSON.stringify(exported),
+          `${created.slug}.json`
+        );
+      } catch {
+        // Source may not have imported JSON yet
+      }
+      await refreshTemplates();
+      message.success(`Template "${template.name}" berhasil diduplikasi sebagai Draft.`);
+      router.push(`/designer/templates/${created.id}`);
+    } catch (err) {
+      message.error(
+        err instanceof ApiError ? err.message : "Gagal menduplikasi template."
+      );
     }
   };
 
   const handleExportJson = async () => {
     try {
-      const { exportTemplateToJSON } = await import("@/lib/designer-storage");
-      exportTemplateToJSON(template);
-      message.success(`JSON "${template.name}" berhasil diunduh.`);
-    } catch {
-      message.error("Gagal mengekspor JSON.");
+      const jsonDoc = await exportTemplateJsonApi(template.id);
+      const blob = new Blob([JSON.stringify(jsonDoc, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${template.slug || `template-${template.id}`}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      message.success(`JSON "${template.name}" berhasil diunduh dari database.`);
+    } catch (err) {
+      message.error(
+        err instanceof ApiError ? err.message : "Gagal mengekspor JSON."
+      );
     }
   };
 
@@ -373,32 +439,38 @@ export default function TemplateInspectionPage() {
   };
 
   const handleSubmitForReview = () => {
-    if (!validationReport || !validationReport.isEligibleForSubmission) {
+    if (!template.sections || template.sections.length === 0) {
       Modal.error({
-        title: "Pengajuan Belum Memenuhi Syarat",
-        content: (
-          <ul className="list-disc pl-4 mt-2 space-y-1 text-xs">
-            {validationReport?.criticalErrors.map((err, idx) => (
-              <li key={idx}>{err.message}</li>
-            ))}
-          </ul>
-        ),
+        title: "JSON Template Belum Diunggah",
+        content:
+          "Unggah file .json template terlebih dahulu sebelum mengajukan review ke Admin.",
       });
       return;
     }
 
     Modal.confirm({
       title: isRejected ? "Ajukan Ulang ke Admin?" : "Ajukan Review ke Admin?",
-      content: `Status "${template.name}" akan berubah menjadi Menunggu Review.`,
+      content: `Status "${template.name}" akan berubah menjadi Menunggu Review di database.`,
       okText: isRejected ? "Ajukan Ulang" : "Ajukan",
       cancelText: "Batal",
       okButtonProps: {
         className:
           "!bg-[#F5A638] !text-[#24140B] !font-semibold hover:!bg-[#E39422] !border-[#F5A638]",
       },
-      onOk: () => {
-        submitForReview(template.id);
-        message.success("Template berhasil diajukan ke Admin.");
+      onOk: async () => {
+        try {
+          await submitTemplateForReviewApi(template.id);
+          const fresh = await loadTemplateDetail(template.id);
+          if (fresh) setLoadedDetail(fresh);
+          await refreshTemplates();
+          message.success("Template berhasil diajukan ke Admin.");
+        } catch (err) {
+          message.error(
+            err instanceof ApiError
+              ? err.message
+              : "Gagal mengajukan template untuk review."
+          );
+        }
       },
     });
   };
@@ -406,14 +478,21 @@ export default function TemplateInspectionPage() {
   const handleDelete = () => {
     Modal.confirm({
       title: "Hapus Template?",
-      content: `Hapus "${template.name}" secara permanen dari workspace?`,
+      content: `Hapus "${template.name}" secara permanen dari database?`,
       okText: "Hapus",
       cancelText: "Batal",
       okButtonProps: { danger: true },
-      onOk: () => {
-        deleteTemplate(template.id);
-        message.success("Template berhasil dihapus.");
-        router.push("/designer/templates");
+      onOk: async () => {
+        try {
+          await deleteTemplateApi(template.id);
+          await refreshTemplates();
+          message.success("Template berhasil dihapus dari database.");
+          router.push("/designer/templates");
+        } catch (err) {
+          message.error(
+            err instanceof ApiError ? err.message : "Gagal menghapus template."
+          );
+        }
       },
     });
   };
@@ -427,6 +506,7 @@ export default function TemplateInspectionPage() {
       mapOverrides={template.mapOverrides}
       videoGreetingMode="disabled"
       audioUrl={template.audioUrl || template.backgroundMusic?.url}
+      autoPlayAudio={!isFullscreen}
       className="min-h-full bg-white"
       emptyState={
         <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
@@ -516,16 +596,19 @@ export default function TemplateInspectionPage() {
             </Button>
           )}
 
-          {isRejected && (
+          {(isDraft || isRejected) && (
             <Button
               size="small"
-              type="primary"
-              danger
               icon={<Upload size={13} />}
               onClick={() => setIsReuploadModalOpen(true)}
-              className="!h-8 !px-3 !bg-[#B42318] !border-[#B42318] !text-xs"
+              danger={isRejected}
+              className={
+                isRejected
+                  ? "!h-8 !px-3 !bg-[#B42318] !text-white !border-[#B42318] !text-xs"
+                  : "!h-8 !px-3 !text-xs"
+              }
             >
-              Upload Ulang
+              {isRejected ? "Upload Ulang" : "Upload JSON"}
             </Button>
           )}
 
@@ -576,37 +659,14 @@ export default function TemplateInspectionPage() {
 
       {/* Status Menunggu Review */}
       {isPending && (
-        <div className="rounded-md border border-[#E2C8A4] bg-[#FAF1E2] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs">
-            <Clock size={16} className="text-[#9A5B06] shrink-0" />
-            <div>
-              <div className="font-bold text-[#24140B]">Menunggu Review Admin</div>
-              <div className="text-[#5A3D28]">
-                Template terkunci selama proses kurasi Admin.
-              </div>
+        <div className="rounded-md border border-[#E2C8A4] bg-[#FAF1E2] p-3.5 flex items-center gap-2.5 text-xs">
+          <Clock size={16} className="text-[#9A5B06] shrink-0" />
+          <div>
+            <div className="font-bold text-[#24140B]">Menunggu Review Admin</div>
+            <div className="text-[#5A3D28]">
+              Template terkunci selama proses kurasi Admin. Perubahan dapat dilakukan kembali jika Admin meminta revisi.
             </div>
           </div>
-          <Space wrap size={6}>
-            <Button
-              size="small"
-              type="primary"
-              icon={<CheckCircle2 size={12} />}
-              onClick={() => {
-                simulateReviewAction(template.id, "approve");
-                message.success("Template disetujui dan dipublikasikan.");
-              }}
-              className="!bg-[#1F6F3D] !border-[#1F6F3D]"
-            >
-              Setujui
-            </Button>
-            <Button
-              size="small"
-              danger
-              onClick={() => setIsRejectModalOpen(true)}
-            >
-              Tolak + Feedback
-            </Button>
-          </Space>
         </div>
       )}
 
@@ -681,8 +741,8 @@ export default function TemplateInspectionPage() {
                             template.backgroundMedia?.type === "video"
                               ? `Video (${template.backgroundMedia.fileName || "Custom"})`
                               : template.backgroundMedia?.type === "image"
-                              ? `Foto (${template.backgroundMedia.fileName || "Custom"})`
-                              : "Bawaan Template",
+                                ? `Foto (${template.backgroundMedia.fileName || "Custom"})`
+                                : "Bawaan Template",
                         },
                         { key: "ver", label: "Versi", children: `v${template.version || "1.0.0"}` },
                         {
@@ -733,20 +793,72 @@ export default function TemplateInspectionPage() {
                       </div>
                     )}
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <div className="text-xs font-bold text-[#24140B]">
-                        Widget Utama ({detectedWidgets.length})
+                        Auto Color Palette (Database)
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {detectedWidgets.map((w) => (
-                          <div
-                            key={w.type}
-                            className="px-2.5 py-1.5 rounded border border-[#E4DDD4] bg-[#FAF6F0] text-xs font-medium text-[#24140B]"
-                          >
-                            {w.name}
+                      {template.colorPalette?.swatches &&
+                        template.colorPalette.swatches.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {template.colorPalette.swatches.map((hex) => (
+                              <span
+                                key={hex}
+                                className="inline-flex items-center gap-1.5 rounded border border-[#E4DDD4] bg-white px-2 py-0.5 text-[11px] font-mono text-[#24140B]"
+                              >
+                                <span
+                                  className="inline-block w-3 h-3 rounded-full border border-black/10"
+                                  style={{ backgroundColor: hex }}
+                                />
+                                {hex}
+                              </span>
+                            ))}
                           </div>
-                        ))}
+                          {template.colorPalette.categories &&
+                            template.colorPalette.categories.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {template.colorPalette.categories.map((cat) => (
+                                  <Tag key={cat} className="!m-0 text-[10px]">
+                                    {cat}
+                                  </Tag>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#7A6C61]">
+                          Belum ada palet warna terekstrak.
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#24140B]">
+                          Widget Terdeteksi ({detectedWidgets.length})
+                        </span>
+                        {template.supportVideoGreeting && (
+                          <Tag color="gold" className="!m-0 text-[10px]">
+                            Support Video Greeting
+                          </Tag>
+                        )}
                       </div>
+                      {detectedWidgets.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {detectedWidgets.map((w) => (
+                            <div
+                              key={w.type}
+                              className="px-2.5 py-1.5 rounded border border-[#E4DDD4] bg-[#FAF6F0] text-xs font-medium text-[#24140B]"
+                            >
+                              {w.name}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#7A6C61]">
+                          Belum ada widget terdeteksi dari file JSON.
+                        </div>
+                      )}
                     </div>
                   </div>
                 ),
@@ -847,52 +959,45 @@ export default function TemplateInspectionPage() {
         />
       )}
 
-      {/* Re-upload Modal for Rejected Template */}
+      {/* Re-upload JSON Modal for Draft / Rejected Template */}
       {isReuploadModalOpen && (
         <TemplateImportWizardModal
           open={isReuploadModalOpen}
           onCancel={() => setIsReuploadModalOpen(false)}
           existingTemplates={templates}
           reuploadTemplate={template}
-          onImportComplete={(updated, mode) => {
-            reuploadRejectedTemplate(template.id, updated, mode === "submit");
+          onImportComplete={async (updated, mode, artifacts) => {
+            const saved = await persistImportedTemplateToDb({
+              targetId: template.id,
+              name: updated.name,
+              categoryName: updated.category_name,
+              categoryId: artifacts?.categoryId || template.category_id,
+              style: updated.style || updated.themeCategory,
+              description: updated.description,
+              tier: updated.packageTier || "tier_1",
+              color: updated.color || undefined,
+              thumbnailDataUrl:
+                artifacts?.thumbnailDataUrl &&
+                  artifacts.thumbnailDataUrl !== template.thumbnail
+                  ? artifacts.thumbnailDataUrl
+                  : undefined,
+              bgImageFile: artifacts?.bgImageFile,
+              bgVideoFile: artifacts?.bgVideoFile,
+              attachedAssetFiles: artifacts?.attachedAssetFiles,
+              rawJsonFile: artifacts?.rawJsonFile,
+              rawJsonText: artifacts?.rawJsonText,
+              mode: mode === "submit" ? "submit" : "draft",
+            });
+            setLoadedDetail(saved);
             setIsReuploadModalOpen(false);
             message.success(
               mode === "submit"
-                ? `Template "${updated.name}" diunggah ulang dan diajukan ke Admin.`
-                : `Perbaikan "${updated.name}" disimpan sebagai Draft.`
+                ? `Template "${saved.name}" diunggah ulang ke database dan diajukan ke Admin.`
+                : `Perbaikan "${saved.name}" tersimpan di database sebagai Draft.`
             );
           }}
         />
       )}
-
-      {/* Reject Modal (Status: Ditolak + Feedback Penolakan) */}
-      <Modal
-        open={isRejectModalOpen}
-        title="Tolak Template & Berikan Feedback"
-        onCancel={() => setIsRejectModalOpen(false)}
-        onOk={() => {
-          simulateReviewAction(template.id, "reject", rejectFeedback);
-          message.warning("Status diubah menjadi Ditolak dengan feedback tersimpan.");
-          setIsRejectModalOpen(false);
-          setRejectFeedback("");
-        }}
-        okText="Tolak Template"
-        cancelText="Batal"
-        okButtonProps={{ danger: true }}
-      >
-        <div className="space-y-2 py-1 text-xs">
-          <p className="text-[#7A6C61] m-0">
-            Status template akan berubah menjadi <strong>Ditolak</strong> dan feedback berikut menjadi acuan perbaikan Designer.
-          </p>
-          <Input.TextArea
-            rows={3}
-            value={rejectFeedback}
-            onChange={(e) => setRejectFeedback(e.target.value)}
-            placeholder="Masukkan feedback penolakan dari Admin..."
-          />
-        </div>
-      </Modal>
 
       {/* Edit Metadata Modal (Identical Structure to Import Step 1, Tier 1/2/3 Rules) */}
       <Modal
