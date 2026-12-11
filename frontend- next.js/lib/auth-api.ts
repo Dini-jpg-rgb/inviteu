@@ -9,6 +9,7 @@ export interface BackendAuthUser {
   phone: string | null;
   role: AuthRole;
   status: "active" | "inactive";
+  auth_provider?: "password" | "google";
 }
 
 export interface LoginPayload {

@@ -30,16 +30,16 @@ function PartnerPackagesContent() {
     ? getPartnerTemplateBySlug(templateParam)
     : undefined;
 
-  const { activePackage, lang, setLang } = usePartner();
+  const { activePackage, backendPackages, lang, setLang } = usePartner();
   const isEn = lang === "EN";
 
-  const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
+  const [storagePackages, setStoragePackages] = useState<PackageItemData[]>(
     INITIAL_PACKAGE_ITEMS
   );
 
   useEffect(() => {
     const syncPackages = () => {
-      setAdminPackages(getPackagesFromStorage());
+      setStoragePackages(getPackagesFromStorage());
     };
 
     syncPackages();
@@ -57,6 +57,37 @@ function PartnerPackagesContent() {
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
+
+  // Gabungkan package live dari GET /api/v1/packages dengan fallback metadata tampilan
+  const adminPackages = useMemo<(PackageItemData & { backendId?: number })[]>(() => {
+    return storagePackages.map((pkg) => {
+      const matchedBackend = backendPackages.find((bp) => {
+        const lower = bp.name.toLowerCase();
+        if (pkg.id === "basic") return lower.includes("basic");
+        if (pkg.id === "medium") return lower.includes("medium");
+        return lower.includes("pro") || lower.includes("premium");
+      });
+      if (!matchedBackend) return pkg;
+
+      const numericPrice = parseFloat(matchedBackend.price || "0") || pkg.rawPrice;
+      const tierNums = matchedBackend.allowed_template_tiers;
+      const allowedTiers: PackageTierCode[] =
+        tierNums && tierNums.length > 0
+          ? tierNums.map((t) => (t === 3 ? "Tier 3" : t === 2 ? "Tier 2" : "Tier 1"))
+          : pkg.allowedTiers;
+
+      return {
+        ...pkg,
+        backendId: matchedBackend.id,
+        name: matchedBackend.name.replace(/^Paket\s+/i, "") || pkg.name,
+        rawPrice: numericPrice,
+        priceText: `Rp ${Math.round(numericPrice).toLocaleString("id-ID")}`,
+        quota: matchedBackend.invitation_quota || pkg.quota,
+        allowedTiers,
+        status: "Aktif",
+      };
+    });
+  }, [storagePackages, backendPackages]);
 
   const activeName = useMemo(() => {
     if (!activePackage) return null;
@@ -238,11 +269,12 @@ function PartnerPackagesContent() {
               })),
           ];
 
+          const backendParam = plan.backendId ? `&backendPkgId=${plan.backendId}` : "";
           const paymentHref = selectedTemplate
-            ? `/packages/payment?pkg=${plan.id}&template=${encodeURIComponent(
+            ? `/packages/payment?pkg=${plan.id}${backendParam}&template=${encodeURIComponent(
                 selectedTemplate.slug
               )}`
-            : `/packages/payment?pkg=${plan.id}`;
+            : `/packages/payment?pkg=${plan.id}${backendParam}`;
 
           return (
             <div

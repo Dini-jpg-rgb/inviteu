@@ -25,10 +25,12 @@ import {
   mapAuthErrorMessage,
   registerApi,
 } from "@/lib/auth-api";
+import { updateMeApi } from "@/lib/partner-api";
 
 const LEGACY_USER_PASSWORDS_STORAGE_KEY = "inviteu_user_passwords_v1";
 
 function mapBackendUserToFrontendUser(backendUser: BackendAuthUser): User {
+  const authProvider = backendUser.auth_provider ?? "password";
   return {
     id: backendUser.id,
     name: backendUser.name,
@@ -36,8 +38,8 @@ function mapBackendUserToFrontendUser(backendUser: BackendAuthUser): User {
     phone: backendUser.phone ?? undefined,
     role: backendUser.role,
     status: backendUser.status,
-    auth_provider: "password",
-    has_password: true,
+    auth_provider: authProvider,
+    has_password: authProvider !== "google",
   };
 }
 
@@ -86,7 +88,14 @@ function syncRoleDisplayName(userData: User): void {
       window.dispatchEvent(new Event("inviteu_designer_profile_updated"));
     } else if (userData.role === "partner") {
       localStorage.setItem("inviteu_partner_name", userData.name);
+      localStorage.setItem("inviteu_partner_email", userData.email);
+      if (userData.phone) {
+        localStorage.setItem("inviteu_partner_phone", userData.phone);
+      } else {
+        localStorage.removeItem("inviteu_partner_phone");
+      }
       window.dispatchEvent(new Event("inviteu_profile_updated"));
+      window.dispatchEvent(new Event("inviteu_auth_changed"));
     }
   } catch {
     // ignore
@@ -120,6 +129,10 @@ interface AuthContextType {
     newPassword: string,
     currentPassword?: string
   ) => { success: boolean; message?: string };
+  updateUserProfile: (data: {
+    name?: string;
+    phone?: string;
+  }) => Promise<{ success: boolean; message?: string }>;
   register: (
     data: RegisterPartnerData
   ) => Promise<{ success: boolean; autoLoggedIn?: boolean; message?: string }>;
@@ -227,12 +240,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // ignore
         }
 
+        const resolvedAuthProvider =
+          meData.user.auth_provider ?? cachedAuthProvider ?? "password";
         const freshUser: User = {
           ...mapBackendUserToFrontendUser(meData.user),
-          ...(cachedAuthProvider ? { auth_provider: cachedAuthProvider } : {}),
-          ...(typeof cachedHasPassword === "boolean"
-            ? { has_password: cachedHasPassword }
-            : {}),
+          auth_provider: resolvedAuthProvider,
+          has_password:
+            resolvedAuthProvider === "google"
+              ? false
+              : typeof cachedHasPassword === "boolean"
+              ? cachedHasPassword
+              : true,
         };
         const freshPartner = buildPartnerMetadata(freshUser);
         persistAuthSession(storedToken, freshUser, freshPartner);
@@ -348,6 +366,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userData: User = {
         ...mapBackendUserToFrontendUser(backendUser),
         auth_provider: "google",
+        has_password: false,
       };
       const partnerData = buildPartnerMetadata(userData);
 
@@ -399,6 +418,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(updatedUser));
     } catch {
       // ignore
+    }
+    return { success: true };
+  };
+
+  const updateUserProfile = async (data: { name?: string; phone?: string }) => {
+    const cleanName = data.name?.trim();
+    const cleanPhone = data.phone?.trim();
+    const activeToken = token || getStoredAuthToken();
+
+    if (activeToken && !isLegacyMockToken(activeToken)) {
+      try {
+        const updatedBackendUser = await updateMeApi({
+          ...(cleanName ? { name: cleanName } : {}),
+          ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+        });
+        const mergedUser: User = {
+          ...mapBackendUserToFrontendUser(updatedBackendUser),
+          auth_provider:
+            user?.auth_provider ?? updatedBackendUser.auth_provider ?? "password",
+          has_password:
+            (user?.auth_provider ?? updatedBackendUser.auth_provider) === "google"
+              ? false
+              : user?.has_password ?? true,
+        };
+        const updatedPartner = buildPartnerMetadata(mergedUser);
+        persistAuthSession(activeToken, mergedUser, updatedPartner);
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: mapAuthErrorMessage(err, "Gagal memperbarui profil ke server."),
+        };
+      }
+    }
+
+    if (user) {
+      const updatedUser: User = {
+        ...user,
+        ...(cleanName ? { name: cleanName } : {}),
+        ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+      };
+      setUser(updatedUser);
+      try {
+        localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(updatedUser));
+        syncRoleDisplayName(updatedUser);
+      } catch {
+        // ignore
+      }
     }
     return { success: true };
   };
@@ -483,6 +550,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPartner(null);
     setToken(null);
     clearStoredAuthSession();
+    try {
+      localStorage.removeItem("inviteu_partner_name");
+      localStorage.removeItem("inviteu_partner_email");
+      localStorage.removeItem("inviteu_partner_phone");
+      window.dispatchEvent(new Event("inviteu_auth_changed"));
+    } catch {
+      // ignore
+    }
 
     if (typeof window !== "undefined") {
       window.location.replace(targetUrl);
@@ -502,6 +577,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         loginWithGoogle,
         updateUserPassword,
+        updateUserProfile,
         register,
         logout,
       }}

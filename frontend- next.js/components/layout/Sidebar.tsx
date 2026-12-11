@@ -22,12 +22,14 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
   React.useEffect(() => {
     const syncProfile = () => {
+      if (user?.name && user.name.trim()) {
+        setPartnerName(user.name);
+        return;
+      }
       try {
         const savedName = localStorage.getItem("inviteu_partner_name");
         if (savedName && savedName.trim()) {
           setPartnerName(savedName);
-        } else if (user?.name && user.name.trim()) {
-          setPartnerName(user.name);
         }
       } catch {
         // ignore
