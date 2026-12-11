@@ -514,9 +514,7 @@ export default function AdminUserManagementPage() {
               ) : (
                 pagedUsers.map((u) => {
                   const isNonaktif = u.status === "Nonaktif";
-                  const isSelf = currentUser && String(currentUser.id) === String(u.id);
-                  const canManageStatus =
-                    !isSelf && (u.rawRole === "admin" || u.rawRole === "designer");
+                  const isSelf = Boolean(currentUser && String(currentUser.id) === String(u.id));
 
                   return (
                     <tr key={u.id} className="hover:bg-[#faf7f3] transition-colors">
@@ -591,20 +589,26 @@ export default function AdminUserManagementPage() {
                         <div className="flex items-center justify-center gap-1.5">
                           <Link
                             href={`/admin/user-management/${u.id}`}
-                            className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs"
+                            className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-3 py-1 text-xs font-semibold transition-colors shadow-2xs whitespace-nowrap"
                           >
                             Detail
                           </Link>
 
-                          {canManageStatus && (
-                            <button
-                              type="button"
-                              onClick={() => setStatusTargetUser(u)}
-                              className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-2.5 py-1 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
-                            >
-                              {isNonaktif ? "Aktifkan" : "Nonaktifkan"}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={
+                              isSelf
+                                ? "Anda tidak dapat mengubah status akun Anda sendiri"
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (!isSelf) setStatusTargetUser(u);
+                            }}
+                            className="bg-white hover:bg-neutral-50 text-[#24140b] border border-[#e5e0db] rounded-none px-2.5 py-1 text-xs font-semibold transition-colors shadow-2xs whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white"
+                          >
+                            {isNonaktif ? "Aktifkan" : "Nonaktifkan"}
+                          </button>
                         </div>
                       </td>
                     </tr>
