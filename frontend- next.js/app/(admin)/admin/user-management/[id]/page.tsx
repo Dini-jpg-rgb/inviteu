@@ -138,8 +138,9 @@ export default function AdminUserDetailPage() {
   const roleLabel = mapRoleLabel(userDetail.role);
   const isInternalRole = roleLabel === "Admin" || roleLabel === "Designer";
   const isActive = (userDetail.status || "").toLowerCase() === "active";
-  const isSelf = currentUser && String(currentUser.id) === String(userDetail.id);
-  const canManageAccount = !isSelf && isInternalRole;
+  const isSelf = Boolean(currentUser && String(currentUser.id) === String(userDetail.id));
+  const canEditProfile = !isSelf && isInternalRole;
+  const canToggleStatus = !isSelf;
   const actorName = currentUser?.name || "Admin InviteU";
 
   const handleConfirmToggleStatus = async () => {
@@ -404,27 +405,28 @@ export default function AdminUserDetailPage() {
             Kembali
           </Link>
 
-          {canManageAccount && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditName(userDetail.name);
-                  setEditPhone(userDetail.phone || "");
-                  setIsEditModalOpen(true);
-                }}
-                className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer"
-              >
-                Edit Data
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsStatusModalOpen(true)}
-                className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs cursor-pointer"
-              >
-                {isActive ? "Nonaktifkan" : "Aktifkan"}
-              </button>
-            </>
+          {canEditProfile && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditName(userDetail.name);
+                setEditPhone(userDetail.phone || "");
+                setIsEditModalOpen(true);
+              }}
+              className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] transition-colors shadow-2xs cursor-pointer"
+            >
+              Edit Data
+            </button>
+          )}
+
+          {canToggleStatus && (
+            <button
+              type="button"
+              onClick={() => setIsStatusModalOpen(true)}
+              className="bg-white hover:bg-neutral-50 text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e5e0db] transition-colors shadow-2xs cursor-pointer"
+            >
+              {isActive ? "Nonaktifkan" : "Aktifkan"}
+            </button>
           )}
         </div>
       </div>

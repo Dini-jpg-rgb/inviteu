@@ -438,7 +438,7 @@ func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
-// UpdateUserStatus activates or deactivates another admin or designer.
+// UpdateUserStatus activates or deactivates another admin, designer, or partner.
 func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		adminID, ok := getAdminUserID(c)
@@ -503,10 +503,10 @@ func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if role != "admin" && role != "designer" {
+		if role != "admin" && role != "designer" && role != "partner" {
 			c.JSON(http.StatusForbidden, gin.H{
 				"success": false,
-				"message": "Only admin and designer accounts can be managed",
+				"message": "Only admin, designer, and partner accounts can be managed",
 			})
 			return
 		}
