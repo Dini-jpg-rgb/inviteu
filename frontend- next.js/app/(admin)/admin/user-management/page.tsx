@@ -7,6 +7,7 @@ import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AdminTransactionDTO,
   BackendUserDTO,
+  appendAdminUserAudit,
   createAdminUserApi,
   formatDateID,
   formatIDR,
@@ -231,6 +232,21 @@ export default function AdminUserManagementPage() {
         await updateAdminUserStatusApi(created.id, "inactive");
       }
 
+      const actorName = currentUser?.name || "Admin InviteU";
+      appendAdminUserAudit(created.id, {
+        isCreation: true,
+        change: `Akun dibuat (Role ${newRole})`,
+        actor: actorName,
+        activityTitle: `Akun ${newRole} dibuat oleh ${actorName}`,
+      });
+      if (newStatus === "Nonaktif") {
+        appendAdminUserAudit(created.id, {
+          change: "Akun dinonaktifkan saat pembuatan",
+          actor: actorName,
+          activityTitle: `Akun diset Nonaktif oleh ${actorName}`,
+        });
+      }
+
       showAppToast({
         title: `Akun ${newRole} "${created.name}" berhasil dibuat`,
         subtitle: `${created.email} · tersimpan di database`,
@@ -261,6 +277,20 @@ export default function AdminUserManagementPage() {
     setIsTogglingStatus(true);
     try {
       await updateAdminUserStatusApi(statusTargetUser.id, nextBackendStatus);
+      const actorName = currentUser?.name || "Admin InviteU";
+      const reasonSuffix =
+        isDeactivating && deactivateReason.trim()
+          ? ` (${deactivateReason.trim()})`
+          : "";
+      appendAdminUserAudit(statusTargetUser.id, {
+        change: isDeactivating
+          ? `Akun dinonaktifkan${reasonSuffix}`
+          : "Akun diaktifkan",
+        actor: actorName,
+        activityTitle: isDeactivating
+          ? `Akun dinonaktifkan oleh ${actorName}`
+          : `Akun diaktifkan kembali oleh ${actorName}`,
+      });
       showAppToast({
         title: isDeactivating
           ? `Akun ${statusTargetUser.name} dinonaktifkan`

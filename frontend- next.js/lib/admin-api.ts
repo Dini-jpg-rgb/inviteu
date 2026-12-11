@@ -197,6 +197,8 @@ export interface BackendUserDTO {
   phone: string | null;
   role: "admin" | "designer" | "partner" | string;
   status: "active" | "inactive" | string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface BackendPackageWidgetDTO {
@@ -853,5 +855,78 @@ export async function updateTemplateTierApi(
     method: "PATCH",
     body: { tier },
   });
+}
+
+// ============================================================================
+// 7. Local Admin User Audit Trail Helper (tracks real in-app admin actions)
+// ============================================================================
+
+export interface AdminUserAuditEntry {
+  iso: string;
+  change: string;
+  actor: string;
+  activityTitle: string;
+}
+
+export interface AdminUserAuditRecord {
+  createdAt?: string;
+  createdBy?: string;
+  lastActivityAt?: string;
+  history: AdminUserAuditEntry[];
+}
+
+const ADMIN_USER_AUDIT_STORAGE_KEY = "inviteu_admin_user_audit_v1";
+
+export function getAdminUserAudit(userId: number | string): AdminUserAuditRecord {
+  if (typeof window === "undefined") return { history: [] };
+  try {
+    const raw = localStorage.getItem(ADMIN_USER_AUDIT_STORAGE_KEY);
+    if (!raw) return { history: [] };
+    const map = JSON.parse(raw) as Record<string, AdminUserAuditRecord>;
+    const rec = map[String(userId)];
+    if (!rec) return { history: [] };
+    return {
+      createdAt: rec.createdAt,
+      createdBy: rec.createdBy,
+      lastActivityAt: rec.lastActivityAt,
+      history: Array.isArray(rec.history) ? rec.history : [],
+    };
+  } catch {
+    return { history: [] };
+  }
+}
+
+export function appendAdminUserAudit(
+  userId: number | string,
+  entry: Omit<AdminUserAuditEntry, "iso"> & { isCreation?: boolean }
+): AdminUserAuditRecord {
+  const nowIso = new Date().toISOString();
+  const current = getAdminUserAudit(userId);
+  const next: AdminUserAuditRecord = {
+    createdAt: entry.isCreation ? nowIso : current.createdAt,
+    createdBy: entry.isCreation ? entry.actor : current.createdBy,
+    lastActivityAt: nowIso,
+    history: [
+      {
+        iso: nowIso,
+        change: entry.change,
+        actor: entry.actor,
+        activityTitle: entry.activityTitle,
+      },
+      ...current.history,
+    ].slice(0, 20),
+  };
+
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(ADMIN_USER_AUDIT_STORAGE_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, AdminUserAuditRecord>) : {};
+      map[String(userId)] = next;
+      localStorage.setItem(ADMIN_USER_AUDIT_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  return next;
 }
 

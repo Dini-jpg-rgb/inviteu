@@ -7,10 +7,13 @@ import { useAuth } from "@/context/AuthContext";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AdminTransactionDTO,
+  AdminUserAuditRecord,
   BackendUserDTO,
+  appendAdminUserAudit,
   formatDateID,
   formatDateTimeID,
   formatIDR,
+  getAdminUserAudit,
   getAdminUserByIdApi,
   listAdminTransactionsApi,
   mapAdminApiError,
@@ -36,6 +39,24 @@ function mapTxStatus(status: string): { label: string; dot: string } {
   }
 }
 
+const ADMIN_ROLE_PERMISSIONS: { feature: string; permission: string }[] = [
+  { feature: "Package Management", permission: "Tambah, edit, nonaktifkan" },
+  { feature: "User Management", permission: "Kelola admin, partner dan designer" },
+  { feature: "Widget Management", permission: "Tambah dan edit widget" },
+  { feature: "Template Management", permission: "Approve atau reject" },
+  { feature: "Transaction Monitoring", permission: "Lihat dan filter" },
+  { feature: "Add-on Management", permission: "Edit harga dan status" },
+];
+
+const DESIGNER_ROLE_PERMISSIONS: { feature: string; permission: string }[] = [
+  { feature: "Template Studio", permission: "Buat dan edit template" },
+  { feature: "Pengajuan Review", permission: "Ajukan template ke Admin" },
+  { feature: "Asset & Media", permission: "Kelola aset gambar dan tema" },
+  { feature: "Pratinjau Undangan", permission: "Preview mobile dan desktop" },
+  { feature: "Status Template", permission: "Pantau draft, review, dan publish" },
+  { feature: "Profil Akun", permission: "Kelola informasi akun sendiri" },
+];
+
 export default function AdminUserDetailPage() {
   const { user: currentUser } = useAuth();
   const params = useParams();
@@ -43,6 +64,7 @@ export default function AdminUserDetailPage() {
 
   const [userDetail, setUserDetail] = useState<BackendUserDTO | null>(null);
   const [userTransactions, setUserTransactions] = useState<AdminTransactionDTO[]>([]);
+  const [auditRecord, setAuditRecord] = useState<AdminUserAuditRecord>({ history: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -61,16 +83,21 @@ export default function AdminUserDetailPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [u, txRes] = await Promise.all([
-        getAdminUserByIdApi(rawId),
-        listAdminTransactionsApi({ page: 1, limit: 100 }).catch(() => null),
-      ]);
+      const u = await getAdminUserByIdApi(rawId);
       setUserDetail(u);
       setEditName(u.name || "");
       setEditPhone(u.phone || "");
+      setAuditRecord(getAdminUserAudit(u.id));
 
-      if (txRes?.transactions) {
-        setUserTransactions(txRes.transactions.filter((t) => t.partner.id === u.id));
+      if (mapRoleLabel(u.role) === "Partner") {
+        const txRes = await listAdminTransactionsApi({ page: 1, limit: 100 }).catch(
+          () => null
+        );
+        if (txRes?.transactions) {
+          setUserTransactions(txRes.transactions.filter((t) => t.partner.id === u.id));
+        } else {
+          setUserTransactions([]);
+        }
       } else {
         setUserTransactions([]);
       }
@@ -82,7 +109,7 @@ export default function AdminUserDetailPage() {
   }, [rawId]);
 
   useEffect(() => {
-    loadUserDetail();
+    void loadUserDetail();
   }, [loadUserDetail]);
 
   if (isLoading) {
@@ -109,29 +136,11 @@ export default function AdminUserDetailPage() {
   }
 
   const roleLabel = mapRoleLabel(userDetail.role);
+  const isInternalRole = roleLabel === "Admin" || roleLabel === "Designer";
   const isActive = (userDetail.status || "").toLowerCase() === "active";
   const isSelf = currentUser && String(currentUser.id) === String(userDetail.id);
-  const canManageAccount = !isSelf && (roleLabel === "Admin" || roleLabel === "Designer");
-
-  const paidTxs = userTransactions.filter((t) => t.status === "paid");
-  const totalPaid = paidTxs.reduce((sum, t) => sum + (Number(t.total) || 0), 0);
-
-  let latestPackageName = "-";
-  let latestPackagePrice = "-";
-  let latestPackageDate = "-";
-  for (const tx of paidTxs) {
-    const pkgItem = (tx.items || []).find((it) => it.item_type === "package");
-    if (pkgItem) {
-      latestPackageName = pkgItem.item_name;
-      latestPackagePrice = formatIDR(pkgItem.subtotal);
-      latestPackageDate = formatDateID(tx.payment?.paid_at || tx.created_at);
-      break;
-    }
-  }
-  const addonCount = paidTxs.reduce(
-    (cnt, tx) => cnt + (tx.items || []).filter((it) => it.item_type === "addon").length,
-    0
-  );
+  const canManageAccount = !isSelf && isInternalRole;
+  const actorName = currentUser?.name || "Admin InviteU";
 
   const handleConfirmToggleStatus = async () => {
     const nextStatus = isActive ? "inactive" : "active";
@@ -139,6 +148,17 @@ export default function AdminUserDetailPage() {
     try {
       const updated = await updateAdminUserStatusApi(userDetail.id, nextStatus);
       setUserDetail(updated);
+      const reasonSuffix =
+        isActive && deactivateReason.trim() ? ` (${deactivateReason.trim()})` : "";
+      const nextAudit = appendAdminUserAudit(updated.id, {
+        change: isActive ? `Akun dinonaktifkan${reasonSuffix}` : "Akun diaktifkan",
+        actor: actorName,
+        activityTitle: isActive
+          ? `Akun dinonaktifkan oleh ${actorName}`
+          : `Akun diaktifkan kembali oleh ${actorName}`,
+      });
+      setAuditRecord(nextAudit);
+
       showAppToast({
         title: isActive
           ? `Akun ${updated.name} dinonaktifkan`
@@ -169,6 +189,13 @@ export default function AdminUserDetailPage() {
         phone: editPhone.trim(),
       });
       setUserDetail(updated);
+      const nextAudit = appendAdminUserAudit(updated.id, {
+        change: "Profil akun diperbarui",
+        actor: actorName,
+        activityTitle: `Data profil diperbarui oleh ${actorName}`,
+      });
+      setAuditRecord(nextAudit);
+
       setIsEditModalOpen(false);
       showAppToast({
         title: "Data pengguna berhasil diperbarui",
@@ -186,6 +213,153 @@ export default function AdminUserDetailPage() {
     }
   };
 
+  // ============================================================================
+  // PARTNER DATA DERIVATION (only used when role === "Partner")
+  // ============================================================================
+  const paidTxs = userTransactions.filter((t) => t.status === "paid");
+  const totalPaid = paidTxs.reduce((sum, t) => sum + (Number(t.total) || 0), 0);
+
+  let latestPackageName = "-";
+  let latestPackagePrice = "-";
+  let latestPackageDate = "-";
+  for (const tx of paidTxs) {
+    const pkgItem = (tx.items || []).find((it) => it.item_type === "package");
+    if (pkgItem) {
+      latestPackageName = pkgItem.item_name;
+      latestPackagePrice = formatIDR(pkgItem.subtotal);
+      latestPackageDate = formatDateID(tx.payment?.paid_at || tx.created_at);
+      break;
+    }
+  }
+  const addonCount = paidTxs.reduce(
+    (cnt, tx) => cnt + (tx.items || []).filter((it) => it.item_type === "addon").length,
+    0
+  );
+
+  // ============================================================================
+  // INTERNAL ROLE (ADMIN & DESIGNER) AUDIT & PERMISSIONS DATA
+  // ============================================================================
+  const rolePermissions =
+    roleLabel === "Admin" ? ADMIN_ROLE_PERMISSIONS : DESIGNER_ROLE_PERMISSIONS;
+
+  const createdIso = userDetail.created_at || auditRecord.createdAt || null;
+
+  const activityCandidates = [
+    auditRecord.lastActivityAt,
+    userDetail.updated_at,
+    userDetail.created_at,
+  ].filter((v): v is string => Boolean(v));
+
+  let lastActivityIso: string | null = null;
+  let lastActivityMs = -Infinity;
+  for (const iso of activityCandidates) {
+    const ms = new Date(iso).getTime();
+    if (Number.isFinite(ms) && ms > lastActivityMs) {
+      lastActivityMs = ms;
+      lastActivityIso = iso;
+    }
+  }
+
+  const createdMs = createdIso ? new Date(createdIso).getTime() : NaN;
+  const updatedMs = userDetail.updated_at
+    ? new Date(userDetail.updated_at).getTime()
+    : NaN;
+  const hasLaterDbUpdate =
+    Number.isFinite(createdMs) &&
+    Number.isFinite(updatedMs) &&
+    updatedMs - createdMs > 5000;
+
+  const createdDateDisplay = createdIso ? formatDateID(createdIso) : "-";
+  const lastActivityDateDisplay = lastActivityIso
+    ? formatDateID(lastActivityIso)
+    : "-";
+  const lastActivityDateTimeDisplay = lastActivityIso
+    ? formatDateTimeID(lastActivityIso)
+    : "-";
+  const createdByDisplay = auditRecord.createdBy || "Admin InviteU";
+
+  // Build clean table rows for "Riwayat role dan status"
+  const roleStatusRows: { time: string; change: string; actor: string }[] = [];
+  if (auditRecord.history.length > 0) {
+    for (const h of auditRecord.history) {
+      roleStatusRows.push({
+        time: formatDateTimeID(h.iso),
+        change: h.change,
+        actor: h.actor,
+      });
+    }
+    const hasCreatedEntry = auditRecord.history.some((h) =>
+      h.change.toLowerCase().includes("akun dibuat")
+    );
+    if (!hasCreatedEntry && createdIso) {
+      roleStatusRows.push({
+        time: formatDateTimeID(createdIso),
+        change: "Akun dibuat",
+        actor: createdByDisplay,
+      });
+    }
+  } else {
+    if (hasLaterDbUpdate && userDetail.updated_at) {
+      roleStatusRows.push({
+        time: formatDateTimeID(userDetail.updated_at),
+        change: "Data atau status akun diperbarui",
+        actor: createdByDisplay,
+      });
+    }
+    roleStatusRows.push({
+      time: createdIso ? formatDateTimeID(createdIso) : "-",
+      change: `Role ditetapkan ${roleLabel} (${isActive ? "Aktif" : "Nonaktif"})`,
+      actor: createdByDisplay,
+    });
+    if (createdIso) {
+      roleStatusRows.push({
+        time: formatDateTimeID(createdIso),
+        change: "Akun dibuat",
+        actor: createdByDisplay,
+      });
+    }
+  }
+
+  // Build timeline items for "Aktivitas akun"
+  const activityItems: { title: string; time: string; isLatest: boolean }[] = [];
+  if (auditRecord.history.length > 0) {
+    auditRecord.history.forEach((h, idx) => {
+      activityItems.push({
+        title: h.activityTitle,
+        time: formatDateTimeID(h.iso),
+        isLatest: idx === 0,
+      });
+    });
+    const hasCreatedActivity = auditRecord.history.some((h) =>
+      h.activityTitle.toLowerCase().includes("akun dibuat")
+    );
+    if (!hasCreatedActivity && createdIso) {
+      activityItems.push({
+        title: "Akun dibuat",
+        time: formatDateTimeID(createdIso),
+        isLatest: false,
+      });
+    }
+  } else {
+    if (hasLaterDbUpdate && userDetail.updated_at) {
+      activityItems.push({
+        title: "Pembaruan profil / status terakhir",
+        time: formatDateTimeID(userDetail.updated_at),
+        isLatest: true,
+      });
+    }
+    activityItems.push({
+      title: `Status akun saat ini: ${isActive ? "Aktif" : "Nonaktif"}`,
+      time: `User ID #${userDetail.id} · ${roleLabel}`,
+      isLatest: activityItems.length === 0,
+    });
+    activityItems.push({
+      title: "Akun dibuat",
+      time: createdIso ? formatDateTimeID(createdIso) : userDetail.email,
+      isLatest: false,
+    });
+  }
+
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
@@ -197,17 +371,11 @@ export default function AdminUserDetailPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight">
               {userDetail.name}
             </h1>
-            <span
-              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                roleLabel === "Admin"
-                  ? "bg-[#24140b] text-white"
-                  : roleLabel === "Designer"
-                  ? "bg-[#f5a638] text-[#24140b]"
-                  : "bg-[#fef3c7] text-[#92400e] border border-[#fde68a]"
-              }`}
-            >
-              {roleLabel}
-            </span>
+            {!isInternalRole && (
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] border border-[#fde68a]">
+                {roleLabel}
+              </span>
+            )}
             {!isActive && (
               <span className="bg-neutral-200 text-neutral-700 text-[10px] font-bold px-2 py-0.5 rounded-none">
                 Nonaktif
@@ -215,7 +383,15 @@ export default function AdminUserDetailPage() {
             )}
           </div>
           <p className="text-xs text-neutral-400 font-normal mt-1">
-            User ID #{userDetail.id} • {userDetail.email}
+            {isInternalRole
+              ? `${
+                  createdIso ? `Terdaftar ${createdDateDisplay}` : `ID #${userDetail.id}`
+                }${
+                  lastActivityIso
+                    ? ` • aktivitas terakhir ${lastActivityDateTimeDisplay}`
+                    : ` • ${userDetail.email}`
+                }`
+              : `User ID #${userDetail.id} • ${userDetail.email}`}
           </p>
         </div>
 
@@ -254,197 +430,399 @@ export default function AdminUserDetailPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 2. ROW 1: 4 METRIC CARDS (KOTAK / SHARP)                       */}
+      {/* VIEW A: ADMIN & DESIGNER DETAIL LAYOUT (SESUAI DESIGN BARU)    */}
       {/* ============================================================== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">
-            {roleLabel === "Partner" ? "Package terakhir" : "Role akun"}
-          </span>
-          <div className="text-xl sm:text-2xl font-extrabold text-[#24140b] mt-1 tracking-tight truncate">
-            {roleLabel === "Partner" ? latestPackageName : roleLabel}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">Transaksi tercatat</span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {userTransactions.length}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">Total dibayar</span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {formatIDR(totalPaid)}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
-          <span className="text-xs text-neutral-500 font-medium block">Status akun</span>
-          <div
-            className={`text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight ${
-              isActive ? "text-[#15803d]" : "text-[#dc2626]"
-            }`}
-          >
-            {isActive ? "Aktif" : "Nonaktif"}
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* 3. ROW 2: PROFIL AKUN & RINGKASAN PAKET                        */}
-      {/* ============================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
-        {/* Left Card: Profil akun */}
-        <div className="lg:col-span-5 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-[#24140b]">Informasi akun</h3>
-            <span className="text-[11px] text-neutral-400 font-medium">
-              {canManageAccount ? "Dapat dikelola" : "Hanya lihat"}
-            </span>
-          </div>
-
-          <div className="space-y-3.5 text-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">ID Pengguna</span>
-              <span className="font-mono font-bold text-[#24140b]">#{userDetail.id}</span>
+      {isInternalRole ? (
+        <>
+          {/* ROW 1: 4 METRIC CARDS (Role | Status akun | Dibuat pada | Aktivitas terakhir) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">Role</span>
+              <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1 tracking-tight">
+                {roleLabel}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Nama lengkap</span>
-              <span className="font-bold text-[#24140b]">{userDetail.name}</span>
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Status akun
+              </span>
+              <div
+                className={`text-2xl sm:text-[26px] font-extrabold mt-1 tracking-tight ${
+                  isActive ? "text-[#24140b]" : "text-[#dc2626]"
+                }`}
+              >
+                {isActive ? "Aktif" : "Nonaktif"}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Email</span>
-              <span className="font-bold text-[#24140b]">{userDetail.email}</span>
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Dibuat pada
+              </span>
+              <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1 tracking-tight">
+                {createdDateDisplay}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Nomor kontak</span>
-              <span className="font-bold text-[#24140b]">{userDetail.phone || "-"}</span>
-            </div>
-
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <span className="text-neutral-500">Role</span>
-              <span className="font-bold text-[#24140b]">{roleLabel}</span>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-neutral-500">Status</span>
-              <span className="font-bold text-[#24140b]">{isActive ? "Aktif" : "Nonaktif"}</span>
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Aktivitas terakhir
+              </span>
+              <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1 tracking-tight">
+                {lastActivityDateDisplay}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Right Card: Ringkasan Langganan / Akses */}
-        <div className="lg:col-span-7 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-4">
-          <h3 className="text-sm font-bold text-[#24140b]">
-            {roleLabel === "Partner" ? "Ringkasan pembelian paket" : "Ringkasan hak akses"}
-          </h3>
+          {/* ROW 2: INFORMASI AKUN (6 cols) & HAK AKSES ROLE (6 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+            <div className="lg:col-span-6 bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none">
+              <h3 className="text-sm font-bold text-[#24140b] mb-3">
+                Informasi akun
+              </h3>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-[#24140b]">
-              {roleLabel === "Partner" ? latestPackageName : `${roleLabel} Access`}
-            </span>
-            {roleLabel === "Partner" && latestPackagePrice !== "-" && (
-              <span className="text-xs text-neutral-400 font-medium">{latestPackagePrice}</span>
-            )}
+              <div className="divide-y divide-[#f0ece7] text-xs">
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Nama lengkap</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {userDetail.name}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Email</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {userDetail.email}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Nomor kontak</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {userDetail.phone || "-"}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Dibuat oleh</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {createdByDisplay}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Dibuat pada</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {createdDateDisplay}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-neutral-500">Aktivitas terakhir</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {lastActivityDateTimeDisplay}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none">
+              <h3 className="text-sm font-bold text-[#24140b] mb-3">
+                Hak akses role {roleLabel}
+              </h3>
+
+              <div className="divide-y divide-[#f0ece7] text-xs">
+                {rolePermissions.map((item) => (
+                  <div
+                    key={item.feature}
+                    className="py-2.5 flex items-center justify-between gap-4"
+                  >
+                    <span className="text-neutral-500">{item.feature}</span>
+                    <span className="font-bold text-[#24140b] text-right">
+                      {item.permission}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2.5 pt-2 text-xs border-t border-neutral-100">
-            <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Tanggal pembelian terakhir</span>
-              <span className="font-bold text-[#24140b]">{latestPackageDate}</span>
+          {/* ROW 3: RIWAYAT ROLE DAN STATUS (8 cols) & AKTIVITAS AKUN (4 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+            <div className="lg:col-span-8 bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-bold text-[#24140b]">
+                  Riwayat role dan status
+                </h3>
+                <span className="text-xs text-neutral-400 font-medium">
+                  {roleStatusRows.length} perubahan
+                </span>
+              </div>
+
+              <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
+                      <th className="py-2.5 px-4 text-left">Waktu</th>
+                      <th className="py-2.5 px-4 text-left">Perubahan</th>
+                      <th className="py-2.5 px-4 text-left">Oleh</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
+                    {roleStatusRows.map((row, idx) => (
+                      <tr
+                        key={`${row.time}-${idx}`}
+                        className="hover:bg-[#faf7f3] transition-colors"
+                      >
+                        <td className="py-3 px-4 font-bold text-[#24140b] whitespace-nowrap">
+                          {row.time}
+                        </td>
+                        <td className="py-3 px-4 text-[#24140b]">{row.change}</td>
+                        <td className="py-3 px-4 text-neutral-600">{row.actor}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Transaksi lunas</span>
-              <span className="font-bold text-[#24140b]">{paidTxs.length} transaksi</span>
+            <div className="lg:col-span-4 bg-white rounded-none border border-[#e5e0db] p-4 sm:p-5 shadow-none">
+              <h3 className="text-sm font-bold text-[#24140b] mb-4">
+                Aktivitas akun
+              </h3>
+
+              <div className="space-y-4 text-xs">
+                {activityItems.map((act, idx) => (
+                  <div key={idx} className="flex items-start gap-2.5">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${
+                        act.isLatest ? "bg-[#f5a638]" : "bg-[#15803d]"
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[#24140b] leading-snug">
+                        {act.title}
+                      </p>
+                      <span className="text-[10px] text-neutral-400 block mt-0.5">
+                        {act.time}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        /* ============================================================== */
+        /* VIEW B: PARTNER DETAIL LAYOUT (PACKAGE & RIWAYAT TRANSAKSI)    */
+        /* ============================================================== */
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Package terakhir
+              </span>
+              <div className="text-xl sm:text-2xl font-extrabold text-[#24140b] mt-1 tracking-tight truncate">
+                {latestPackageName}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-neutral-500">Add-on dibeli</span>
-              <span className="font-bold text-[#24140b]">
-                {addonCount > 0 ? `${addonCount} add-on` : "Belum ada"}
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Transaksi tercatat
+              </span>
+              <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+                {userTransactions.length}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Total dibayar
+              </span>
+              <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
+                {formatIDR(totalPaid)}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none flex flex-col justify-between">
+              <span className="text-xs text-neutral-500 font-medium block">
+                Status akun
+              </span>
+              <div
+                className={`text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight ${
+                  isActive ? "text-[#15803d]" : "text-[#dc2626]"
+                }`}
+              >
+                {isActive ? "Aktif" : "Nonaktif"}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
+            <div className="lg:col-span-5 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-bold text-[#24140b]">Informasi akun</h3>
+                <span className="text-[11px] text-neutral-400 font-medium">
+                  Hanya lihat
+                </span>
+              </div>
+
+              <div className="space-y-3.5 text-xs">
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                  <span className="text-neutral-500">ID Pengguna</span>
+                  <span className="font-mono font-bold text-[#24140b]">
+                    #{userDetail.id}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                  <span className="text-neutral-500">Nama lengkap</span>
+                  <span className="font-bold text-[#24140b]">{userDetail.name}</span>
+                </div>
+
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                  <span className="text-neutral-500">Email</span>
+                  <span className="font-bold text-[#24140b]">{userDetail.email}</span>
+                </div>
+
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                  <span className="text-neutral-500">Nomor kontak</span>
+                  <span className="font-bold text-[#24140b]">
+                    {userDetail.phone || "-"}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
+                  <span className="text-neutral-500">Role</span>
+                  <span className="font-bold text-[#24140b]">{roleLabel}</span>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-neutral-500">Status</span>
+                  <span className="font-bold text-[#24140b]">
+                    {isActive ? "Aktif" : "Nonaktif"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white rounded-none border border-[#e5e0db] p-4 shadow-none space-y-4">
+              <h3 className="text-sm font-bold text-[#24140b]">
+                Ringkasan pembelian paket
+              </h3>
+
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-black text-[#24140b]">
+                  {latestPackageName}
+                </span>
+                {latestPackagePrice !== "-" && (
+                  <span className="text-xs text-neutral-400 font-medium">
+                    {latestPackagePrice}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2.5 pt-2 text-xs border-t border-neutral-100">
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500">Tanggal pembelian terakhir</span>
+                  <span className="font-bold text-[#24140b]">{latestPackageDate}</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500">Transaksi lunas</span>
+                  <span className="font-bold text-[#24140b]">
+                    {paidTxs.length} transaksi
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-500">Add-on dibeli</span>
+                  <span className="font-bold text-[#24140b]">
+                    {addonCount > 0 ? `${addonCount} add-on` : "Belum ada"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-[#24140b]">Riwayat transaksi</h3>
+              <span className="text-xs text-neutral-400 font-medium">
+                {userTransactions.length} transaksi
               </span>
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* ============================================================== */}
-      {/* 4. ROW 3: RIWAYAT TRANSAKSI ASLI                               */}
-      {/* ============================================================== */}
-      <div className="bg-white rounded-none border border-[#e5e0db] p-4 shadow-none">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-[#24140b]">Riwayat transaksi</h3>
-          <span className="text-xs text-neutral-400 font-medium">
-            {userTransactions.length} transaksi
-          </span>
-        </div>
-
-        <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
-          <table className="w-full text-center border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
-                <th className="py-2.5 px-3.5 text-center">ID Order</th>
-                <th className="py-2.5 px-3.5 text-center">Item</th>
-                <th className="py-2.5 px-3.5 text-center">Tanggal</th>
-                <th className="py-2.5 px-3.5 text-center">Nominal</th>
-                <th className="py-2.5 px-3.5 text-center">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
-              {userTransactions.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-neutral-400">
-                    Belum ada riwayat transaksi untuk akun ini.
-                  </td>
-                </tr>
-              ) : (
-                userTransactions.map((trx) => {
-                  const st = mapTxStatus(trx.status);
-                  const itemSummary =
-                    trx.items?.length > 0
-                      ? trx.items.map((it) => it.item_name).join(", ")
-                      : "-";
-                  return (
-                    <tr key={trx.id} className="hover:bg-[#faf7f3] transition-colors">
-                      <td className="py-3 px-3.5 font-mono font-bold text-[#24140b]">
-                        {trx.order_number}
-                      </td>
-                      <td className="py-3 px-3.5">{itemSummary}</td>
-                      <td className="py-3 px-3.5 text-neutral-500">
-                        {formatDateTimeID(trx.created_at)}
-                      </td>
-                      <td className="py-3 px-3.5 font-bold text-[#24140b]">
-                        {formatIDR(trx.total)}
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
-                          <span className={`w-2 h-2 rounded-full ${st.dot}`} />
-                          {st.label}
-                        </span>
+            <div className="overflow-x-auto no-scrollbar rounded-none border border-[#e5e0db]">
+              <table className="w-full text-center border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#f5a638] text-[#24140b] font-bold text-[11px] rounded-none">
+                    <th className="py-2.5 px-3.5 text-center">ID Order</th>
+                    <th className="py-2.5 px-3.5 text-center">Item</th>
+                    <th className="py-2.5 px-3.5 text-center">Tanggal</th>
+                    <th className="py-2.5 px-3.5 text-center">Nominal</th>
+                    <th className="py-2.5 px-3.5 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
+                  {userTransactions.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-neutral-400">
+                        Belum ada riwayat transaksi untuk akun ini.
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  ) : (
+                    userTransactions.map((trx) => {
+                      const st = mapTxStatus(trx.status);
+                      const itemSummary =
+                        trx.items?.length > 0
+                          ? trx.items.map((it) => it.item_name).join(", ")
+                          : "-";
+                      return (
+                        <tr
+                          key={trx.id}
+                          className="hover:bg-[#faf7f3] transition-colors"
+                        >
+                          <td className="py-3 px-3.5 font-mono font-bold text-[#24140b]">
+                            {trx.order_number}
+                          </td>
+                          <td className="py-3 px-3.5">{itemSummary}</td>
+                          <td className="py-3 px-3.5 text-neutral-500">
+                            {formatDateTimeID(trx.created_at)}
+                          </td>
+                          <td className="py-3 px-3.5 font-bold text-[#24140b]">
+                            {formatIDR(trx.total)}
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-neutral-700">
+                              <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                              {st.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* ============================================================== */}
-      {/* 5. MODAL EDIT DATA ADMIN/DESIGNER                              */}
+      {/* MODAL EDIT DATA ADMIN/DESIGNER                                 */}
       {/* ============================================================== */}
       {isEditModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px]">
           <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#e5e0db] pb-3">
-              <h3 className="text-base font-bold text-[#24140b]">Edit data {roleLabel}</h3>
+              <h3 className="text-base font-bold text-[#24140b]">
+                Edit data {roleLabel}
+              </h3>
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(false)}
@@ -456,7 +834,9 @@ export default function AdminUserDetailPage() {
 
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-[#24140b] block mb-1">Nama lengkap</label>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Nama lengkap
+                </label>
                 <input
                   type="text"
                   required
@@ -467,7 +847,9 @@ export default function AdminUserDetailPage() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[#24140b] block mb-1">Nomor telepon</label>
+                <label className="text-xs font-bold text-[#24140b] block mb-1">
+                  Nomor telepon
+                </label>
                 <input
                   type="text"
                   value={editPhone}
@@ -500,14 +882,16 @@ export default function AdminUserDetailPage() {
       )}
 
       {/* ============================================================== */}
-      {/* 6. MODAL NONAKTIFKAN / AKTIFKAN AKUN                           */}
+      {/* MODAL NONAKTIFKAN / AKTIFKAN AKUN                              */}
       {/* ============================================================== */}
       {isStatusModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-[1px]">
           <div className="bg-white rounded-none border border-[#e5e0db] max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#e5e0db] pb-3">
               <h3 className="text-base font-bold text-[#24140b]">
-                {isActive ? `Nonaktifkan akun ${roleLabel}?` : `Aktifkan kembali akun ${roleLabel}?`}
+                {isActive
+                  ? `Nonaktifkan akun ${roleLabel}?`
+                  : `Aktifkan kembali akun ${roleLabel}?`}
               </h3>
               <button
                 type="button"
@@ -519,8 +903,12 @@ export default function AdminUserDetailPage() {
             </div>
 
             <div>
-              <span className="font-bold text-xs text-[#24140b] block">{userDetail.name}</span>
-              <span className="text-[11px] text-neutral-500">{userDetail.email}</span>
+              <span className="font-bold text-xs text-[#24140b] block">
+                {userDetail.name}
+              </span>
+              <span className="text-[11px] text-neutral-500">
+                {userDetail.email}
+              </span>
             </div>
 
             {isActive && (
@@ -550,12 +938,18 @@ export default function AdminUserDetailPage() {
               <button
                 type="button"
                 disabled={isSubmittingStatus}
-                onClick={handleConfirmToggleStatus}
+                onClick={() => void handleConfirmToggleStatus()}
                 className={`${
-                  isActive ? "bg-[#c5221f] hover:bg-[#b01e1b]" : "bg-[#15803d] hover:bg-[#166534]"
+                  isActive
+                    ? "bg-[#c5221f] hover:bg-[#b01e1b]"
+                    : "bg-[#15803d] hover:bg-[#166534]"
                 } text-white font-bold text-xs px-5 py-2 rounded-none transition-colors shadow-2xs cursor-pointer disabled:opacity-60`}
               >
-                {isSubmittingStatus ? "Memproses..." : isActive ? "Nonaktifkan" : "Aktifkan"}
+                {isSubmittingStatus
+                  ? "Memproses..."
+                  : isActive
+                  ? "Nonaktifkan"
+                  : "Aktifkan"}
               </button>
             </div>
           </div>
