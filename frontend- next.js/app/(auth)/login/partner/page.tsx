@@ -60,6 +60,7 @@ function LoginFormContent() {
 
   return (
     <AuthSplitLayout
+      autoCycle={true}
       bannerTitle="Satu link, satu cerita."
       bannerSubtitle="Buat dan bagikan invitation digital untuk klienmu."
       portalLabel="Portal Partner"

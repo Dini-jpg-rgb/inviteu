@@ -61,8 +61,9 @@ function DesignerLoginForm() {
   return (
     <AuthSplitLayout
       showcaseTheme="sage"
-      bannerTitle="Satu link, satu cerita."
-      bannerSubtitle="Buat dan bagikan invitation digital untuk klienmu."
+      autoCycle={true}
+      bannerTitle="Pusat Kendali Platform."
+      bannerSubtitle="Kelola seluruh operasional ekosistem InviteU."
       portalLabel="Portal Designer"
       currentRole="designer"
       showRoleSwitcher={true}
