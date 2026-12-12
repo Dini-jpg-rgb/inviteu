@@ -1,40 +1,90 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
-import { ApiError } from "@/lib/api-client";
 import {
-  fetchAdminAddons,
-  fetchAdminAddonById,
-  mapAdminStatusToBackendStatus,
-  mapBackendAddonToAdminItem,
+  BackendAddonDTO,
+  getAdminAddonByIdApi,
+  listAdminAddonsApi,
   updateAdminAddonApi,
   updateAdminAddonStatusApi,
-} from "@/lib/widgets-addons-api";
-import {
-  AddonItemData,
-  AddonStatus,
-  formatRupiah,
-  getAddonById,
-  updateAddon,
-} from "../../data";
+  listAdminTransactionsApi,
+  formatIDR,
+  formatNumberID,
+  mapAdminApiError,
+} from "@/lib/admin-api";
+import { AddonStatus } from "../../data";
 
 const ALL_VIDEO_FORMATS = ["MP4", "MOV", "WebM"] as const;
+const ADDON_META_STORAGE_KEY = "inviteu_admin_addon_meta_v1";
+
+interface LocalAddonUiMeta {
+  formats: string[];
+  maxSizeMb: number;
+  maxDurationSec: number;
+  maxVideosPerInvitation: number;
+  videoSource: string;
+  partnerTermsText: string;
+}
+
+const DEFAULT_VIDEO_META: LocalAddonUiMeta = {
+  formats: ["MP4", "MOV"],
+  maxSizeMb: 50,
+  maxDurationSec: 60,
+  maxVideosPerInvitation: 1,
+  videoSource: "Unggah file",
+  partnerTermsText: "Video maksimal 60 detik dan 50 MB, format MP4 atau MOV.",
+};
+
+function readAddonUiMeta(addonId: number): LocalAddonUiMeta {
+  if (typeof window === "undefined") return DEFAULT_VIDEO_META;
+  try {
+    const raw = localStorage.getItem(ADDON_META_STORAGE_KEY);
+    if (!raw) return DEFAULT_VIDEO_META;
+    const map = JSON.parse(raw) as Record<string, Partial<LocalAddonUiMeta>>;
+    const entry = map[String(addonId)];
+    return entry ? { ...DEFAULT_VIDEO_META, ...entry } : DEFAULT_VIDEO_META;
+  } catch {
+    return DEFAULT_VIDEO_META;
+  }
+}
+
+function saveAddonUiMeta(addonId: number, meta: LocalAddonUiMeta): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(ADDON_META_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, LocalAddonUiMeta>) : {};
+    map[String(addonId)] = meta;
+    localStorage.setItem(ADDON_META_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function isWithinLast30Days(iso: string): boolean {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return false;
+  return ts >= Date.now() - 30 * 24 * 60 * 60 * 1000;
+}
 
 export default function AdminEditAddonPage() {
   const params = useParams();
   const router = useRouter();
-  const rawId = (params?.id as string) || "video-greeting";
+  const rawId = (params?.id as string) || "";
 
-  const [addon, setAddon] = useState<AddonItemData | null>(null);
+  const [addon, setAddon] = useState<BackendAddonDTO | null>(null);
+  const [paid30Days, setPaid30Days] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  // Editable form states matching Gambar 2
-  const [name, setName] = useState("Video Greeting");
+  // Editable form states
+  const [name, setName] = useState("");
   const [status, setStatus] = useState<AddonStatus>("Aktif");
   const [partnerDesc, setPartnerDesc] = useState("");
-  const [priceInput, setPriceInput] = useState("100.000");
+  const [priceInput, setPriceInput] = useState("0");
   const [formats, setFormats] = useState<string[]>(["MP4", "MOV"]);
   const [maxSizeMb, setMaxSizeMb] = useState<number>(50);
   const [maxDurationSec, setMaxDurationSec] = useState<number>(60);
@@ -42,70 +92,103 @@ export default function AdminEditAddonPage() {
   const [videoSource, setVideoSource] = useState<string>("Unggah file");
   const [partnerTermsText, setPartnerTermsText] = useState<string>("");
 
-  useEffect(() => {
-    const applyFormData = (data: AddonItemData) => {
-      setAddon(data);
-      setName(data.name);
-      setStatus(data.status);
-      setPartnerDesc(data.partnerDesc);
-      setPriceInput(data.price.toLocaleString("id-ID"));
-      setFormats([...data.formats]);
-      setMaxSizeMb(data.maxSizeMb);
-      setMaxDurationSec(data.maxDurationSec);
-      setMaxVideos(data.maxVideosPerInvitation);
-      setVideoSource(data.videoSource);
-      setPartnerTermsText(data.partnerTermsText);
-    };
-
-    const localData = getAddonById(rawId);
-    applyFormData(localData);
-
-    const controller = new AbortController();
-    let active = true;
-
-    const syncFromBackend = async () => {
-      try {
-        const numericId = Number(rawId);
-        if (Number.isInteger(numericId) && numericId > 0) {
-          const remote = await fetchAdminAddonById(numericId, controller.signal);
-          if (!active) return;
-          applyFormData(mapBackendAddonToAdminItem(remote, localData));
-          return;
+  const loadData = useCallback(async () => {
+    if (!rawId) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      let resolved: BackendAddonDTO | null = null;
+      if (/^\d+$/.test(rawId)) {
+        resolved = await getAdminAddonByIdApi(rawId);
+      } else {
+        const all = await listAdminAddonsApi();
+        resolved =
+          all.find((a) => a.slug.toLowerCase() === rawId.toLowerCase()) || null;
+        if (!resolved) {
+          throw new Error("Add-on tidak ditemukan di server.");
         }
-
-        const remoteList = await fetchAdminAddons(controller.signal);
-        if (!active) return;
-        const clean = rawId.toLowerCase();
-        const matched = remoteList.find(
-          (item) =>
-            item.slug.toLowerCase() === clean ||
-            String(item.id) === clean ||
-            item.name.toLowerCase().replace(/\s+/g, "-") === clean
-        );
-        if (matched) {
-          applyFormData(mapBackendAddonToAdminItem(matched, localData));
-        }
-      } catch (err) {
-        if (!active || controller.signal.aborted) return;
-        showAppToast({
-          title: "Gagal memuat data add-on dari server",
-          subtitle: err instanceof ApiError ? err.message : undefined,
-          variant: "danger",
-        });
       }
-    };
 
-    void syncFromBackend();
-    return () => {
-      active = false;
-      controller.abort();
-    };
+      setAddon(resolved);
+      setName(resolved.name);
+      setStatus(
+        resolved.status.toLowerCase() === "active" ? "Aktif" : "Nonaktif"
+      );
+      setPartnerDesc(resolved.description || "");
+      setPriceInput(formatNumberID(Math.round(Number(resolved.price) || 0)));
+
+      const meta = readAddonUiMeta(resolved.id);
+      setFormats([...meta.formats]);
+      setMaxSizeMb(meta.maxSizeMb);
+      setMaxDurationSec(meta.maxDurationSec);
+      setMaxVideos(meta.maxVideosPerInvitation);
+      setVideoSource(meta.videoSource);
+      setPartnerTermsText(meta.partnerTermsText);
+
+      // Count real paid purchases in last 30 days
+      try {
+        const txRes = await listAdminTransactionsApi({
+          item_type: "addon",
+          limit: 100,
+        });
+        const lowerName = resolved.name.trim().toLowerCase();
+        let count = 0;
+        for (const tx of txRes.transactions) {
+          if (tx.status.toLowerCase() !== "paid") continue;
+          if (!isWithinLast30Days(tx.payment?.paid_at || tx.created_at)) continue;
+          for (const item of tx.items || []) {
+            if (
+              item.item_type === "addon" &&
+              (item.item_reference_id === resolved!.id ||
+                item.item_name.trim().toLowerCase() === lowerName)
+            ) {
+              count += item.quantity || 1;
+            }
+          }
+        }
+        setPaid30Days(count);
+      } catch {
+        setPaid30Days(0);
+      }
+    } catch (err) {
+      setErrorMsg(
+        mapAdminApiError(
+          err,
+          "Add-on tidak ditemukan atau sedang berstatus nonaktif di server."
+        )
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [rawId]);
 
-  if (!addon) {
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (loading) {
     return (
       <div className="p-8 text-center text-xs text-neutral-500">
         Memuat form edit add-on...
+      </div>
+    );
+  }
+
+  if (errorMsg || !addon) {
+    return (
+      <div className="max-w-[1400px] mx-auto space-y-4 pb-12 text-[#24140b]">
+        <div className="bg-white border border-[#e5e0db] rounded-none p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-[#24140b]">
+            {errorMsg || "Add-on tidak ditemukan."}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/admin/add-on")}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] text-xs font-bold px-4 py-2 rounded-none border border-[#e09228] cursor-pointer"
+          >
+            Kembali ke Daftar Add-on
+          </button>
+        </div>
       </div>
     );
   }
@@ -118,13 +201,13 @@ export default function AdminEditAddonPage() {
       setPriceInput("");
       return;
     }
-    setPriceInput(parseInt(digits, 10).toLocaleString("id-ID"));
+    setPriceInput(formatNumberID(parseInt(digits, 10)));
   };
 
   const toggleFormat = (fmt: string) => {
     setFormats((prev) => {
       if (prev.includes(fmt)) {
-        if (prev.length === 1) return prev; // Keep at least one format selected
+        if (prev.length === 1) return prev;
         return prev.filter((f) => f !== fmt);
       }
       return [...prev, fmt];
@@ -132,57 +215,67 @@ export default function AdminEditAddonPage() {
   };
 
   const handleSave = async () => {
-    const cleanName = name.trim() || addon.name;
-    const finalPrice = numericPrice || addon.price;
+    if (isSaving) return;
 
-    if (addon.backendId) {
-      try {
-        await updateAdminAddonApi(addon.backendId, {
-          name: cleanName,
-          description: partnerDesc.trim() || null,
-          price: finalPrice,
-        });
-        if (status !== addon.status) {
-          await updateAdminAddonStatusApi(
-            addon.backendId,
-            mapAdminStatusToBackendStatus(status)
-          );
-        }
-      } catch (err) {
-        showAppToast({
-          title: "Gagal menyimpan perubahan add-on",
-          subtitle: err instanceof ApiError ? err.message : undefined,
-          variant: "danger",
-        });
-        return;
-      }
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      showAppToast({
+        title: "Nama add-on wajib diisi",
+        subtitle: "Masukkan nama add-on yang valid.",
+        variant: "warning",
+      });
+      return;
     }
 
-    const updated: AddonItemData = {
-      ...addon,
-      name: cleanName,
-      status,
-      partnerDesc,
-      price: finalPrice,
-      formats,
-      maxSizeMb: Number(maxSizeMb) || 50,
-      maxDurationSec: Number(maxDurationSec) || 60,
-      maxVideosPerInvitation: Number(maxVideos) || 1,
-      videoSource,
-      partnerTermsText,
-      lastModified: "Hari ini",
-      lastModifiedEditCard: "Hari ini",
-    };
+    setIsSaving(true);
+    try {
+      await updateAdminAddonApi(addon.id, {
+        name: trimmedName,
+        description: partnerDesc.trim() || null,
+        price: numericPrice,
+      });
 
-    updateAddon(updated);
-    showAppToast({
-      title: "Perubahan add-on berhasil disimpan",
-      subtitle: `${updated.name} · ${formatRupiah(updated.price)} per undangan`,
-      variant: "success",
-    });
-    setTimeout(() => {
-      router.push(`/admin/add-on/${addon.id}`);
-    }, 600);
+      const currentActive = addon.status.toLowerCase() === "active";
+      const wantActive = status === "Aktif";
+      if (currentActive !== wantActive) {
+        await updateAdminAddonStatusApi(
+          addon.id,
+          wantActive ? "active" : "inactive"
+        );
+      }
+
+      saveAddonUiMeta(addon.id, {
+        formats,
+        maxSizeMb: Number(maxSizeMb) || 50,
+        maxDurationSec: Number(maxDurationSec) || 60,
+        maxVideosPerInvitation: Number(maxVideos) || 1,
+        videoSource,
+        partnerTermsText,
+      });
+
+      showAppToast({
+        title: "Perubahan add-on berhasil disimpan",
+        subtitle: `${trimmedName} · ${formatIDR(numericPrice)} tersimpan di database`,
+        variant: "success",
+      });
+
+      if (!wantActive) {
+        router.push("/admin/add-on");
+      } else {
+        router.push(`/admin/add-on/${addon.id}`);
+      }
+    } catch (err) {
+      showAppToast({
+        title: "Gagal menyimpan perubahan add-on",
+        subtitle: mapAdminApiError(
+          err,
+          "Periksa kembali data add-on dan coba lagi."
+        ),
+        variant: "danger",
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -203,7 +296,6 @@ export default function AdminEditAddonPage() {
       {/* 2. TWO MAIN COLUMNS: LEFT FORM (8 cols) & RIGHT PREVIEW (4)    */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* LEFT COLUMN: Single Unified Form Card (Informasi + Ketentuan) */}
         <div className="lg:col-span-8 bg-white border border-[#e5e0db] rounded-none p-5 space-y-6">
           {/* Section A: Informasi add-on */}
           <div className="space-y-4">
@@ -211,7 +303,6 @@ export default function AdminEditAddonPage() {
               Informasi add-on
             </h2>
 
-            {/* Row 1: Nama add-on & Status */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1.5">
@@ -255,7 +346,6 @@ export default function AdminEditAddonPage() {
               </div>
             </div>
 
-            {/* Row 2: Deskripsi untuk Partner */}
             <div>
               <label className="text-xs font-bold text-[#24140b] block mb-1.5">
                 Deskripsi untuk Partner
@@ -268,7 +358,6 @@ export default function AdminEditAddonPage() {
               />
             </div>
 
-            {/* Row 3: Harga (IDR) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1.5">
@@ -292,7 +381,6 @@ export default function AdminEditAddonPage() {
               Ketentuan penggunaan
             </h2>
 
-            {/* Format video Checkboxes */}
             <div>
               <label className="text-xs font-bold text-[#24140b] block mb-2">
                 Format video
@@ -325,7 +413,6 @@ export default function AdminEditAddonPage() {
               </div>
             </div>
 
-            {/* Ukuran maksimum (MB) & Durasi maksimum (detik) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1.5">
@@ -354,7 +441,6 @@ export default function AdminEditAddonPage() {
               </div>
             </div>
 
-            {/* Jumlah video per invitation & Sumber video */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-[#24140b] block mb-1.5">
@@ -399,7 +485,6 @@ export default function AdminEditAddonPage() {
               </div>
             </div>
 
-            {/* Teks ketentuan untuk Partner */}
             <div>
               <label className="text-xs font-bold text-[#24140b] block mb-1.5">
                 Teks ketentuan untuk Partner
@@ -414,9 +499,8 @@ export default function AdminEditAddonPage() {
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Pratinjau di Invitation Builder & Dampak perubahan */}
+        {/* RIGHT COLUMN */}
         <div className="lg:col-span-4 flex flex-col gap-4">
-          {/* Card 1: Pratinjau di Invitation Builder */}
           <div className="bg-white border border-[#e5e0db] rounded-none p-5 flex-1">
             <h2 className="text-sm font-bold text-[#24140b] mb-3.5">
               Pratinjau di Invitation Builder
@@ -440,10 +524,10 @@ export default function AdminEditAddonPage() {
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#24140b] truncate">
-                      {name || "Video Greeting"}
+                      {name || addon.name}
                     </div>
                     <div className="text-[11px] text-[#8c6b48] mt-0.5">
-                      Add-on {formatRupiah(numericPrice)}
+                      Add-on {formatIDR(numericPrice)}
                     </div>
                   </div>
                 </div>
@@ -457,7 +541,6 @@ export default function AdminEditAddonPage() {
             </div>
           </div>
 
-          {/* Card 2: Dampak perubahan */}
           <div className="bg-white border border-[#e5e0db] rounded-none p-5 flex-1">
             <h2 className="text-sm font-bold text-[#24140b] mb-3">
               Dampak perubahan
@@ -466,9 +549,7 @@ export default function AdminEditAddonPage() {
             <div className="divide-y divide-[#f0ece7] text-xs">
               <div className="py-2.5 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Dibeli (30 hari)</span>
-                <span className="font-bold text-[#24140b]">
-                  {addon.paid30Days}
-                </span>
+                <span className="font-bold text-[#24140b]">{paid30Days}</span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Berlaku untuk</span>
@@ -481,10 +562,8 @@ export default function AdminEditAddonPage() {
                 <span className="font-bold text-[#24140b]">Tidak berubah</span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-4">
-                <span className="text-[#5e544d]">Terakhir diubah</span>
-                <span className="font-bold text-[#24140b]">
-                  {addon.lastModifiedEditCard}
-                </span>
+                <span className="text-[#5e544d]">Slug add-on</span>
+                <span className="font-bold text-[#24140b]">{addon.slug}</span>
               </div>
             </div>
           </div>
@@ -492,11 +571,11 @@ export default function AdminEditAddonPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 3. BOTTOM FOOTER BAR (Batal & Simpan Perubahan)                */}
+      {/* 3. BOTTOM FOOTER BAR                                           */}
       {/* ============================================================== */}
       <div className="bg-white border border-[#e5e0db] rounded-none px-5 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
         <span className="text-xs text-[#8c827a]">
-          Ada perubahan yang belum disimpan.
+          Perubahan nama, deskripsi, harga, dan status akan disimpan langsung ke server.
         </span>
 
         <div className="flex items-center gap-2.5">
@@ -508,10 +587,11 @@ export default function AdminEditAddonPage() {
           </Link>
           <button
             type="button"
-            onClick={handleSave}
-            className="bg-[#f5a638] hover:bg-[#e09228] border border-[#e09228] text-[#24140b] text-xs font-bold px-6 py-2 rounded-none transition-colors cursor-pointer"
+            disabled={isSaving}
+            onClick={() => void handleSave()}
+            className="bg-[#f5a638] hover:bg-[#e09228] border border-[#e09228] text-[#24140b] text-xs font-bold px-6 py-2 rounded-none transition-colors cursor-pointer disabled:opacity-50"
           >
-            Simpan Perubahan
+            {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
           </button>
         </div>
       </div>

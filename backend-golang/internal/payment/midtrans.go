@@ -33,6 +33,8 @@ type TransactionStatus struct {
 	OrderID           string
 	TransactionID     string
 	TransactionStatus string
+	PaymentType       string
+	FraudStatus       string
 	StatusCode        string
 	GrossAmount       string
 	Currency          string
@@ -134,6 +136,8 @@ func (m *MidtransClient) CheckTransactionStatus(
 		OrderID:           response.OrderID,
 		TransactionID:     response.TransactionID,
 		TransactionStatus: response.TransactionStatus,
+		PaymentType:       response.PaymentType,
+		FraudStatus:       response.FraudStatus,
 		StatusCode:        response.StatusCode,
 		GrossAmount:       response.GrossAmount,
 		Currency:          response.Currency,

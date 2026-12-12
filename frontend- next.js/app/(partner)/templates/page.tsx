@@ -32,7 +32,13 @@ const TIER_LEVELS: Record<string, number> = {
 const ITEMS_PER_PAGE = 8;
 
 function TemplatesContent() {
-  const { activePackage, lang: language, setLang: setLanguage } = usePartner();
+  const {
+    activePackage,
+    allowedTiers,
+    backendPackages,
+    lang: language,
+    setLang: setLanguage,
+  } = usePartner();
   const isEn = language === "EN";
   const userTier = (activePackage || "").toLowerCase();
   const searchParams = useSearchParams();
@@ -190,6 +196,19 @@ function TemplatesContent() {
   };
 
   const isTemplatePackageDeactivated = (tpl: PartnerTemplateItem): boolean => {
+    if (backendPackages.length > 0) {
+      const tierLvl = TIER_LEVELS[tpl.tier || "basic"] || 1;
+      const hasBackendForTier = backendPackages.some((bp) => {
+        if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
+          return bp.allowed_template_tiers.includes(tierLvl);
+        }
+        const lower = bp.name.toLowerCase();
+        if (tierLvl === 3) return lower.includes("pro") || lower.includes("premium");
+        if (tierLvl === 2) return lower.includes("medium") || lower.includes("pro");
+        return true;
+      });
+      if (hasBackendForTier) return false;
+    }
     const pkg = getPackageForTemplateTier(tpl.tier);
     return pkg?.status === "Nonaktif";
   };
@@ -201,8 +220,11 @@ function TemplatesContent() {
 
   const canEditTemplate = (tpl: PartnerTemplateItem) => {
     if (isTemplatePackageDeactivated(tpl)) return false;
-    if (!userTier) return false;
     const tplLevel = TIER_LEVELS[tpl.tier || "basic"] || 1;
+    if (allowedTiers.length > 0) {
+      return allowedTiers.includes(tplLevel);
+    }
+    if (!userTier) return false;
     const userLevel = TIER_LEVELS[userTier] || 0;
     return userLevel >= tplLevel;
   };

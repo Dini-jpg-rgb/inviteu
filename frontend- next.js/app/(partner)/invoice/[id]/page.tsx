@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { usePartner, PACKAGE_CONFIG } from "@/context/PartnerContext";
+import { useAuth } from "@/context/AuthContext";
 
 export default function InvoiceReceiptDetailPage() {
   const params = useParams();
@@ -11,6 +12,7 @@ export default function InvoiceReceiptDetailPage() {
   const rawId = (params?.id as string) || "";
   const decodedId = decodeURIComponent(rawId);
 
+  const { user } = useAuth();
   const {
     activePackage,
     quotaBalance,
@@ -22,21 +24,27 @@ export default function InvoiceReceiptDetailPage() {
   const isEn = lang === "EN";
   const invoice = getInvoiceById(decodedId);
 
-  const [partnerName, setPartnerName] = useState("Undiksha Team");
-  const [partnerEmail, setPartnerEmail] = useState("partner@undiksha.example");
+  const [partnerName, setPartnerName] = useState(user?.name || "Partner InviteU");
+  const [partnerEmail, setPartnerEmail] = useState(user?.email || "partner@undiksha.example");
   const [secondsRemaining, setSecondsRemaining] = useState<number>(85270);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   useEffect(() => {
+    if (user?.name) setPartnerName(user.name);
+    if (user?.email) setPartnerEmail(user.email);
     try {
-      const savedName = localStorage.getItem("inviteu_partner_name");
-      if (savedName) setPartnerName(savedName);
-      const savedEmail = localStorage.getItem("inviteu_partner_email");
-      if (savedEmail) setPartnerEmail(savedEmail);
+      if (!user?.name) {
+        const savedName = localStorage.getItem("inviteu_partner_name");
+        if (savedName) setPartnerName(savedName);
+      }
+      if (!user?.email) {
+        const savedEmail = localStorage.getItem("inviteu_partner_email");
+        if (savedEmail) setPartnerEmail(savedEmail);
+      }
     } catch {
       // ignore
     }
-  }, []);
+  }, [user?.name, user?.email]);
 
   useEffect(() => {
     if (!invoice || invoice.status !== "unpaid") return;
@@ -112,8 +120,8 @@ export default function InvoiceReceiptDetailPage() {
     );
   };
 
-  const handleConfirmCancel = () => {
-    cancelInvoice(invoice.id);
+  const handleConfirmCancel = async () => {
+    await cancelInvoice(invoice.id);
     setShowCancelConfirm(false);
   };
 

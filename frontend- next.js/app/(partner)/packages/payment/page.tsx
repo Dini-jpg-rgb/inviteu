@@ -180,15 +180,21 @@ function PaymentContent() {
       : "medium";
   const templateSlug = searchParams.get("template") || "";
   const resumeInvoiceId = searchParams.get("invoiceId") || "";
+  const backendPkgIdParam = searchParams.get("backendPkgId");
+  const explicitBackendPkgId = backendPkgIdParam ? Number(backendPkgIdParam) : undefined;
   const selectedTemplate = templateSlug
     ? getPartnerTemplateBySlug(templateSlug)
     : undefined;
 
   const {
+    isBackendAuthenticated,
     quotaBalance,
     createPendingInvoice,
     payInvoice,
     getInvoiceById,
+    getBackendPackageForId,
+    startPackageCheckoutOrder,
+    verifyOrderPayment,
     lang,
     setLang,
   } = usePartner();
@@ -200,7 +206,20 @@ function PaymentContent() {
 
   useEffect(() => {
     const syncResolvedPkg = () => {
-      setSelectedPkg(getResolvedPackageConfig(pkgParam));
+      const base = getResolvedPackageConfig(pkgParam);
+      const bp = getBackendPackageForId(pkgParam);
+      if (bp) {
+        const numericPrice = parseFloat(bp.price || "0") || base.numericPrice;
+        setSelectedPkg({
+          ...base,
+          name: bp.name,
+          quota: bp.invitation_quota || base.quota,
+          numericPrice,
+          price: `Rp ${Math.round(numericPrice).toLocaleString("id-ID")}`,
+        });
+      } else {
+        setSelectedPkg(base);
+      }
     };
     syncResolvedPkg();
     const handleStorage = (e: StorageEvent) => {
@@ -214,7 +233,7 @@ function PaymentContent() {
       window.removeEventListener("inviteu_admin_packages_updated", syncResolvedPkg);
       window.removeEventListener("storage", handleStorage);
     };
-  }, [pkgParam]);
+  }, [pkgParam, getBackendPackageForId]);
   const pkgDisplayName = isEn
     ? `${selectedPkg.shortName} Package`
     : selectedPkg.name;
@@ -246,35 +265,21 @@ function PaymentContent() {
     quotaBalance + selectedPkg.quota
   );
 
+  const [isProcessingCheckout, setIsProcessingCheckout] = useState(false);
+  const [snapOrderId, setSnapOrderId] = useState<number | null>(null);
+  const [snapToken, setSnapToken] = useState<string>("");
+  const [snapCheckoutUrl, setSnapCheckoutUrl] = useState<string>("");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!resumeInvoiceId) return;
     const existing = getInvoiceById(resumeInvoiceId);
     if (!existing) return;
-    const methodLower = existing.paymentMethod.toLowerCase();
-    if (methodLower.includes("qris")) {
-      setPaymentCategory("qris");
-    } else if (
-      methodLower.includes("e-wallet") ||
-      methodLower.includes("gopay") ||
-      methodLower.includes("ovo") ||
-      methodLower.includes("dana") ||
-      methodLower.includes("shopee") ||
-      methodLower.includes("linkaja") ||
-      methodLower.includes("astrapay")
-    ) {
-      setPaymentCategory("ewallet");
-      const matchedEw = MIDTRANS_EWALLET_OPTIONS.find((ew) =>
-        methodLower.includes(ew.label.toLowerCase())
-      );
-      if (matchedEw) setSelectedEwalletCode(matchedEw.code);
-    } else {
-      setPaymentCategory("va");
-      const matchedVa = MIDTRANS_VA_OPTIONS.find(
-        (va) =>
-          methodLower.includes(va.shortName.toLowerCase()) ||
-          methodLower.includes(va.code.toLowerCase())
-      );
-      if (matchedVa) setSelectedVaCode(matchedVa.code);
+    if (existing.backendOrderId) setSnapOrderId(existing.backendOrderId);
+    if (existing.snapToken) setSnapToken(existing.snapToken);
+    if (existing.checkoutUrl) setSnapCheckoutUrl(existing.checkoutUrl);
+    if (existing.status === "paid") {
+      setStage("SUCCESS");
     }
   }, [resumeInvoiceId, getInvoiceById]);
 
@@ -322,14 +327,120 @@ function PaymentContent() {
     ? `/packages?template=${encodeURIComponent(selectedTemplate.slug)}`
     : "/packages";
 
-  const handleStartPayment = () => {
-    const inv = createPendingInvoice(pkgParam, getCurrentMethodLabel());
-    setPendingInvoiceId(inv.id);
-    setSecondsRemaining(85270);
-    setCheckAttempts(0);
-    setShowNotYetReceivedNotice(false);
-    setResentNotif(false);
-    setStage("WAITING");
+  const openMidtransSnapPopup = (
+    tokenToOpen: string,
+    redirectUrlToOpen: string,
+    orderIdToCheck: number
+  ) => {
+    const snapObj =
+      typeof window !== "undefined"
+        ? (window as unknown as {
+            snap?: {
+              pay: (
+                token: string,
+                callbacks: {
+                  onSuccess?: () => void;
+                  onPending?: () => void;
+                  onError?: () => void;
+                  onClose?: () => void;
+                }
+              ) => void;
+            };
+          }).snap
+        : undefined;
+
+    if (snapObj && typeof snapObj.pay === "function" && tokenToOpen) {
+      snapObj.pay(tokenToOpen, {
+        onSuccess: async () => {
+          setIsCheckingStatus(true);
+          try {
+            const check = await verifyOrderPayment(orderIdToCheck);
+            setPaidTotalQuotaSnapshot(check.remaining_quota || quotaBalance + selectedPkg.quota);
+            setStage("SUCCESS");
+            showAppToast({
+              title: isEn
+                ? "Payment confirmed successfully"
+                : "Pembayaran berhasil dikonfirmasi",
+              subtitle: isEn
+                ? `${selectedPkg.shortName} Package · ${selectedPkg.quota} publish quota is now active`
+                : `${selectedPkg.name} · ${selectedPkg.quota} quota publish kini aktif`,
+              variant: "success",
+            });
+          } catch {
+            setStage("WAITING");
+          } finally {
+            setIsCheckingStatus(false);
+          }
+        },
+        onPending: () => {
+          setStage("WAITING");
+          setShowNotYetReceivedNotice(false);
+        },
+        onError: () => {
+          setStage("WAITING");
+          showAppToast({
+            title: isEn ? "Payment error" : "Pembayaran gagal / tertunda",
+            subtitle: isEn
+              ? "Please try opening Midtrans payment again."
+              : "Silakan coba buka kembali pembayaran Midtrans.",
+            variant: "warning",
+          });
+        },
+        onClose: () => {
+          setStage("WAITING");
+        },
+      });
+      return;
+    }
+
+    if (redirectUrlToOpen) {
+      window.open(redirectUrlToOpen, "_blank", "noopener,noreferrer");
+      setStage("WAITING");
+    }
+  };
+
+  const handleStartPayment = async () => {
+    setPaymentError(null);
+    if (!isBackendAuthenticated) {
+      const inv = createPendingInvoice(pkgParam, getCurrentMethodLabel());
+      setPendingInvoiceId(inv.id);
+      setSecondsRemaining(85270);
+      setCheckAttempts(0);
+      setShowNotYetReceivedNotice(false);
+      setResentNotif(false);
+      setStage("WAITING");
+      return;
+    }
+
+    setIsProcessingCheckout(true);
+    try {
+      const session = await startPackageCheckoutOrder(
+        pkgParam,
+        Number.isFinite(explicitBackendPkgId) ? explicitBackendPkgId : undefined
+      );
+      setPendingInvoiceId(session.invoiceNumber);
+      setSnapOrderId(session.orderId);
+      setSnapToken(session.snapToken);
+      setSnapCheckoutUrl(session.checkoutUrl);
+      setSecondsRemaining(85270);
+      setShowNotYetReceivedNotice(false);
+      openMidtransSnapPopup(session.snapToken, session.checkoutUrl, session.orderId);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isEn
+          ? "Failed to initialize Midtrans payment."
+          : "Gagal memproses transaksi Midtrans.";
+      setPaymentError(msg);
+      showAppToast({
+        title: isEn ? "Checkout failed" : "Gagal memulai pembayaran",
+        subtitle: msg,
+        variant: "warning",
+      });
+    } finally {
+      setIsProcessingCheckout(false);
+    }
   };
 
   const handleCopyVa = () => {
@@ -406,7 +517,35 @@ function PaymentContent() {
     });
   };
 
-  const handleCheckPaymentStatus = () => {
+  const handleCheckPaymentStatus = async () => {
+    if (isBackendAuthenticated && snapOrderId) {
+      setIsCheckingStatus(true);
+      setShowNotYetReceivedNotice(false);
+      try {
+        const res = await verifyOrderPayment(snapOrderId);
+        if (res.payment_status === "paid" || res.order_status === "paid") {
+          setPaidTotalQuotaSnapshot(res.remaining_quota || quotaBalance + selectedPkg.quota);
+          setStage("SUCCESS");
+          showAppToast({
+            title: isEn
+              ? "Payment confirmed successfully"
+              : "Pembayaran berhasil dikonfirmasi",
+            subtitle: isEn
+              ? `${selectedPkg.shortName} Package is now active`
+              : `${selectedPkg.name} kini aktif`,
+            variant: "success",
+          });
+        } else {
+          setShowNotYetReceivedNotice(true);
+        }
+      } catch {
+        setShowNotYetReceivedNotice(true);
+      } finally {
+        setIsCheckingStatus(false);
+      }
+      return;
+    }
+
     setIsCheckingStatus(true);
     setTimeout(() => {
       setIsCheckingStatus(false);
@@ -423,8 +562,11 @@ function PaymentContent() {
     <>
       <Script
         src="https://app.sandbox.midtrans.com/snap/snap.js"
-        data-client-key="SB-Mid-client-inviteu-sandbox"
-        strategy="lazyOnload"
+        data-client-key={
+          process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY ||
+          "Mid-client-A0k6amF4q5uDNtlo"
+        }
+        strategy="afterInteractive"
       />
 
       {/* ================================================================= */}
@@ -449,16 +591,17 @@ function PaymentContent() {
               </h1>
               <p className="text-xs text-[#7c6f65] font-normal mt-1">
                 {isEn
-                  ? "Review your order, then choose a payment method."
-                  : "Periksa pesananmu, lalu pilih cara bayar."}
+                  ? "Review your order before continuing to payment."
+                  : "Periksa pesananmu sebelum melanjutkan pembayaran."}
               </p>
             </div>
 
             <LanguageToggle lang={lang} setLang={setLang} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* LEFT CARD: METODE PEMBAYARAN */}
+          <div className="max-w-xl mx-auto">
+            {/* LEFT CARD: METODE PEMBAYARAN DI-HIDE TOTAL (mengikuti Midtrans Snap Opsi 1) */}
+            {false && (
             <div className="lg:col-span-7 bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6">
               <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b] mb-4">
                 {isEn ? "Payment method" : "Metode pembayaran"}
@@ -480,7 +623,7 @@ function PaymentContent() {
                         : "border-[#b5a99d]"
                         }`}
                     >
-                      {paymentCategory === "va" && (
+                      {false && paymentCategory === "va" && (
                         <span className="w-2 h-2 rounded-full bg-[#3b2111]" />
                       )}
                     </span>
@@ -498,7 +641,7 @@ function PaymentContent() {
                     </div>
                   </div>
 
-                  {paymentCategory === "va" && (
+                  {false && paymentCategory === "va" && (
                     <div
                       onClick={(e) => e.stopPropagation()}
                       className="px-4 pb-4 pt-1 ml-7"
@@ -585,7 +728,7 @@ function PaymentContent() {
                         : "border-[#b5a99d]"
                         }`}
                     >
-                      {paymentCategory === "ewallet" && (
+                      {false && paymentCategory === "ewallet" && (
                         <span className="w-2 h-2 rounded-full bg-[#3b2111]" />
                       )}
                     </span>
@@ -601,7 +744,7 @@ function PaymentContent() {
                     </div>
                   </div>
 
-                  {paymentCategory === "ewallet" && (
+                  {false && paymentCategory === "ewallet" && (
                     <div
                       onClick={(e) => e.stopPropagation()}
                       className="px-4 pb-4 pt-1 ml-7"
@@ -654,9 +797,10 @@ function PaymentContent() {
                   : "Invoice dikirim ke email akunmu setelah pembayaran berhasil."}
               </p>
             </div>
+            )}
 
-            {/* RIGHT CARD: RINGKASAN PACKAGE */}
-            <div className="lg:col-span-5 bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6">
+            {/* RINGKASAN PACKAGE (Card Anda tetap utuh) */}
+            <div className="bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6">
               <p className="text-[10px] font-semibold tracking-wider text-[#8c827a] uppercase">
                 TIER {selectedPkg.tierNumber}
               </p>
@@ -737,12 +881,25 @@ function PaymentContent() {
                 </span>
               </div>
 
+              {paymentError && (
+                <div className="mt-4 rounded-[4px] bg-[#f8e1e1] border border-[#f2c5c5] px-3.5 py-2.5 text-xs text-[#a32a2a] font-medium">
+                  {paymentError}
+                </div>
+              )}
+
               <button
                 type="button"
+                disabled={isProcessingCheckout}
                 onClick={handleStartPayment}
-                className="mt-4 w-full bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold py-3 rounded-[4px] transition-colors cursor-pointer"
+                className="mt-4 w-full bg-[#3b2111] hover:bg-[#24140b] disabled:opacity-60 text-white text-xs font-bold py-3 rounded-[4px] transition-colors cursor-pointer"
               >
-                {isEn ? `Pay ${selectedPkg.price}` : `Bayar ${selectedPkg.price}`}
+                {isProcessingCheckout
+                  ? isEn
+                    ? "Initializing Midtrans..."
+                    : "Menyiapkan Midtrans..."
+                  : isEn
+                  ? `Pay ${selectedPkg.price}`
+                  : `Bayar ${selectedPkg.price}`}
               </button>
 
               <p className="text-[11px] text-[#7c6f65] leading-relaxed mt-3">
@@ -798,8 +955,46 @@ function PaymentContent() {
                 {isEn ? "Awaiting payment" : "Menunggu pembayaran"}
               </span>
 
-              {/* QRIS */}
-              {paymentCategory === "qris" && (
+              <div className="mt-4">
+                <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
+                  {isEn ? "Complete payment via Midtrans" : "Selesaikan pembayaran di Midtrans"}
+                </h2>
+                <p className="text-[11px] text-[#7c6f65] mt-1 leading-relaxed">
+                  {pendingInvoiceId
+                    ? isEn
+                      ? `Invoice ${pendingInvoiceId} is waiting for payment confirmation.`
+                      : `Tagihan ${pendingInvoiceId} sedang menunggu penyelesaian pembayaran melalui Midtrans Snap.`
+                    : isEn
+                    ? "Open Midtrans Snap popup to complete your payment."
+                    : "Buka jendela Midtrans Snap untuk memilih metode bayar dan menyelesaikan transaksi."}
+                </p>
+
+                <div className="mt-3.5 flex flex-wrap gap-2">
+                  {(snapToken || snapCheckoutUrl) && snapOrderId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openMidtransSnapPopup(snapToken, snapCheckoutUrl, snapOrderId)
+                      }
+                      className="px-4 py-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      {isEn ? "Open Midtrans Payment" : "Buka Pembayaran Midtrans"}
+                    </button>
+                  )}
+                  {snapCheckoutUrl && (
+                    <a
+                      href={snapCheckoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2 rounded-[4px] border border-[#dfd5c7] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-semibold transition-colors"
+                    >
+                      {isEn ? "Open in New Tab" : "Buka di Tab Baru"}
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {false && paymentCategory === "qris" && (
                 <div className="mt-4">
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn ? "Pay with QRIS" : "Bayar dengan QRIS"}
@@ -852,7 +1047,7 @@ function PaymentContent() {
               )}
 
               {/* E-WALLET (Only selected e-wallet) */}
-              {paymentCategory === "ewallet" && (
+              {false && paymentCategory === "ewallet" && (
                 <div className="mt-4">
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn ? "Pay with e-wallet" : "Bayar dengan e-wallet"}
@@ -907,7 +1102,7 @@ function PaymentContent() {
               )}
 
               {/* VIRTUAL ACCOUNT */}
-              {paymentCategory === "va" && (
+              {false && paymentCategory === "va" && (
                 <div className="mt-4">
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn
@@ -994,16 +1189,12 @@ function PaymentContent() {
                       ? "Check payment status"
                       : "Cek status pembayaran"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowNotYetReceivedNotice(false);
-                    setStage("CHECKOUT");
-                  }}
-                  className="px-4 py-2.5 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                <Link
+                  href="/invoice"
+                  className="px-4 py-2.5 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors"
                 >
-                  {isEn ? "Change method" : "Ganti metode"}
-                </button>
+                  {isEn ? "View invoices" : "Lihat invoice"}
+                </Link>
               </div>
 
               {showNotYetReceivedNotice && (
@@ -1014,15 +1205,17 @@ function PaymentContent() {
                       : "Pembayaran belum kami terima."}
                   </span>{" "}
                   {isEn
-                    ? "Please check again in a few minutes."
-                    : "Coba periksa lagi dalam beberapa menit."}{" "}
-                  <button
-                    type="button"
-                    onClick={completePaymentNow}
-                    className="underline font-semibold hover:text-[#24140b] cursor-pointer"
-                  >
-                    {isEn ? "Confirm now" : "Konfirmasi sekarang"}
-                  </button>
+                    ? "Please complete your payment in Midtrans and check again."
+                    : "Selesaikan pembayaran di Midtrans lalu cek kembali dalam beberapa saat."}{" "}
+                  {!isBackendAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={completePaymentNow}
+                      className="underline font-semibold hover:text-[#24140b] cursor-pointer"
+                    >
+                      {isEn ? "Confirm now" : "Konfirmasi sekarang"}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1035,7 +1228,37 @@ function PaymentContent() {
 
             {/* RIGHT CARD: INSTRUCTIONS */}
             <div className="lg:col-span-6 bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6">
-              {paymentCategory === "qris" && (
+              <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
+                {isEn ? "How to pay via Midtrans" : "Panduan Pembayaran Midtrans"}
+              </h2>
+              <p className="text-[11px] text-[#7c6f65] mt-0.5 mb-4">
+                {isEn ? "Follow these steps." : "Ikuti langkah berikut."}
+              </p>
+              <ol className="divide-y divide-[#f2eae0] text-xs text-[#3b2c22]">
+                {(isEn
+                  ? [
+                      "Click 'Open Midtrans Payment' on the left to open the Midtrans Snap window.",
+                      "Select your preferred payment method (Virtual Account, QRIS, E-Wallet, or Card).",
+                      "Complete the payment using the VA number or QR code provided by Midtrans.",
+                      "Click 'Check payment status' once you have paid to activate your package quota immediately.",
+                    ]
+                  : [
+                      "Klik tombol 'Buka Pembayaran Midtrans' di sebelah kiri untuk membuka jendela Midtrans Snap.",
+                      "Pilih metode pembayaran yang diinginkan (Virtual Account, QRIS, E-Wallet, atau Kartu).",
+                      "Selesaikan transfer atau scan QR sesuai nomor/kode resmi yang ditampilkan oleh Midtrans.",
+                      "Klik 'Cek status pembayaran' setelah membayar agar paket dan kuota langsung aktif.",
+                    ]
+                ).map((stepText, idx) => (
+                  <li key={idx} className="py-3 flex items-start gap-3">
+                    <span className="w-5 h-5 rounded-full bg-[#efe7dc] text-[#5e5045] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      {idx + 1}
+                    </span>
+                    <span className="leading-relaxed">{stepText}</span>
+                  </li>
+                ))}
+              </ol>
+
+              {false && paymentCategory === "qris" && (
                 <>
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn ? "How to pay with QRIS" : "Cara bayar dengan QRIS"}
@@ -1071,7 +1294,7 @@ function PaymentContent() {
                 </>
               )}
 
-              {paymentCategory === "ewallet" && (
+              {false && paymentCategory === "ewallet" && (
                 <>
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn
@@ -1107,7 +1330,7 @@ function PaymentContent() {
                 </>
               )}
 
-              {paymentCategory === "va" && (
+              {false && paymentCategory === "va" && (
                 <>
                   <h2 className="text-sm sm:text-[15px] font-bold text-[#24140b]">
                     {isEn

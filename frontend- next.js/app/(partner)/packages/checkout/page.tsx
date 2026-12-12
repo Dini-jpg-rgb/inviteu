@@ -43,7 +43,8 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const pkgParam = (searchParams.get("pkg") as PackageId) || "medium";
 
-  const { activePackage } = usePartner();
+  const { activePackage, getBackendPackageForId } = usePartner();
+  const backendPkg = getBackendPackageForId(pkgParam);
 
   const [resolvedPkg, setResolvedPkg] = useState(() =>
     getResolvedPackageConfig(pkgParam)
@@ -51,7 +52,19 @@ function CheckoutContent() {
 
   useEffect(() => {
     const syncPkg = () => {
-      setResolvedPkg(getResolvedPackageConfig(pkgParam));
+      const base = getResolvedPackageConfig(pkgParam);
+      if (backendPkg) {
+        const numericPrice = parseFloat(backendPkg.price || "0") || base.numericPrice;
+        setResolvedPkg({
+          ...base,
+          name: backendPkg.name,
+          quota: backendPkg.invitation_quota || base.quota,
+          numericPrice,
+          price: `Rp ${Math.round(numericPrice).toLocaleString("id-ID")}`,
+        });
+      } else {
+        setResolvedPkg(base);
+      }
     };
     syncPkg();
     const handleStorage = (e: StorageEvent) => {
@@ -65,7 +78,7 @@ function CheckoutContent() {
       window.removeEventListener("inviteu_admin_packages_updated", syncPkg);
       window.removeEventListener("storage", handleStorage);
     };
-  }, [pkgParam]);
+  }, [pkgParam, backendPkg]);
 
   const selectedPkg = {
     title: `Package ${resolvedPkg.shortName}`,

@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"backend-golang/internal/middleware"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -44,32 +47,35 @@ func loadPackageDetails(
 	p.Limits = make([]packageLimit, 0)
 	p.AllowedTemplateTiers = make([]int16, 0)
 
-	tierRows, err := pool.Query(
-		c.Request.Context(),
-		`SELECT template_tier
-		 FROM package_template_tiers
-		 WHERE package_id = $1
-		 ORDER BY template_tier`,
-		p.ID,
-	)
-	if err != nil {
-		return err
-	}
+	tierCaps := detectTierSchemaCapabilities(c.Request.Context(), pool)
+	if tierCaps.hasPackageTiersTable {
+		tierRows, err := pool.Query(
+			c.Request.Context(),
+			`SELECT template_tier
+			 FROM package_template_tiers
+			 WHERE package_id = $1
+			 ORDER BY template_tier`,
+			p.ID,
+		)
+		if err != nil {
+			return err
+		}
 
-	for tierRows.Next() {
-		var tier int16
-		if err := tierRows.Scan(&tier); err != nil {
+		for tierRows.Next() {
+			var tier int16
+			if err := tierRows.Scan(&tier); err != nil {
+				tierRows.Close()
+				return err
+			}
+			p.AllowedTemplateTiers = append(p.AllowedTemplateTiers, tier)
+		}
+
+		if err := tierRows.Err(); err != nil {
 			tierRows.Close()
 			return err
 		}
-		p.AllowedTemplateTiers = append(p.AllowedTemplateTiers, tier)
-	}
-
-	if err := tierRows.Err(); err != nil {
 		tierRows.Close()
-		return err
 	}
-	tierRows.Close()
 
 	widgetRows, err := pool.Query(
 		c.Request.Context(),
@@ -614,6 +620,194 @@ func UpdatePackageStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 			"message": "Package status updated successfully",
 			"data": gin.H{
 				"package": result,
+			},
+		})
+	}
+}
+
+type PartnerOwnedPackageItem struct {
+	ID                   int64      `json:"id"`
+	PackageID            int64      `json:"package_id"`
+	PackageName          string     `json:"package_name"`
+	InvitationQuota      int        `json:"invitation_quota"`
+	InvitationUsed       int        `json:"invitation_used"`
+	RemainingQuota       int        `json:"remaining_quota"`
+	StartedAt            *time.Time `json:"started_at"`
+	ExpiredAt            *time.Time `json:"expired_at"`
+	Status               string     `json:"status"`
+	AllowedTemplateTiers []int16    `json:"allowed_template_tiers"`
+}
+
+// GetMyPackages returns the authenticated partner's active packages and remaining quota.
+func GetMyPackages(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userIDVal, ok := c.Get(middleware.UserIDKey)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": "Authentication required",
+			})
+			return
+		}
+		userID, ok := userIDVal.(int64)
+		if !ok || userID <= 0 {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": "Invalid authenticated user",
+			})
+			return
+		}
+
+		ctx := c.Request.Context()
+		tierCaps := detectTierSchemaCapabilities(ctx, pool)
+
+		var query string
+		if tierCaps.hasPartnerPackageTiers {
+			query = `
+				SELECT pp.id, pp.package_id, COALESCE(p.name, ''), pp.invitation_quota, pp.invitation_used,
+				       GREATEST(pp.invitation_quota - pp.invitation_used, 0),
+				       pp.started_at, pp.expired_at, pp.status,
+				       COALESCE(pp.allowed_template_tiers, ARRAY[]::SMALLINT[])
+				FROM partner_packages pp
+				LEFT JOIN packages p ON p.id = pp.package_id
+				WHERE pp.user_id = $1
+				  AND pp.status = 'active'
+				  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+				  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+				ORDER BY pp.expired_at ASC NULLS LAST, pp.id DESC
+			`
+		} else if tierCaps.hasPackageTiersTable {
+			query = `
+				SELECT pp.id, pp.package_id, COALESCE(p.name, ''), pp.invitation_quota, pp.invitation_used,
+				       GREATEST(pp.invitation_quota - pp.invitation_used, 0),
+				       pp.started_at, pp.expired_at, pp.status,
+				       COALESCE((
+				           SELECT ARRAY_AGG(ptt.template_tier ORDER BY ptt.template_tier)
+				           FROM package_template_tiers ptt
+				           WHERE ptt.package_id = pp.package_id
+				       ), ARRAY[]::SMALLINT[])
+				FROM partner_packages pp
+				LEFT JOIN packages p ON p.id = pp.package_id
+				WHERE pp.user_id = $1
+				  AND pp.status = 'active'
+				  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+				  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+				ORDER BY pp.expired_at ASC NULLS LAST, pp.id DESC
+			`
+		} else {
+			query = `
+				SELECT pp.id, pp.package_id, COALESCE(p.name, ''), pp.invitation_quota, pp.invitation_used,
+				       GREATEST(pp.invitation_quota - pp.invitation_used, 0),
+				       pp.started_at, pp.expired_at, pp.status,
+				       ARRAY[]::SMALLINT[]
+				FROM partner_packages pp
+				LEFT JOIN packages p ON p.id = pp.package_id
+				WHERE pp.user_id = $1
+				  AND pp.status = 'active'
+				  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+				  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+				ORDER BY pp.expired_at ASC NULLS LAST, pp.id DESC
+			`
+		}
+
+		rows, err := pool.Query(ctx, query, userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not retrieve active partner packages",
+			})
+			return
+		}
+		defer rows.Close()
+
+		items := make([]PartnerOwnedPackageItem, 0)
+		totalQuota := 0
+		totalUsed := 0
+		remainingQuota := 0
+		tierSet := make(map[int16]bool)
+		var activePackageName *string
+		var highestRank int16
+
+		for rows.Next() {
+			var item PartnerOwnedPackageItem
+			if err := rows.Scan(
+				&item.ID,
+				&item.PackageID,
+				&item.PackageName,
+				&item.InvitationQuota,
+				&item.InvitationUsed,
+				&item.RemainingQuota,
+				&item.StartedAt,
+				&item.ExpiredAt,
+				&item.Status,
+				&item.AllowedTemplateTiers,
+			); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not read partner package data",
+				})
+				return
+			}
+
+			// Fallback inference from package name/quota when tier schema isn't migrated yet
+			if len(item.AllowedTemplateTiers) == 0 {
+				lowerName := strings.ToLower(item.PackageName)
+				switch {
+				case strings.Contains(lowerName, "pro") || strings.Contains(lowerName, "premium"):
+					item.AllowedTemplateTiers = []int16{1, 2, 3}
+				case strings.Contains(lowerName, "medium"):
+					item.AllowedTemplateTiers = []int16{1, 2}
+				case strings.Contains(lowerName, "basic"):
+					item.AllowedTemplateTiers = []int16{1}
+				default:
+					item.AllowedTemplateTiers = []int16{1, 2, 3}
+				}
+			}
+
+			totalQuota += item.InvitationQuota
+			totalUsed += item.InvitationUsed
+			remainingQuota += item.RemainingQuota
+			for _, t := range item.AllowedTemplateTiers {
+				tierSet[t] = true
+				if t >= highestRank {
+					highestRank = t
+					nameCopy := item.PackageName
+					activePackageName = &nameCopy
+				}
+			}
+			if activePackageName == nil && item.PackageName != "" {
+				nameCopy := item.PackageName
+				activePackageName = &nameCopy
+			}
+
+			items = append(items, item)
+		}
+
+		if err := rows.Err(); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not read partner package data",
+			})
+			return
+		}
+
+		allowedTiers := make([]int16, 0, len(tierSet))
+		for _, candidate := range []int16{1, 2, 3} {
+			if tierSet[candidate] {
+				allowedTiers = append(allowedTiers, candidate)
+			}
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Partner packages retrieved successfully",
+			"data": gin.H{
+				"packages":            items,
+				"total_quota":         totalQuota,
+				"total_used":          totalUsed,
+				"remaining_quota":     remainingQuota,
+				"allowed_tiers":       allowedTiers,
+				"active_package_name": activePackageName,
 			},
 		})
 	}

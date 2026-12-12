@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import { useParams } from "next/navigation";
 import {
   usePartner,
   PersonalGuestLink,
+  InvitationRsvpEntry,
   InvitationVideoGreeting,
 } from "@/context/PartnerContext";
 import { showAppToast, AppToastVariant } from "@/components/ui/GlobalToast";
+import { getInvitationRsvpsApi } from "@/lib/partner-api";
 
 type ManageTab = "link" | "rsvp" | "video";
 
@@ -44,8 +47,12 @@ export default function InvitationManageGuestsPage() {
 
   const {
     isHydrated,
+    isBackendAuthenticated,
     invitations,
     updateInvitation,
+    syncInvitationSlug,
+    startAddonCheckoutOrder,
+    verifyOrderPayment,
     activateVideoGreeting,
     lang,
     setLang,
@@ -64,11 +71,48 @@ export default function InvitationManageGuestsPage() {
   const [rsvpStatusFilter, setRsvpStatusFilter] = useState<
     "all" | "Hadir" | "Tidak hadir"
   >("all");
+  const [backendRsvps, setBackendRsvps] = useState<InvitationRsvpEntry[] | null>(null);
 
   const [isActivateModalOpen, setIsActivateModalOpen] = useState(false);
+  const [isActivatingAddon, setIsActivatingAddon] = useState(false);
   const [addonPayMethod, setAddonPayMethod] = useState<string>("QRIS");
   const [playingVideo, setPlayingVideo] =
     useState<InvitationVideoGreeting | null>(null);
+
+  useEffect(() => {
+    const numericId = Number(invitationId);
+    if (!isBackendAuthenticated || !Number.isFinite(numericId) || numericId <= 0) {
+      return;
+    }
+    let active = true;
+    const loadRsvps = async () => {
+      try {
+        const res = await getInvitationRsvpsApi(numericId, { limit: 50 });
+        if (!active) return;
+        const mapped: InvitationRsvpEntry[] = (res.rsvps || []).map((r) => ({
+          id: String(r.id),
+          guestName: r.name,
+          status: r.attendance_status === "attending" ? "Hadir" : "Tidak hadir",
+          guestCount: r.attendance_status === "attending" ? r.number_of_guests : 0,
+          message: r.message || "",
+          respondedAt: r.submitted_at
+            ? new Date(r.submitted_at).toLocaleDateString(isEn ? "en-US" : "id-ID", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })
+            : "-",
+        }));
+        setBackendRsvps(mapped);
+      } catch {
+        // fallback ke data lokal bila offline
+      }
+    };
+    void loadRsvps();
+    return () => {
+      active = false;
+    };
+  }, [invitationId, isBackendAuthenticated, isEn]);
 
   const showToast = (
     title: string,
@@ -124,7 +168,7 @@ export default function InvitationManageGuestsPage() {
   const fullMainInviteUrl = `https://${mainInviteUrl}`;
 
   const guestLinks = inv.guestLinks || [];
-  const rsvpEntries = inv.rsvpEntries || [];
+  const rsvpEntries = backendRsvps !== null ? backendRsvps : inv.rsvpEntries || [];
   const videoGreetings = inv.videoGreetings || [];
   const isVideoActive = Boolean(inv.videoGreetingActive);
 
@@ -216,24 +260,36 @@ export default function InvitationManageGuestsPage() {
     }
   };
 
-  const handleSaveSlug = () => {
+  const handleSaveSlug = async () => {
     const clean = customSlugInput
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-|-$/g, "");
     if (!clean) return;
+
+    const syncRes = await syncInvitationSlug(inv.id, clean);
+    if (!syncRes.success) {
+      showToast(
+        isEn ? "Failed updating link" : "Gagal memperbarui link",
+        syncRes.message,
+        "warning"
+      );
+      return;
+    }
+
+    const finalSlug = syncRes.slug || clean;
     const updatedLinks = guestLinks.map((lnk) => {
       const param = encodeURIComponent(lnk.guestName).replace(/%20/g, "+");
-      return { ...lnk, url: `inviteu.com/inv/${clean}?to=${param}` };
+      return { ...lnk, url: `inviteu.com/inv/${finalSlug}?to=${param}` };
     });
-    updateInvitation(inv.id, { slug: clean, guestLinks: updatedLinks });
+    updateInvitation(inv.id, { slug: finalSlug, guestLinks: updatedLinks });
     setIsEditingSlug(false);
     showToast(
       isEn
         ? "Invitation link slug updated"
         : "Slug link undangan berhasil diperbarui",
-      `inviteu.com/inv/${clean}`,
+      `inviteu.com/inv/${finalSlug}`,
       "success"
     );
   };
@@ -319,7 +375,74 @@ export default function InvitationManageGuestsPage() {
     inv.expirationIsoDate
   );
 
-  const handleConfirmActivateVideo = () => {
+  const handleConfirmActivateVideo = async () => {
+    if (isBackendAuthenticated && Number(inv.id) > 0) {
+      setIsActivatingAddon(true);
+      try {
+        const session = await startAddonCheckoutOrder(inv.id);
+        setIsActivateModalOpen(false);
+        const snapObj =
+          typeof window !== "undefined"
+            ? (window as unknown as {
+                snap?: {
+                  pay: (
+                    token: string,
+                    callbacks: {
+                      onSuccess?: () => void;
+                      onPending?: () => void;
+                      onError?: () => void;
+                      onClose?: () => void;
+                    }
+                  ) => void;
+                };
+              }).snap
+            : undefined;
+
+        if (snapObj && typeof snapObj.pay === "function" && session.snapToken) {
+          snapObj.pay(session.snapToken, {
+            onSuccess: async () => {
+              await verifyOrderPayment(session.orderId);
+              showToast(
+                isEn
+                  ? "Video Greeting add-on activated"
+                  : "Add-on Video Greeting berhasil diaktifkan",
+                `${inv.title} · Midtrans Snap`,
+                "success"
+              );
+            },
+            onPending: () => {
+              showToast(
+                isEn ? "Awaiting payment" : "Menunggu pembayaran add-on",
+                isEn
+                  ? `Complete Invoice ${session.invoiceNumber} in Invoices & Payment History`
+                  : `Selesaikan Invoice ${session.invoiceNumber} di menu Invoice & Riwayat Pembayaran`,
+                "info"
+              );
+            },
+            onError: () => {
+              showToast(
+                isEn ? "Payment failed" : "Pembayaran add-on gagal",
+                isEn ? "Please try again" : "Silakan coba kembali",
+                "warning"
+              );
+            },
+          });
+        } else if (session.checkoutUrl) {
+          window.open(session.checkoutUrl, "_blank", "noopener,noreferrer");
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Gagal memproses pembayaran add-on";
+        showToast(
+          isEn ? "Failed purchasing add-on" : "Gagal membeli add-on",
+          msg,
+          "warning"
+        );
+      } finally {
+        setIsActivatingAddon(false);
+      }
+      return;
+    }
+
     activateVideoGreeting(inv.id, addonPayMethod);
     setIsActivateModalOpen(false);
     showToast(
@@ -361,6 +484,14 @@ export default function InvitationManageGuestsPage() {
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12 select-none text-[#24140b] relative">
+      <Script
+        src="https://app.sandbox.midtrans.com/snap/snap.js"
+        data-client-key={
+          process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY ||
+          "Mid-client-A0k6amF4q5uDNtlo"
+        }
+        strategy="afterInteractive"
+      />
       {/* 1. HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pt-0.5">
         <div>
@@ -1051,6 +1182,7 @@ export default function InvitationManageGuestsPage() {
               </span>
             </div>
 
+            {!isBackendAuthenticated ? (
             <div>
               <label className="block text-[11px] font-semibold text-[#5e5045] mb-1.5">
                 {isEn
@@ -1075,6 +1207,13 @@ export default function InvitationManageGuestsPage() {
                 <option value="ShopeePay">E-wallet (ShopeePay)</option>
               </select>
             </div>
+            ) : (
+              <p className="text-[11px] text-[#7c6f65] leading-relaxed">
+                {isEn
+                  ? "You will complete this add-on payment securely through Midtrans Snap."
+                  : "Pembayaran add-on ini akan diproses melalui popup resmi Midtrans Snap (VA, QRIS, atau E-Wallet)."}
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -1086,10 +1225,17 @@ export default function InvitationManageGuestsPage() {
               </button>
               <button
                 type="button"
+                disabled={isActivatingAddon}
                 onClick={handleConfirmActivateVideo}
-                className="px-4 py-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-60 text-[#24140b] text-xs font-bold cursor-pointer"
               >
-                {isEn ? "Pay & Activate" : "Bayar & Aktifkan"}
+                {isActivatingAddon
+                  ? isEn
+                    ? "Processing..."
+                    : "Memproses..."
+                  : isEn
+                  ? "Pay & Activate"
+                  : "Bayar & Aktifkan"}
               </button>
             </div>
           </div>

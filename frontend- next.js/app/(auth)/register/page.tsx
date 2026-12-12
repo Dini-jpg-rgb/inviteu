@@ -127,16 +127,8 @@ function RegisterContent() {
     return (
       <AuthSplitLayout
         showcaseTheme={currentRole === "designer" ? "sage" : "orange"}
-        bannerTitle={
-          currentRole === "admin"
-            ? "Pusat Kendali Platform."
-            : "Satu link, satu cerita."
-        }
-        bannerSubtitle={
-          currentRole === "admin"
-            ? "Kelola seluruh operasional ekosistem InviteU."
-            : "Buat dan bagikan invitation digital untuk klienmu."
-        }
+        bannerTitle="Pusat Kendali Platform."
+        bannerSubtitle="Kelola seluruh operasional ekosistem InviteU."
         portalLabel={portalLabel}
         currentRole={currentRole}
         showRoleSwitcher={true}
