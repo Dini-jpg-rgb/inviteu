@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Smartphone, Tablet, Monitor, Download } from "lucide-react";
-import { Modal, Segmented, Button } from "antd";
-import { LocalDesignerTemplate } from "@/app/(designer)/designer/DesignerTemplatesContext";
+import { Modal, Segmented, Button, Spin } from "antd";
+import {
+  LocalDesignerTemplate,
+  mapBackendDetailToDesigner,
+} from "@/app/(designer)/designer/DesignerTemplatesContext";
 import { getTierLabel } from "@/app/(designer)/designer/utils/tierUtils";
 import { UnifiedTemplatePreview } from "./UnifiedTemplatePreview";
 import { SectionConfig } from "@/components/builder/registry";
 import { SAMPLE_EVENT_MOCK_DATA } from "@/lib/validation-engine";
+import { fetchManageTemplateById } from "@/lib/templates-api";
 
 export { SAMPLE_EVENT_MOCK_DATA };
 
@@ -35,23 +39,55 @@ export function DesignerTemplatePreviewModal({
   onOpenDetail,
 }: DesignerTemplatePreviewModalProps) {
   const [device, setDevice] = useState<PreviewDevice>("phone");
+  const [loadedDetail, setLoadedDetail] = useState<LocalDesignerTemplate | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  useEffect(() => {
+    if (!open || !template?.id) {
+      setLoadedDetail(null);
+      return;
+    }
+    if (template.backendDetailLoaded && (template.sections?.length || template.combinedRawHtml)) {
+      setLoadedDetail(template);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingDetail(true);
+    fetchManageTemplateById(template.id, controller.signal)
+      .then((detail) => {
+        if (controller.signal.aborted) return;
+        setLoadedDetail(mapBackendDetailToDesigner(detail));
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setLoadedDetail(template);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingDetail(false);
+      });
+
+    return () => controller.abort();
+  }, [open, template]);
+
+  const activeTemplate = loadedDetail || template;
 
   const renderedSections: SectionConfig[] = useMemo(() => {
-    if (!template) return [];
+    if (!activeTemplate) return [];
     const baseSections =
-      template.builderDocument?.sections && template.builderDocument.sections.length > 0
-        ? template.builderDocument.sections
-        : template.sections || [];
+      activeTemplate.builderDocument?.sections && activeTemplate.builderDocument.sections.length > 0
+        ? activeTemplate.builderDocument.sections
+        : activeTemplate.sections || [];
     return baseSections as SectionConfig[];
-  }, [template]);
+  }, [activeTemplate]);
 
   const templateForPreview = useMemo(() => {
-    if (!template) return null;
+    if (!activeTemplate) return null;
     return {
-      ...template,
+      ...activeTemplate,
       sections: renderedSections,
     };
-  }, [template, renderedSections]);
+  }, [activeTemplate, renderedSections]);
 
   if (!template) return null;
 
@@ -136,15 +172,26 @@ export function DesignerTemplatePreviewModal({
             }}
           >
             <div className="flex-1 w-full min-h-0 bg-white overflow-y-auto">
-              <UnifiedTemplatePreview
-                template={templateForPreview}
-                device={device}
-                simulationData={simulationData}
-                photoOverrides={templateForPreview?.photoOverrides}
-                mapOverrides={templateForPreview?.mapOverrides}
-                videoGreetingMode={videoGreetingMode}
-                className="p-0"
-              />
+              {!open ? null : loadingDetail ? (
+                <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-2 text-xs text-[#7A6C61]">
+                  <Spin />
+                  <span>Memuat struktur template dari database...</span>
+                </div>
+              ) : (
+                <UnifiedTemplatePreview
+                  template={templateForPreview}
+                  device={device}
+                  simulationData={simulationData || templateForPreview?.defaultSimulationData}
+                  photoOverrides={templateForPreview?.photoOverrides}
+                  mapOverrides={templateForPreview?.mapOverrides}
+                  videoGreetingMode={videoGreetingMode}
+                  audioUrl={
+                    templateForPreview?.audioUrl || templateForPreview?.backgroundMusic?.url
+                  }
+                  autoPlayAudio={open}
+                  className="p-0"
+                />
+              )}
             </div>
           </div>
         </div>

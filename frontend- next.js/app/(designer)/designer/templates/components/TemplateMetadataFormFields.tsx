@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Film, Image as ImageIcon, Trash2 } from "lucide-react";
 import { App as AntdApp, Button, Input, Segmented, Select } from "antd";
-import { getAllGlobalThemePresets } from "@/lib/theme-system";
+import {
+  BackendTemplateCategory,
+  fetchTemplateCategories,
+  fetchTemplateStyles,
+} from "@/lib/templates-api";
 import { LocalDesignerTemplate } from "../../DesignerTemplatesContext";
 import {
   DesignerTierKey,
@@ -12,16 +16,10 @@ import {
 
 const { TextArea } = Input;
 
-export const TEMPLATE_CATEGORY_OPTIONS = [
-  { value: "Wedding", label: "Wedding" },
-  { value: "Ulang Tahun", label: "Ulang Tahun" },
-  { value: "Khitanan", label: "Khitanan" },
-  { value: "Acara Khusus", label: "Acara Khusus" },
-];
-
 export interface TemplateMetadataFormState {
   title: string;
   category: string;
+  categoryId?: number;
   themeName: string;
   tierKey: DesignerTierKey;
   description: string;
@@ -57,18 +55,52 @@ export function TemplateMetadataFormFields({
   const { message } = AntdApp.useApp();
   const [themeSearchText, setThemeSearchText] = useState("");
   const [customThemes, setCustomThemes] = useState<string[]>([]);
+  const [dbCategories, setDbCategories] = useState<BackendTemplateCategory[]>([]);
+  const [dbStyles, setDbStyles] = useState<string[]>([]);
 
   const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
   const bgImageInputRef = useRef<HTMLInputElement | null>(null);
   const bgVideoInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      fetchTemplateCategories(controller.signal).catch(() => []),
+      fetchTemplateStyles(undefined, controller.signal).catch(() => []),
+    ]).then(([cats, styles]) => {
+      if (controller.signal.aborted) return;
+      setDbCategories(cats);
+      setDbStyles(styles);
+      if (cats.length > 0 && !value.categoryId) {
+        const matched =
+          cats.find(
+            (c) =>
+              c.name.toLowerCase() === (value.category || "").toLowerCase() ||
+              c.slug.toLowerCase() === (value.category || "").toLowerCase()
+          ) || cats[0];
+        onChange({ category: matched.name, categoryId: matched.id });
+      }
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const categoryOptions = useMemo(() => {
+    if (dbCategories.length > 0) {
+      return dbCategories.map((c) => ({
+        value: c.name,
+        label: c.slug === "wedding" ? "Undangan Pernikahan (Wedding)" : c.name,
+      }));
+    }
+    return [{ value: value.category || "Wedding", label: "Undangan Pernikahan (Wedding)" }];
+  }, [dbCategories, value.category]);
+
   const themeOptions = useMemo(() => {
-    const presets = getAllGlobalThemePresets().map((p) => p.name);
     const existing = (existingTemplates || [])
       .map((t) => t.style || t.themeCategory)
       .filter((cat): cat is string => Boolean(cat && cat.trim()));
 
-    const allNames = [...presets, ...existing, ...customThemes];
+    const allNames = [...dbStyles, ...existing, ...customThemes];
     if (value.themeName?.trim()) allNames.push(value.themeName.trim());
 
     const unique: Array<{ value: string; label: string }> = [];
@@ -82,7 +114,7 @@ export function TemplateMetadataFormFields({
       }
     });
     return unique;
-  }, [existingTemplates, customThemes, value.themeName]);
+  }, [dbStyles, existingTemplates, customThemes, value.themeName]);
 
   const displayedThemeOptions = useMemo(() => {
     const trimmed = themeSearchText.trim();
@@ -240,15 +272,18 @@ export function TemplateMetadataFormFields({
         />
       </div>
 
-      {/* Kategori */}
+      {/* Jenis Undangan / Kategori (dari DB) */}
       <div className="space-y-1.5">
         <label className="text-xs font-semibold text-[#24140B] block">
-          Kategori <span className="text-[#B42318]">*</span>
+          Jenis Undangan <span className="text-[#B42318]">*</span>
         </label>
         <Select
           value={value.category}
-          onChange={(category) => onChange({ category })}
-          options={TEMPLATE_CATEGORY_OPTIONS}
+          onChange={(category) => {
+            const matched = dbCategories.find((c) => c.name === category);
+            onChange({ category, categoryId: matched?.id });
+          }}
+          options={categoryOptions}
           className="w-full"
         />
       </div>

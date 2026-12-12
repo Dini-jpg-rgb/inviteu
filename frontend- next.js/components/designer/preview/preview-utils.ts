@@ -1,8 +1,40 @@
 import { LocalDesignerTemplate, EditableFieldDefinition } from "@/app/(designer)/designer/DesignerTemplatesContext";
 
+export interface PhotoTransform {
+  x: number;
+  y: number;
+  scale: number;
+  fit?: "cover" | "contain";
+}
+
+export const DEFAULT_PHOTO_TRANSFORM: PhotoTransform = {
+  x: 50,
+  y: 50,
+  scale: 1,
+  fit: "cover",
+};
+
+export function normalizePhotoTransform(raw?: Partial<PhotoTransform> | null): PhotoTransform {
+  const x =
+    typeof raw?.x === "number" && Number.isFinite(raw.x)
+      ? Math.max(0, Math.min(100, Math.round(raw.x * 10) / 10))
+      : 50;
+  const y =
+    typeof raw?.y === "number" && Number.isFinite(raw.y)
+      ? Math.max(0, Math.min(100, Math.round(raw.y * 10) / 10))
+      : 50;
+  const scale =
+    typeof raw?.scale === "number" && Number.isFinite(raw.scale)
+      ? Math.max(0.5, Math.min(3, Math.round(raw.scale * 100) / 100))
+      : 1;
+  const fit: "cover" | "contain" = raw?.fit === "contain" ? "contain" : "cover";
+  return { x, y, scale, fit };
+}
+
 export interface PreviewSimulationOptions {
   simulationData?: Record<string, string>;
   photoOverrides?: Record<string, string>;
+  photoTransforms?: Record<string, PhotoTransform>;
   mapOverrides?: Record<string, string>;
   videoGreetingMode?: "disabled" | "watermark" | "active";
   audioUrl?: string;
@@ -12,6 +44,7 @@ export interface PreviewSimulationOptions {
     size?: number;
   };
   interactiveContentEditing?: boolean;
+  disableBuiltInAudio?: boolean;
 }
 
 export interface TemplatePhotoSlot {
@@ -47,19 +80,25 @@ export interface StructuredEditableField extends EditableFieldDefinition {
 }
 
 /**
+ * Ambil HTML kanonik template (sama persis antara deteksi slot & render preview, tanpa menggandakan combinedRawHtml + sections)
+ */
+function getCanonicalTemplateHtml(template: LocalDesignerTemplate | null | undefined): string {
+  if (!template) return "";
+  if (typeof template.combinedRawHtml === "string" && template.combinedRawHtml.trim().length > 0) {
+    return template.combinedRawHtml;
+  }
+  return (template.sections || [])
+    .map((s: any) => s.raw_html || s.settings?.raw_html || "")
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+}
+
+/**
  * Cek apakah template merupakan hasil impor Elementor / UiChemy yang memiliki raw_html
  */
 export function hasElementorRawHtml(template: LocalDesignerTemplate | null | undefined): boolean {
-  if (!template) return false;
-  if (typeof template.combinedRawHtml === "string" && template.combinedRawHtml.trim().length > 0) {
-    return true;
-  }
-  if (Array.isArray(template.sections)) {
-    return template.sections.some(
-      (s) => Boolean((s as any).raw_html || (s.settings as any)?.raw_html)
-    );
-  }
-  return false;
+  return getCanonicalTemplateHtml(template).length > 0;
 }
 
 function decodeHtmlEntities(str: string): string {
@@ -218,10 +257,7 @@ export function detectAndTagTextSlots(html: string): { html: string; slots: Temp
 export function getTemplateTextSlots(template: LocalDesignerTemplate | null | undefined): TemplateTextSlot[] {
   if (!template) return [];
 
-  const htmlSources = [
-    template.combinedRawHtml || "",
-    ...(template.sections || []).map((s: any) => s.raw_html || s.settings?.raw_html || ""),
-  ].join("\n").trim();
+  const htmlSources = getCanonicalTemplateHtml(template);
 
   if (htmlSources.length > 0) {
     const { slots } = detectAndTagTextSlots(htmlSources);
@@ -390,10 +426,7 @@ export function detectAndTagMapSlots(html: string): { html: string; slots: Templ
 export function getTemplateMapSlots(template: LocalDesignerTemplate | null | undefined): TemplateMapSlot[] {
   if (!template) return [];
 
-  const htmlSources = [
-    template.combinedRawHtml || "",
-    ...(template.sections || []).map((s: any) => s.raw_html || s.settings?.raw_html || ""),
-  ].join("\n").trim();
+  const htmlSources = getCanonicalTemplateHtml(template);
 
   if (htmlSources.length > 0) {
     const { slots } = detectAndTagMapSlots(htmlSources);
@@ -427,17 +460,28 @@ export function getTemplateMapSlots(template: LocalDesignerTemplate | null | und
   return slots;
 }
 
+function normalizeMapUrl(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed || trimmed === "#" || /^javascript:/i.test(trimmed)) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(?:maps\.|goo\.gl\/|www\.google\.|google\.)/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return "";
+}
+
 /**
  * Terapkan URL link peta (mapOverrides) ke dalam HTML template dengan atribut target="_blank" dan rel="noopener noreferrer"
  */
 export function applyMapOverridesToHtml(html: string, mapOverrides?: Record<string, string>): string {
   if (!html || !mapOverrides || Object.keys(mapOverrides).length === 0) return html;
 
-  let result = html;
+  let result = html.includes("data-map-slot=") ? html : detectAndTagMapSlots(html).html;
   for (const [slotKey, url] of Object.entries(mapOverrides)) {
-    if (!url) continue;
-    const cleanUrl = url.trim();
-    if (/^javascript:/i.test(cleanUrl)) continue;
+    const cleanUrl = normalizeMapUrl(url);
+    if (!cleanUrl) continue;
+    const escapedAttrUrl = cleanUrl.replace(/"/g, "&quot;");
+    const escapedJsUrl = cleanUrl.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
     // Untuk elemen <a> ber-data-map-slot
     const aRegex = new RegExp(`(<a\\b[^>]*?data-map-slot=["']${slotKey}["'][^>]*?)>`, "gi");
@@ -446,9 +490,10 @@ export function applyMapOverridesToHtml(html: string, mapOverrides?: Record<stri
         .replace(/\bhref=["'][^"']*["']/gi, "")
         .replace(/\btarget=["'][^"']*["']/gi, "")
         .replace(/\brel=["'][^"']*["']/gi, "")
+        .replace(/\bdata-map-url=["'][^"']*["']/gi, "")
         .replace(/\s+/g, " ")
         .trim();
-      return `${cleaned} href="${cleanUrl}" target="_blank" rel="noopener noreferrer">`;
+      return `${cleaned} href="${escapedAttrUrl}" data-map-url="${escapedAttrUrl}" target="_blank" rel="noopener noreferrer">`;
     });
 
     // Untuk elemen <button> ber-data-map-slot
@@ -459,7 +504,7 @@ export function applyMapOverridesToHtml(html: string, mapOverrides?: Record<stri
         .replace(/\bonclick=["'][^"']*["']/gi, "")
         .replace(/\s+/g, " ")
         .trim();
-      return `${cleaned} data-map-url="${cleanUrl}" onclick="window.open('${cleanUrl}', '_blank', 'noopener,noreferrer')">`;
+      return `${cleaned} data-map-url="${escapedAttrUrl}" onclick="window.open('${escapedJsUrl}', '_blank', 'noopener,noreferrer')">`;
     });
   }
   return result;
@@ -471,7 +516,7 @@ export function applyMapOverridesToHtml(html: string, mapOverrides?: Record<stri
 export function applySimulationDataToHtml(html: string, simulationData?: Record<string, string>): string {
   if (!html || !simulationData || Object.keys(simulationData).length === 0) return html;
 
-  let result = html;
+  let result = html.includes("data-text-slot=") ? html : detectAndTagTextSlots(html).html;
   for (const [fieldKey, value] of Object.entries(simulationData)) {
     if (value === undefined || value === null) continue;
     const escapedKey = fieldKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -578,7 +623,22 @@ export function detectAndTagPhotoSlots(html: string): { html: string; slots: Tem
     // Jika sudah memiliki data-photo-slot
     const existingSlotMatch = attrs.match(/data-photo-slot=["']([^"']*)["']/i);
     if (existingSlotMatch) {
+      if (lowerTag !== "img") {
+        const nextSlice = html.slice(offset + fullMatch.length, offset + fullMatch.length + 800);
+        const closeIdx = nextSlice.toLowerCase().indexOf(`</${lowerTag}>`);
+        const childSlotImgIdx = nextSlice.search(/<img\b[^>]*data-photo-slot=/i);
+        if (childSlotImgIdx !== -1 && (closeIdx === -1 || childSlotImgIdx < closeIdx)) {
+          return fullMatch;
+        }
+      }
       const slotKey = existingSlotMatch[1];
+      const numMatch = slotKey.match(/(\d+)$/);
+      if (numMatch) {
+        const parsedNum = parseInt(numMatch[1], 10);
+        if (Number.isFinite(parsedNum) && parsedNum >= slotIndex) {
+          slotIndex = parsedNum + 1;
+        }
+      }
       if (!slots.some((s) => s.slotKey === slotKey)) {
         let src = "";
         const srcMatch = attrs.match(/src=["']([^"']*)["']/i);
@@ -589,12 +649,11 @@ export function detectAndTagPhotoSlots(html: string): { html: string; slots: Tem
         }
         slots.push({
           slotKey,
-          label: `Foto ${slotIndex} — ${getPhotoSectionLabel(currentSection, slotIndex)}`,
+          label: `Foto ${slots.length + 1} — ${getPhotoSectionLabel(currentSection, slots.length + 1)}`,
           sectionContext: currentSection,
           currentSrc: src,
           tagName: lowerTag,
         });
-        slotIndex++;
       }
       return fullMatch;
     }
@@ -650,19 +709,17 @@ export function detectAndTagPhotoSlots(html: string): { html: string; slots: Tem
         !combinedClass.includes("card") &&
         !combinedClass.includes("wrapper");
 
-      if (hasBgImage) {
+      const nextSlice = html.slice(offset + fullMatch.length, offset + fullMatch.length + 800);
+      const closeIdx = nextSlice.toLowerCase().indexOf(`</${lowerTag}>`);
+      const imgIdx = nextSlice.search(/<img\b/i);
+      const hasChildImg = imgIdx !== -1 && (closeIdx === -1 || imgIdx < closeIdx);
+
+      if (hasBgImage && !hasChildImg) {
         isPhotoContainer = true;
         const bgUrlMatch = attrs.match(/url\(['"]?([^'"\)]+)['"]?\)/i);
         if (bgUrlMatch) imgSrc = bgUrlMatch[1];
-      } else if (hasPhotoClass) {
-        // Hanya anggap photo container jika TIDAK membungkus tag <img> anak
-        const nextSlice = html.slice(offset + fullMatch.length, offset + fullMatch.length + 300);
-        const hasChildImg =
-          /<img\b/i.test(nextSlice) &&
-          (!nextSlice.includes(`</${lowerTag}>`) || nextSlice.indexOf("<img") < nextSlice.indexOf(`</${lowerTag}>`));
-        if (!hasChildImg) {
-          isPhotoContainer = true;
-        }
+      } else if (hasPhotoClass && !hasChildImg) {
+        isPhotoContainer = true;
       }
     }
 
@@ -716,7 +773,7 @@ function getPhotoSectionLabel(section: string, idx: number): string {
 export function applyPhotoOverridesToHtml(html: string, photoOverrides?: Record<string, string>): string {
   if (!html || !photoOverrides || Object.keys(photoOverrides).length === 0) return html;
 
-  let result = html;
+  let result = html.includes("data-photo-slot=") ? html : detectAndTagPhotoSlots(html).html;
   for (const [slotKey, dataUrl] of Object.entries(photoOverrides)) {
     if (!dataUrl) continue;
     const escapedSlot = slotKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -732,9 +789,9 @@ export function applyPhotoOverridesToHtml(html: string, photoOverrides?: Record<
         updated = `${updated} src="${dataUrl}"`;
       }
       if (/style=["'][^"']*["']/i.test(updated)) {
-        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important;"`);
+        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`);
       } else {
-        updated = `${updated} style="object-fit: cover !important; display: block !important;"`;
+        updated = `${updated} style="object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`;
       }
       return `${updated}>`;
     });
@@ -743,9 +800,9 @@ export function applyPhotoOverridesToHtml(html: string, photoOverrides?: Record<
     result = result.replace(imgRegex2, (match, prefix) => {
       let updated = prefix.replace(/src=["'][^"']*["']/i, `src="${dataUrl}"`);
       if (/style=["'][^"']*["']/i.test(updated)) {
-        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important;"`);
+        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`);
       } else {
-        updated = `${updated} style="object-fit: cover !important; display: block !important;"`;
+        updated = `${updated} style="object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`;
       }
       return `${updated}>`;
     });
@@ -771,14 +828,87 @@ export function applyPhotoOverridesToHtml(html: string, photoOverrides?: Record<
 }
 
 /**
- * Deteksi dan kumpulkan seluruh slot foto nyata dari template
+ * Terapkan posisi & zoom foto (photoTransforms) ke HTML berdasarkan data-photo-slot
  */
+export function applyPhotoTransformsToHtml(
+  html: string,
+  photoTransforms?: Record<string, PhotoTransform>
+): string {
+  if (!html || !photoTransforms || Object.keys(photoTransforms).length === 0) return html;
+
+  let result = html.includes("data-photo-slot=") ? html : detectAndTagPhotoSlots(html).html;
+
+  const stripStyleProps = (styleText: string, props: string[]) => {
+    let next = styleText;
+    for (const p of props) {
+      next = next.replace(new RegExp(`(?:^|;)\\s*${p}\\s*:[^;]*`, "gi"), "");
+    }
+    return next.replace(/^;+|;+$/g, "").trim();
+  };
+
+  for (const [slotKey, rawTransform] of Object.entries(photoTransforms)) {
+    if (!rawTransform) continue;
+    const t = normalizePhotoTransform(rawTransform);
+    const escapedSlot = slotKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const transformAttrVal = `${t.x},${t.y},${t.scale},${t.fit}`;
+
+    // 1. Tag <img> ber-data-photo-slot
+    const imgRegex = new RegExp(`(<img\\b[^>]*?data-photo-slot=["']${escapedSlot}["'][^>]*?)>`, "gi");
+    result = result.replace(imgRegex, (_m, prefix) => {
+      let updated = prefix.replace(/\sdata-photo-transform=["'][^"']*["']/gi, "");
+      const imgCss = `object-fit: ${t.fit} !important; object-position: ${t.x}% ${t.y}% !important; transform-origin: ${t.x}% ${t.y}% !important; transform: scale(${t.scale}) !important;`;
+      if (/style=["']([^"']*)["']/i.test(updated)) {
+        updated = updated.replace(/style=["']([^"']*)["']/i, (_sm: string, existing: string) => {
+          const cleaned = stripStyleProps(existing, [
+            "object-fit",
+            "object-position",
+            "transform-origin",
+            "transform",
+          ]);
+          return `style="${cleaned ? `${cleaned}; ` : ""}${imgCss}"`;
+        });
+      } else {
+        updated = `${updated} style="${imgCss}"`;
+      }
+      return `${updated} data-photo-transform="${transformAttrVal}">`;
+    });
+
+    // 2. Container non-<img> ber-data-photo-slot
+    const containerRegex = new RegExp(`(<[a-zA-Z0-9]+\\b[^>]*?data-photo-slot=["']${escapedSlot}["'][^>]*?)>`, "gi");
+    result = result.replace(containerRegex, (match, prefix) => {
+      if (prefix.toLowerCase().startsWith("<img")) return match;
+      let updated = prefix.replace(/\sdata-photo-transform=["'][^"']*["']/gi, "");
+      const bgSize =
+        t.fit === "contain"
+          ? Math.abs(t.scale - 1) < 0.01
+            ? "contain"
+            : `${Math.round(t.scale * 100)}%`
+          : Math.abs(t.scale - 1) < 0.01
+            ? "cover"
+            : `${Math.round(t.scale * 100)}%`;
+      const bgCss = `background-position: ${t.x}% ${t.y}% !important; background-size: ${bgSize} !important; background-repeat: no-repeat !important;`;
+      if (/style=["']([^"']*)["']/i.test(updated)) {
+        updated = updated.replace(/style=["']([^"']*)["']/i, (_sm: string, existing: string) => {
+          const cleaned = stripStyleProps(existing, [
+            "background-position",
+            "background-size",
+            "background-repeat",
+          ]);
+          return `style="${cleaned ? `${cleaned}; ` : ""}${bgCss}"`;
+        });
+      } else {
+        updated = `${updated} style="${bgCss}"`;
+      }
+      return `${updated} data-photo-transform="${transformAttrVal}">`;
+    });
+  }
+
+  return result;
+}
 export function getTemplatePhotoSlots(template: LocalDesignerTemplate | null | undefined): TemplatePhotoSlot[] {
   if (!template) return [];
-  const htmlSources = [
-    template.combinedRawHtml || "",
-    ...(template.sections || []).map((s: any) => s.raw_html || s.settings?.raw_html || ""),
-  ].join("\n");
+  const htmlSources = getCanonicalTemplateHtml(template);
+  if (!htmlSources) return [];
 
   const { slots } = detectAndTagPhotoSlots(htmlSources);
   return slots;
@@ -1064,15 +1194,14 @@ export function generateVideoGreetingHtml(
   </style>
 
   <div class="inviteu-vg-card">
-    ${
-      isWatermark
-        ? `<div class="inviteu-vg-watermark-overlay">
+    ${isWatermark
+      ? `<div class="inviteu-vg-watermark-overlay">
       <div class="inviteu-vg-watermark-badge">Add-on Belum Aktif</div>
       <p style="font-size:11px;color:#422B1C;margin-top:8px;max-width:280px;font-weight:600;line-height:1.5;font-family:var(--vg-body-font, inherit);">
         Komponen Video Greeting 10 detik ini siap diaktifkan penuh &amp; bebas watermark setelah paket pesanan diselesaikan.
       </p>
     </div>`
-        : ""
+      : ""
     }
 
     <div class="inviteu-vg-eyebrow">Video Greeting</div>
@@ -1386,12 +1515,8 @@ export function buildElementorPreviewSrcDoc(
     .join("\n");
   const combinedCss = [template.combinedRawCss, sectionCss].filter(Boolean).join("\n").trim();
 
-  // 5. Gabungan raw_html dari seluruh section
-  const sectionHtml = (template.sections || [])
-    .map((s) => (s as any).raw_html || (s.settings as any)?.raw_html || "")
-    .filter(Boolean)
-    .join("\n");
-  let combinedHtml = template.combinedRawHtml || sectionHtml;
+  // 5. Gabungan raw_html dari seluruh section (gunakan sumber kanonik yang sama persis dengan detektor slot)
+  let combinedHtml = getCanonicalTemplateHtml(template);
 
   // Deteksi dan beri tag slot foto otomatis
   const { html: taggedPhotoHtml } = detectAndTagPhotoSlots(combinedHtml);
@@ -1440,6 +1565,7 @@ export function buildElementorPreviewSrcDoc(
   ).trim();
 
   // 7. Deteksi berkas audio MP3 latar
+  const includeBuiltInAudio = !options?.disableBuiltInAudio;
   const audioSrc =
     options?.audioUrl ||
     options?.backgroundMusic?.url ||
@@ -1476,70 +1602,99 @@ export function buildElementorPreviewSrcDoc(
     *, *:before, *:after {
       box-sizing: inherit;
     }
-    /* Sembunyikan broken image lokal */
-    img[src*="localhost"], img[src*="127.0.0.1"] {
+    /* Sembunyikan broken image WordPress lokal (JANGAN sembunyikan aset upload dari /api/v1/) */
+    img[src*="localhost"]:not([src*="/api/v1/"]),
+    img[src*="127.0.0.1"]:not([src*="/api/v1/"]) {
       display: none !important;
     }
   </style>
   <style id="inviteu-interactive-styles">
-    [data-field], [data-text-slot] {
+    body.inviteu-interactive [data-field],
+    body.inviteu-interactive [data-text-slot] {
       transition: outline 0.15s ease, box-shadow 0.15s ease;
     }
-    [data-field]:hover, [data-text-slot]:hover {
-      outline: 1.5px dashed rgba(255, 173, 56, 0.75) !important;
+    body.inviteu-interactive [data-field]:hover,
+    body.inviteu-interactive [data-text-slot]:hover {
+      outline: 1.5px dashed rgba(245, 166, 56, 0.85) !important;
       outline-offset: 2px !important;
       cursor: pointer !important;
     }
-    [data-field][data-editing="true"], [data-text-slot][data-editing="true"] {
-      outline: 2px solid #FFAD38 !important;
+    body.inviteu-interactive [data-field][data-editing="true"],
+    body.inviteu-interactive [data-text-slot][data-editing="true"] {
+      outline: 2px solid #F5A638 !important;
       outline-offset: 2px !important;
-      background: rgba(255, 173, 56, 0.08) !important;
+      background: rgba(245, 166, 56, 0.08) !important;
       cursor: text !important;
     }
-    [data-photo-slot] {
+    body.inviteu-interactive [data-photo-slot] {
       transition: outline 0.15s ease, box-shadow 0.15s ease;
     }
-    [data-photo-slot]:hover {
-      outline: 2px dashed rgba(255, 173, 56, 0.9) !important;
+    body.inviteu-interactive [data-photo-slot]:hover {
+      outline: 2px dashed rgba(245, 166, 56, 0.95) !important;
+      outline-offset: -2px !important;
+      cursor: pointer !important;
+    }
+    body.inviteu-interactive [data-map-slot] {
+      transition: outline 0.15s ease, box-shadow 0.15s ease;
+    }
+    body.inviteu-interactive [data-map-slot]:hover {
+      outline: 2px dashed rgba(245, 166, 56, 0.95) !important;
       outline-offset: 2px !important;
       cursor: pointer !important;
     }
-    [data-map-slot] {
-      transition: outline 0.15s ease, box-shadow 0.15s ease;
-    }
-    [data-map-slot]:hover {
-      outline: 2px dashed rgba(255, 173, 56, 0.9) !important;
+    .inviteu-slot-flash {
+      outline: 2.5px solid #F5A638 !important;
       outline-offset: 2px !important;
-      cursor: pointer !important;
+      box-shadow: 0 0 0 4px rgba(245, 166, 56, 0.28) !important;
     }
     .inviteu-music-btn {
       position: fixed;
-      bottom: 24px;
-      right: 24px;
+      bottom: 20px;
+      right: 20px;
       width: 44px;
       height: 44px;
       border-radius: 50%;
-      background: #3D2516;
-      color: #FFAD38;
-      border: 2px solid #FFAD38;
+      background: #361E10;
+      color: #F5A638;
+      border: 2px solid #F5A638;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       z-index: 99999;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
-      transition: transform 0.2s ease, opacity 0.2s ease;
+      box-shadow: 0 6px 18px rgba(36, 20, 11, 0.28);
+      transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       padding: 0;
     }
     .inviteu-music-btn:hover {
-      transform: scale(1.08);
+      transform: scale(1.07);
     }
-    .inviteu-music-btn.playing svg {
-      animation: inviteu-music-spin 3s linear infinite;
+    .inviteu-music-btn.playing::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid rgba(245, 166, 56, 0.55);
+      animation: inviteu-music-pulse 1.8s ease-out infinite;
+      pointer-events: none;
     }
-    @keyframes inviteu-music-spin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+    .inviteu-music-btn.muted {
+      background: #5A4A40;
+      color: #F3EAE0;
+      border-color: #C4B4A6;
+    }
+    .inviteu-music-btn .icon-muted {
+      display: none;
+    }
+    .inviteu-music-btn.muted .icon-playing {
+      display: none;
+    }
+    .inviteu-music-btn.muted .icon-muted {
+      display: block;
+    }
+    @keyframes inviteu-music-pulse {
+      0% { transform: scale(1); opacity: 0.75; }
+      100% { transform: scale(1.38); opacity: 0; }
     }
   </style>
   <script>
@@ -1551,8 +1706,11 @@ export function buildElementorPreviewSrcDoc(
   </script>
   <script id="inviteu-interactive-script">
     (function() {
+      const IS_INTERACTIVE = ${options?.interactiveContentEditing ? "true" : "false"};
+
       // 1. Double click to edit text elements with [data-text-slot] or [data-field]
       document.addEventListener('dblclick', function(e) {
+        if (!IS_INTERACTIVE) return;
         const target = e.target.closest('[data-text-slot], [data-field]');
         if (!target) return;
 
@@ -1628,8 +1786,6 @@ export function buildElementorPreviewSrcDoc(
 
         const mapSlotTarget = e.target.closest('[data-map-slot]');
         if (mapSlotTarget) {
-          e.preventDefault();
-          e.stopPropagation();
           const slotKey = mapSlotTarget.getAttribute('data-map-slot');
           if (slotKey && window.parent) {
             window.parent.postMessage({
@@ -1638,11 +1794,36 @@ export function buildElementorPreviewSrcDoc(
               slotType: 'map'
             }, '*');
           }
+
+          const rawMapUrl = (
+            mapSlotTarget.getAttribute('data-map-url') ||
+            mapSlotTarget.getAttribute('href') ||
+            ''
+          ).trim();
+          const safeMapUrl = /^https?:\/\//i.test(rawMapUrl)
+            ? rawMapUrl
+            : /^(?:maps\.|goo\.gl\/|www\.google\.|google\.)/i.test(rawMapUrl)
+            ? 'https://' + rawMapUrl
+            : '';
+
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (safeMapUrl) {
+            const opened = window.open(safeMapUrl, '_blank', 'noopener,noreferrer');
+            if (!opened && window.parent) {
+              window.parent.postMessage({
+                type: 'INVITEU_OPEN_EXTERNAL_URL',
+                url: safeMapUrl
+              }, '*');
+            }
+          }
           return;
         }
 
         const photoSlotTarget = e.target.closest('[data-photo-slot]');
         if (photoSlotTarget) {
+          if (!IS_INTERACTIVE) return;
           e.preventDefault();
           e.stopPropagation();
           const slotKey = photoSlotTarget.getAttribute('data-photo-slot');
@@ -1662,6 +1843,8 @@ export function buildElementorPreviewSrcDoc(
           return;
         }
 
+        if (!IS_INTERACTIVE) return;
+
         const textTarget = e.target.closest('[data-text-slot], [data-field]');
         if (textTarget) {
           const isImg = textTarget.tagName === 'IMG' ||
@@ -1669,6 +1852,7 @@ export function buildElementorPreviewSrcDoc(
             (textTarget.className && typeof textTarget.className === 'string' && (textTarget.className.includes('photo') || textTarget.className.includes('image')));
 
           if (!isImg) {
+            e.preventDefault();
             const slotKey = textTarget.getAttribute('data-text-slot') || textTarget.getAttribute('data-field');
             if (slotKey && window.parent) {
               window.parent.postMessage({
@@ -1705,28 +1889,76 @@ export function buildElementorPreviewSrcDoc(
         }
       });
 
-      // 3. Audio player toggle
+      // 3. Audio player autoplay & mute toggle
       function initAudioPlayer() {
         const musicBtn = document.getElementById('inviteu-music-toggle');
         const bgAudio = document.getElementById('inviteu-bg-music');
-        if (musicBtn && bgAudio) {
-          let isPlaying = false;
-          musicBtn.onclick = function(e) {
-            e.stopPropagation();
-            if (isPlaying) {
-              bgAudio.pause();
-              musicBtn.classList.remove('playing');
-              isPlaying = false;
-            } else {
-              bgAudio.play().then(function() {
-                musicBtn.classList.add('playing');
-                isPlaying = true;
-              }).catch(function(err) {
-                console.warn('Audio autoplay/play prevented:', err);
-              });
-            }
-          };
+        if (!musicBtn || !bgAudio) return;
+
+        let userMuted = false;
+
+        function setVisualState(playing) {
+          if (playing) {
+            musicBtn.classList.add('playing');
+            musicBtn.classList.remove('muted');
+            musicBtn.setAttribute('title', 'Bisukan Musik');
+            musicBtn.setAttribute('aria-label', 'Bisukan Musik');
+            musicBtn.setAttribute('aria-pressed', 'false');
+          } else {
+            musicBtn.classList.remove('playing');
+            musicBtn.classList.add('muted');
+            musicBtn.setAttribute('title', 'Nyalakan Musik');
+            musicBtn.setAttribute('aria-label', 'Nyalakan Musik');
+            musicBtn.setAttribute('aria-pressed', 'true');
+          }
         }
+
+        function tryAutoPlay() {
+          if (userMuted || !bgAudio.getAttribute('src')) return;
+          bgAudio.muted = false;
+          const playPromise = bgAudio.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise.then(function() {
+              setVisualState(true);
+            }).catch(function() {
+              setVisualState(false);
+              const resumeOnce = function() {
+                document.removeEventListener('pointerdown', resumeOnce);
+                document.removeEventListener('keydown', resumeOnce);
+                if (!userMuted && bgAudio.getAttribute('src')) {
+                  bgAudio.muted = false;
+                  bgAudio.play().then(function() { setVisualState(true); }).catch(function() {});
+                }
+              };
+              document.addEventListener('pointerdown', resumeOnce, { once: true });
+              document.addEventListener('keydown', resumeOnce, { once: true });
+            });
+          }
+        }
+
+        bgAudio.addEventListener('play', function() { setVisualState(true); });
+        bgAudio.addEventListener('pause', function() { setVisualState(false); });
+
+        musicBtn.onclick = function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!bgAudio.paused && !bgAudio.muted) {
+            userMuted = true;
+            bgAudio.muted = true;
+            bgAudio.pause();
+            setVisualState(false);
+          } else {
+            userMuted = false;
+            bgAudio.muted = false;
+            bgAudio.play().then(function() {
+              setVisualState(true);
+            }).catch(function(err) {
+              console.warn('Audio play prevented:', err);
+            });
+          }
+        };
+
+        tryAutoPlay();
       }
 
       if (document.readyState === 'loading') {
@@ -1748,6 +1980,8 @@ export function buildElementorPreviewSrcDoc(
                 el.src = dataUrl;
                 el.style.setProperty('object-fit', 'cover', 'important');
                 el.style.setProperty('display', 'block', 'important');
+                el.style.setProperty('opacity', '1', 'important');
+                el.style.setProperty('visibility', 'visible', 'important');
               } else {
                 el.style.setProperty('background-image', 'url("' + dataUrl + '")', 'important');
                 el.style.setProperty('background-size', 'cover', 'important');
@@ -1760,9 +1994,34 @@ export function buildElementorPreviewSrcDoc(
                   childImg.src = dataUrl;
                   childImg.style.setProperty('object-fit', 'cover', 'important');
                   childImg.style.setProperty('display', 'block', 'important');
+                  childImg.style.setProperty('opacity', '1', 'important');
+                  childImg.style.setProperty('visibility', 'visible', 'important');
                 }
               }
             });
+          }
+        } else if (e.data.type === 'INVITEU_FOCUS_SLOT') {
+          const slotKey = e.data.slotKey;
+          const slotType = e.data.slotType;
+          if (slotKey) {
+            let el = null;
+            if (slotType === 'photo') {
+              el = document.querySelector('[data-photo-slot="' + slotKey + '"]');
+            } else if (slotType === 'map') {
+              el = document.querySelector('[data-map-slot="' + slotKey + '"]');
+            } else {
+              el = document.querySelector('[data-text-slot="' + slotKey + '"], [data-field="' + slotKey + '"]');
+            }
+            if (el) {
+              document.querySelectorAll('.inviteu-slot-flash').forEach(function(prev) {
+                prev.classList.remove('inviteu-slot-flash');
+              });
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              el.classList.add('inviteu-slot-flash');
+              setTimeout(function() {
+                el.classList.remove('inviteu-slot-flash');
+              }, 1600);
+            }
           }
         } else if (e.data.type === 'INVITEU_APPLY_TEXT') {
           const slotKey = e.data.slotKey;
@@ -1775,17 +2034,22 @@ export function buildElementorPreviewSrcDoc(
           }
         } else if (e.data.type === 'INVITEU_APPLY_MAP') {
           const slotKey = e.data.slotKey;
-          const url = e.data.url;
+          const rawUrl = (e.data.url || '').trim();
+          const normalizedUrl = /^https?:\/\//i.test(rawUrl)
+            ? rawUrl
+            : /^(?:maps\.|goo\.gl\/|www\.google\.|google\.)/i.test(rawUrl)
+            ? 'https://' + rawUrl
+            : '';
           if (slotKey !== undefined) {
             const elements = document.querySelectorAll('[data-map-slot="' + slotKey + '"]');
             elements.forEach(function(el) {
+              el.setAttribute('data-map-url', normalizedUrl);
               if (el.tagName === 'A') {
-                el.href = url || '#';
+                el.href = normalizedUrl || '#';
                 el.target = '_blank';
                 el.rel = 'noopener noreferrer';
               } else {
-                el.setAttribute('data-map-url', url || '');
-                el.onclick = url ? function() { window.open(url, '_blank', 'noopener,noreferrer'); } : null;
+                el.onclick = normalizedUrl ? function() { window.open(normalizedUrl, '_blank', 'noopener,noreferrer'); } : null;
               }
             });
           }
@@ -1808,7 +2072,21 @@ export function buildElementorPreviewSrcDoc(
           const audioEl = document.getElementById('inviteu-bg-music');
           const btnEl = document.getElementById('inviteu-music-toggle');
           if (e.data.audioUrl) {
-            if (audioEl) audioEl.src = e.data.audioUrl;
+            if (audioEl) {
+              audioEl.src = e.data.audioUrl;
+              audioEl.muted = false;
+              audioEl.play().then(function() {
+                if (btnEl) {
+                  btnEl.classList.add('playing');
+                  btnEl.classList.remove('muted');
+                }
+              }).catch(function() {
+                if (btnEl) {
+                  btnEl.classList.remove('playing');
+                  btnEl.classList.add('muted');
+                }
+              });
+            }
             if (btnEl) btnEl.style.display = 'flex';
           } else {
             if (audioEl) {
@@ -1817,6 +2095,7 @@ export function buildElementorPreviewSrcDoc(
             }
             if (btnEl) {
               btnEl.classList.remove('playing');
+              btnEl.classList.add('muted');
               btnEl.style.display = 'none';
             }
           }
@@ -1825,20 +2104,31 @@ export function buildElementorPreviewSrcDoc(
     })();
   </script>
 </head>
-<body>
+<body class="${options?.interactiveContentEditing ? "inviteu-interactive" : ""}">
   <div class="elementor-widget-uichemy-composer">
     <div class="elementor-widget-container">
       ${combinedHtml}
     </div>
   </div>
   ${footer}
-  <audio id="inviteu-bg-music" loop preload="none" ${audioSrc ? `src="${audioSrc}"` : ""}></audio>
-  <button id="inviteu-music-toggle" class="inviteu-music-btn" title="Musik Latar Undangan" aria-label="Toggle Musik" style="${audioSrc ? "display: flex;" : "display: none;"}">
-    <svg id="inviteu-music-icon-disc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="10"></circle>
-      <circle cx="12" cy="12" r="3"></circle>
+  ${
+    includeBuiltInAudio
+      ? `<audio id="inviteu-bg-music" loop preload="auto" autoplay playsinline ${audioSrc ? `src="${audioSrc}"` : ""}></audio>
+  <button id="inviteu-music-toggle" class="inviteu-music-btn" title="Bisukan Musik" aria-label="Bisukan Musik" style="${audioSrc ? "display: flex;" : "display: none;"}">
+    <svg class="icon-playing" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 18V5l12-2v13"></path>
+      <circle cx="6" cy="18" r="3"></circle>
+      <circle cx="18" cy="16" r="3"></circle>
     </svg>
-  </button>
+    <svg class="icon-muted" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 18V5l12-2v13" opacity="0.55"></path>
+      <circle cx="6" cy="18" r="3" opacity="0.55"></circle>
+      <circle cx="18" cy="16" r="3" opacity="0.55"></circle>
+      <line x1="3" y1="3" x2="21" y2="21" stroke-width="2.4"></line>
+    </svg>
+  </button>`
+      : ""
+    }
 </body>
 </html>`;
 }

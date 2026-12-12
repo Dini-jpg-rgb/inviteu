@@ -236,6 +236,7 @@ export default function AdminAddonDetailPage() {
     setIsUpdatingStatus(true);
     try {
       await updateAdminAddonStatusApi(addon.id, nextBackendStatus);
+      window.dispatchEvent(new Event("inviteu_admin_addons_updated"));
       const nextLabel: "Aktif" | "Nonaktif" = isActive ? "Nonaktif" : "Aktif";
       setStatusLabel(nextLabel);
       setIsDeactivateModalOpen(false);

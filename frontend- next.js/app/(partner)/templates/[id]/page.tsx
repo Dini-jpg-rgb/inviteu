@@ -1,17 +1,65 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { getPartnerTemplateBySlug, PARTNER_TEMPLATES } from "../data";
+import { getPartnerTemplateBySlug, PartnerTemplateItem } from "../data";
 import { TemplatePreviewModal } from "../components/TemplatePreviewModal";
 import PartnerTemplatesPage from "../page";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchPublicTemplateById,
+  fetchPublicTemplates,
+  mapBackendTemplateToPartnerItem,
+} from "@/lib/templates-api";
 
 export default function PartnerTemplateDetailPage() {
   const params = useParams();
   const router = useRouter();
   const slug = (params?.id as string) || "wedding";
 
-  const template = getPartnerTemplateBySlug(slug) || PARTNER_TEMPLATES[0];
+  const [template, setTemplate] = useState<PartnerTemplateItem | null>(
+    () => getPartnerTemplateBySlug(slug) || null
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function loadTemplate() {
+      try {
+        const numericId = Number(slug);
+        if (Number.isInteger(numericId) && numericId > 0) {
+          const detail = await fetchPublicTemplateById(numericId, controller.signal);
+          if (active) setTemplate(mapBackendTemplateToPartnerItem(detail));
+          return;
+        }
+
+        const listRes = await fetchPublicTemplates({ page: 1, limit: 50 }, controller.signal);
+        const matched = listRes.templates.find(
+          (item) => item.slug === slug || String(item.id) === slug
+        );
+        if (active && matched) {
+          setTemplate(mapBackendTemplateToPartnerItem(matched));
+        } else if (active && listRes.templates.length > 0 && !getPartnerTemplateBySlug(slug)) {
+          setTemplate(mapBackendTemplateToPartnerItem(listRes.templates[0]));
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        showAppToast({
+          title: "Gagal memuat detail template",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      }
+    }
+
+    void loadTemplate();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [slug]);
 
   return (
     <div
@@ -24,11 +72,13 @@ export default function PartnerTemplateDetailPage() {
       </div>
 
       {/* Modal Preview Template */}
-      <TemplatePreviewModal
-        template={template}
-        onClose={() => router.push("/templates")}
-        closeHref="/templates"
-      />
+      {template && (
+        <TemplatePreviewModal
+          template={template}
+          onClose={() => router.push("/templates")}
+          closeHref="/templates"
+        />
+      )}
     </div>
   );
 }

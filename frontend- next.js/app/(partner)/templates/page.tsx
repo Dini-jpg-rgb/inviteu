@@ -4,20 +4,23 @@ import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { PARTNER_TEMPLATES, PartnerTemplateItem } from "./data";
+import { PartnerTemplateItem } from "./data";
 import { usePartner } from "@/context/PartnerContext";
 import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchPublicTemplates,
+  fetchTemplateStyles,
+  mapBackendTemplateToPartnerItem,
+  partnerTierToBackendTier,
+} from "@/lib/templates-api";
 import {
   INITIAL_PACKAGE_ITEMS,
   PACKAGES_STORAGE_KEY,
   PackageItemData,
   getPackagesFromStorage,
 } from "../../(admin)/admin/packages/data";
-import {
-  AdminTemplateItem,
-  INITIAL_ADMIN_TEMPLATES,
-  getAdminTemplates,
-} from "../../(admin)/admin/templates/data";
 
 const TIER_LEVELS: Record<string, number> = {
   basic: 1,
@@ -33,7 +36,6 @@ function TemplatesContent() {
     activePackage,
     allowedTiers,
     backendPackages,
-    backendTemplates,
     lang: language,
     setLang: setLanguage,
   } = usePartner();
@@ -69,128 +71,47 @@ function TemplatesContent() {
   const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
     INITIAL_PACKAGE_ITEMS
   );
-  const [adminTemplates, setAdminTemplates] = useState<AdminTemplateItem[]>(
-    INITIAL_ADMIN_TEMPLATES
-  );
+  const [catalogTemplates, setCatalogTemplates] = useState<PartnerTemplateItem[]>([]);
+  const [availableThemes, setAvailableThemes] = useState<string[]>([]);
+  const [totalTemplates, setTotalTemplates] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
     const syncPackages = () => {
       setAdminPackages(getPackagesFromStorage());
     };
-    const syncAdminTemplates = () => {
-      setAdminTemplates(getAdminTemplates());
-    };
     syncPackages();
-    syncAdminTemplates();
     const handleStorage = (e: StorageEvent) => {
       if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
         syncPackages();
       }
-      if (!e.key || e.key === "inviteu_admin_templates_exact_v12") {
-        syncAdminTemplates();
-      }
     };
     window.addEventListener("inviteu_admin_packages_updated", syncPackages);
-    window.addEventListener("inviteu_admin_templates_updated", syncAdminTemplates);
     window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("inviteu_admin_packages_updated", syncPackages);
-      window.removeEventListener("inviteu_admin_templates_updated", syncAdminTemplates);
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
-  const allCatalogTemplates = useMemo<PartnerTemplateItem[]>(() => {
-    const apiTemplates: PartnerTemplateItem[] = backendTemplates.map((bt) => {
-      const tierKey: "basic" | "medium" | "pro" =
-        bt.tier === 3 ? "pro" : bt.tier === 2 ? "medium" : "basic";
-      return {
-        id: `tpl-api-${bt.id}`,
-        name: bt.name,
-        fullName: bt.name,
-        slug: bt.slug,
-        themeSlug: bt.slug,
-        category: bt.category?.name || "Wedding",
-        style: bt.style || "Elegant",
-        color: bt.color || "InviteU Palette",
-        dotColor: "#3b2111",
-        thumbnail: "/templates/elegan_brown/thumbnail.png",
-        sections: "Cover, Event Details, Gallery, RSVP, Digital Gift",
-        description: bt.description || `Template ${bt.name}.`,
-        tier: tierKey,
-        tierBadge:
-          tierKey === "pro"
-            ? "Akun Pro"
-            : tierKey === "medium"
-            ? "Akun Medium"
-            : "Akun Basic",
-      };
-    });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    const approvedDesignerTemplates: PartnerTemplateItem[] = adminTemplates
-      .filter((t) => Boolean(t.designerTemplateId) && t.status === "published")
-      .map((t) => {
-        const tierKey: "basic" | "medium" | "pro" =
-          t.tier === "Pro" ? "pro" : t.tier === "Medium" ? "medium" : "basic";
-        const slugVal =
-          t.designerSlug ||
-          t.name
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "");
-        return {
-          id: t.id,
-          name: t.name,
-          fullName: t.fullName || t.name,
-          slug: slugVal,
-          themeSlug: slugVal,
-          category: t.category === "Pernikahan" ? "Wedding" : t.category,
-          style: t.theme || "Elegant",
-          color: "Custom Designer Palette",
-          dotColor: "#3b2111",
-          thumbnail: t.thumbnail || "/templates/wedding/couple-main.jpg",
-          sections: (t.widgets || ["Event Details", "RSVP"]).join(", "),
-          description: `Template ${t.name} karya ${t.designer} (${t.version}).`,
-          tier: tierKey,
-          tierBadge:
-            tierKey === "pro"
-              ? "Akun Pro"
-              : tierKey === "medium"
-              ? "Akun Medium"
-              : "Akun Basic",
-          designerTemplateId: t.designerTemplateId,
-          designerSlug: t.designerSlug || slugVal,
-        };
-      })
-      .filter(
-        (dt) =>
-          !PARTNER_TEMPLATES.some(
-            (base) =>
-              base.slug === dt.slug ||
-              base.name.toLowerCase() === dt.name.toLowerCase()
-          )
-      );
-
-    const existingNames = new Set(
-      [...approvedDesignerTemplates, ...PARTNER_TEMPLATES].map((t) =>
-        t.slug.toLowerCase()
-      )
-    );
-    const uniqueApiTemplates = apiTemplates.filter(
-      (t) => !existingNames.has(t.slug.toLowerCase())
-    );
-
-    return [
-      ...approvedDesignerTemplates,
-      ...PARTNER_TEMPLATES,
-      ...uniqueApiTemplates,
-    ];
-  }, [adminTemplates, backendTemplates]);
-
-  const availableThemes = useMemo(() => {
-    const styles = Array.from(new Set(allCatalogTemplates.map((t) => t.style)));
-    return styles;
-  }, [allCatalogTemplates]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchTemplateStyles(undefined, controller.signal)
+      .then((styles) => setAvailableThemes(styles))
+      .catch(() => {
+        // Style filter tetap berfungsi dengan opsi default saat endpoint tidak terjangkau
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (tierParam) {
@@ -211,40 +132,54 @@ function TemplatesContent() {
     setCurrentPage(1);
   }, [searchQuery, selectedTier, selectedTheme]);
 
-  const filteredTemplates = useMemo(() => {
-    return allCatalogTemplates.filter((tpl) => {
-      if (selectedTier !== "semua" && tpl.tier !== selectedTier) {
-        return false;
-      }
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setIsLoadingTemplates(true);
 
-      if (selectedTheme !== "semua" && tpl.style !== selectedTheme) {
-        return false;
-      }
+    fetchPublicTemplates(
+      {
+        page: currentPage,
+        limit: ITEMS_PER_PAGE,
+        q: debouncedSearch || undefined,
+        tier: partnerTierToBackendTier(selectedTier),
+        style: selectedTheme !== "semua" ? selectedTheme : undefined,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!active) return;
+        const mapped = res.templates.map(mapBackendTemplateToPartnerItem);
+        setCatalogTemplates(mapped);
+        setTotalTemplates(res.pagination.total);
+        setTotalPages(Math.max(1, res.pagination.total_pages || 1));
+      })
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        setCatalogTemplates([]);
+        setTotalTemplates(0);
+        setTotalPages(1);
+        showAppToast({
+          title: isEn
+            ? "Failed to load template catalog"
+            : "Gagal memuat katalog template",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      })
+      .finally(() => {
+        if (active) setIsLoadingTemplates(false);
+      });
 
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesName =
-          tpl.name.toLowerCase().includes(query) ||
-          tpl.fullName.toLowerCase().includes(query);
-        const matchesStyle = tpl.style.toLowerCase().includes(query);
-        const matchesColor = tpl.color.toLowerCase().includes(query);
-        if (!matchesName && !matchesStyle && !matchesColor) {
-          return false;
-        }
-      }
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [currentPage, debouncedSearch, selectedTier, selectedTheme, isEn]);
 
-      return true;
-    });
-  }, [allCatalogTemplates, searchQuery, selectedTier, selectedTheme]);
-
-  const totalTemplates = filteredTemplates.length;
-  const totalPages = Math.max(1, Math.ceil(totalTemplates / ITEMS_PER_PAGE));
+  const filteredTemplates = catalogTemplates;
   const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedTemplates = useMemo(() => {
-    const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredTemplates.slice(startIdx, startIdx + ITEMS_PER_PAGE);
-  }, [filteredTemplates, safePage]);
+  const paginatedTemplates = catalogTemplates;
 
   const startRange =
     totalTemplates === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
@@ -641,7 +576,7 @@ function TemplatesContent() {
       </div>
 
       {/* Empty State */}
-      {filteredTemplates.length === 0 && (
+      {!isLoadingTemplates && filteredTemplates.length === 0 && (
         <div className="text-center py-12 bg-white rounded-[4px] border border-dashed border-[#d5c8b8]">
           <p className="text-sm font-semibold text-zinc-700">
             {isEn ? "No matching templates" : "Tidak ada template yang cocok"}

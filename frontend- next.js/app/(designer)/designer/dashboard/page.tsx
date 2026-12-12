@@ -1,11 +1,27 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { AlertCircle, Play, Upload } from "lucide-react";
 import { App as AntdApp } from "antd";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   LocalDesignerTemplate,
   useDesignerTemplates,
@@ -15,6 +31,10 @@ import {
   DesignerStatusTag,
   normalizeDesignerStatus,
 } from "../components/DesignerStatusTag";
+import {
+  DesignerDashboardAnalytics,
+  fetchDesignerDashboardApi,
+} from "@/lib/templates-api";
 
 const importWizardLoader = () =>
   import("../templates/components/TemplateImportWizardModal").then(
@@ -34,29 +54,8 @@ const PERIOD_OPTIONS: Array<{
   { key: "7d", label: "7 Hari", compareLabel: "7 hari terakhir" },
   { key: "30d", label: "30 Hari", compareLabel: "30 hari terakhir" },
   { key: "90d", label: "90 Hari", compareLabel: "90 hari terakhir" },
-  { key: "1y", label: "Tahun Ini", compareLabel: "tahun ini" },
+  { key: "1y", label: "Tahun Ini", compareLabel: "1 tahun terakhir" },
 ];
-
-const CHART_SERIES: Record<
-  ChartRangeKey,
-  { labels: string[]; values: number[]; peakIndex: number }
-> = {
-  "7d": {
-    labels: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
-    values: [4, 6, 5, 8, 7, 11, 10],
-    peakIndex: 5,
-  },
-  "30d": {
-    labels: ["15 Okt", "23 Okt", "30 Okt", "5 Nov", "13 Nov"],
-    values: [9, 13, 12, 18, 17],
-    peakIndex: 3,
-  },
-  "1y": {
-    labels: ["Jan", "Mar", "Mei", "Jul", "Sep", "Nov"],
-    values: [6, 10, 14, 15, 19, 22],
-    peakIndex: 5,
-  },
-};
 
 function formatRelativeDate(value: string) {
   const date = new Date(value);
@@ -69,32 +68,127 @@ function formatRelativeDate(value: string) {
   return date.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 }
 
-function buildSmoothPath(points: Array<{ x: number; y: number }>) {
-  if (points.length === 0) return "";
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const cx = (p0.x + p1.x) / 2;
-    d += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
-  }
-  return d;
+interface ChartTooltipEntry {
+  name?: string;
+  value?: number;
+  color?: string;
+  dataKey?: string;
+  payload?: {
+    label?: string;
+    date?: string;
+    created?: number;
+    updated?: number;
+    published?: number;
+    cumulative?: number;
+  };
+}
+
+function TrendCustomTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ChartTooltipEntry[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const pt = payload[0]?.payload;
+  if (!pt) return null;
+
+  return (
+    <div className="rounded-md bg-[#361E10] text-white px-3 py-2 shadow-md border border-[#4E2E1A] text-[11px] space-y-1">
+      <div className="font-semibold text-[#F5C77E] flex items-center justify-between gap-3">
+        <span>{pt.label}</span>
+        {pt.date && <span className="text-[10px] text-[#C7B2A1]">{pt.date}</span>}
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#E9DDD2]">Diperbarui</span>
+        <span className="font-bold tabular-nums">{pt.updated ?? 0} template</span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#E9DDD2]">Dibuat baru</span>
+        <span className="font-bold tabular-nums">{pt.created ?? 0} template</span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#E9DDD2]">Published</span>
+        <span className="font-bold tabular-nums">{pt.published ?? 0} template</span>
+      </div>
+    </div>
+  );
+}
+
+function MiniTooltip({
+  active,
+  payload,
+  unit = "template",
+}: {
+  active?: boolean;
+  payload?: ChartTooltipEntry[];
+  unit?: string;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0];
+  const label = item.payload?.label || item.name || "";
+  return (
+    <div className="rounded bg-[#361E10] text-white px-2 py-1 text-[10.5px] shadow-sm border border-[#4E2E1A]">
+      <span className="text-[#D2C2B6]">{label}: </span>
+      <span className="font-bold tabular-nums">
+        {item.value ?? 0} {unit}
+      </span>
+    </div>
+  );
 }
 
 export default function DesignerDashboardPage() {
   const { message } = AntdApp.useApp();
-  const { templates, importTemplate, reuploadRejectedTemplate } =
-    useDesignerTemplates();
+  const { templates, persistImportedTemplateToDb } = useDesignerTemplates();
 
   const [period, setPeriod] = useState<PeriodKey>("30d");
-  const [chartRange, setChartRange] = useState<ChartRangeKey>("30d");
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [chartRange, setChartRange] = useState<ChartRangeKey>("7d");
+  const [analytics, setAnalytics] = useState<DesignerDashboardAnalytics | null>(
+    null
+  );
+  const [analyticsRefreshNonce, setAnalyticsRefreshNonce] = useState(0);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [reuploadTarget, setReuploadTarget] =
     useState<LocalDesignerTemplate | null>(null);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchDesignerDashboardApi(
+      { period, trendRange: chartRange },
+      controller.signal
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setAnalytics(data);
+        }
+      })
+      .catch(() => {
+        // Fallback smoothly to live DB templates already loaded in context
+      });
+
+    return () => controller.abort();
+  }, [period, chartRange, templates.length, analyticsRefreshNonce]);
+
   const metrics = useMemo(() => {
+    if (analytics?.kpi) {
+      const k = analytics.kpi;
+      return {
+        total: k.total,
+        approved: k.published,
+        draft: k.draft,
+        inReview: k.in_review,
+        rejected: k.rejected,
+        nonApproved: k.total - k.published,
+        tier1: k.tier_1,
+        tier2: k.tier_2,
+        tier3: k.tier_3,
+        tier2And3: k.tier_2_and_3,
+        videoGreetingSupported: k.video_greeting_supported,
+        activityInPeriod: k.activity_in_period,
+      };
+    }
+
     let approved = 0;
     let draft = 0;
     let inReview = 0;
@@ -102,6 +196,7 @@ export default function DesignerDashboardPage() {
     let tier1 = 0;
     let tier2 = 0;
     let tier3 = 0;
+    let videoGreetingSupported = 0;
 
     templates.forEach((t) => {
       const st = normalizeDesignerStatus(t.status);
@@ -114,26 +209,59 @@ export default function DesignerDashboardPage() {
       if (tier === "Tier 3") tier3++;
       else if (tier === "Tier 2") tier2++;
       else tier1++;
+
+      if (t.supportVideoGreeting) videoGreetingSupported++;
     });
 
     const total = templates.length;
-    const nonApproved = total - approved;
-    const approvedRatio = total > 0 ? approved / total : 0;
-
     return {
       total,
       approved,
       draft,
       inReview,
       rejected,
-      nonApproved,
-      approvedRatio,
+      nonApproved: total - approved,
       tier1,
       tier2,
       tier3,
       tier2And3: tier2 + tier3,
+      videoGreetingSupported,
+      activityInPeriod: total,
     };
-  }, [templates]);
+  }, [analytics, templates]);
+
+  const statusChartData = useMemo(() => {
+    const source = analytics?.status_breakdown || [
+      { key: "published", label: "Published", value: metrics.approved, color: "#1F6F3D" },
+      { key: "in_review", label: "Menunggu Review", value: metrics.inReview, color: "#F5A638" },
+      { key: "draft", label: "Draft", value: metrics.draft, color: "#B7A696" },
+      { key: "rejected", label: "Ditolak", value: metrics.rejected, color: "#B42318" },
+    ];
+    const nonZero = source.filter((item) => item.value > 0);
+    return nonZero.length > 0
+      ? nonZero
+      : [{ key: "empty", label: "Belum ada data", value: 1, color: "#EFEAE2" }];
+  }, [analytics, metrics]);
+
+  const tierChartData = useMemo(() => {
+    const source = analytics?.tier_breakdown || [
+      { key: "tier_1", label: "Tier 1", value: metrics.tier1, color: "#E5CFAF" },
+      { key: "tier_2", label: "Tier 2", value: metrics.tier2, color: "#F5A638" },
+      { key: "tier_3", label: "Tier 3", value: metrics.tier3, color: "#361E10" },
+    ];
+    const nonZero = source.filter((item) => item.value > 0);
+    return nonZero.length > 0
+      ? nonZero
+      : [{ key: "empty", label: "Belum ada data", value: 1, color: "#EFEAE2" }];
+  }, [analytics, metrics]);
+
+  const activitySeries = useMemo(() => {
+    return analytics?.activity_series || [];
+  }, [analytics]);
+
+  const trendSeries = useMemo(() => {
+    return analytics?.trend_series || [];
+  }, [analytics]);
 
   const rejectedTemplates = useMemo(
     () =>
@@ -146,21 +274,7 @@ export default function DesignerDashboardPage() {
   );
 
   const queueTemplates = useMemo(() => {
-    // Baseline initial seed items all have dates <= 2026-11-12; real workflow actions
-    // (newly submitted, rejected, or approved by Admin) always appear at top newest-first.
-    const liveCutoffMs = new Date("2026-11-20T00:00:00Z").getTime();
-
     const prioritized = [...templates].sort((a, b) => {
-      const aTime = new Date(a.updated_at).getTime();
-      const bTime = new Date(b.updated_at).getTime();
-      const aIsLive = !Number.isNaN(aTime) && aTime > liveCutoffMs;
-      const bIsLive = !Number.isNaN(bTime) && bTime > liveCutoffMs;
-
-      if (aIsLive !== bIsLive) return aIsLive ? -1 : 1;
-      if (aIsLive && bIsLive && aTime !== bTime) {
-        return bTime - aTime;
-      }
-
       const rank = (t: LocalDesignerTemplate) => {
         const s = normalizeDesignerStatus(t.status);
         if (s === "rejected" || Boolean(t.rejection_note)) return 0;
@@ -170,50 +284,12 @@ export default function DesignerDashboardPage() {
       };
       const diff = rank(a) - rank(b);
       if (diff !== 0) return diff;
+      const aTime = new Date(a.updated_at).getTime() || 0;
+      const bTime = new Date(b.updated_at).getTime() || 0;
       return bTime - aTime;
     });
     return prioritized.slice(0, 5);
   }, [templates]);
-
-  const periodMultiplier =
-    period === "7d" ? 0.45 : period === "30d" ? 1 : period === "90d" ? 2.2 : 4.5;
-  const activityTotal = Math.max(
-    metrics.total,
-    Math.round((metrics.total * 3 + metrics.approved * 2) * periodMultiplier)
-  );
-
-  const radius = 34;
-  const circumference = 2 * Math.PI * radius;
-  const approvedDash = circumference * metrics.approvedRatio;
-  const miniBars = [34, 42, 48, 40, 56, 62, 72, 68, 84, 96];
-
-  const series = CHART_SERIES[chartRange];
-  const chartWidth = 560;
-  const chartHeight = 190;
-  const padX = 24;
-  const padTop = 26;
-  const padBottom = 26;
-  const maxVal = Math.max(...series.values, 20);
-
-  const chartPoints = series.values.map((val, idx) => {
-    const x =
-      padX +
-      (idx / Math.max(1, series.values.length - 1)) * (chartWidth - padX * 2);
-    const y =
-      padTop + (1 - val / (maxVal * 1.15)) * (chartHeight - padTop - padBottom);
-    return { x, y, val, label: series.labels[idx] };
-  });
-
-  const linePath = buildSmoothPath(chartPoints);
-  const areaPath =
-    chartPoints.length > 0
-      ? `${linePath} L ${chartPoints[chartPoints.length - 1].x} ${
-          chartHeight - padBottom
-        } L ${chartPoints[0].x} ${chartHeight - padBottom} Z`
-      : "";
-
-  const activePointIdx = hoveredIdx ?? series.peakIndex;
-  const activePoint = chartPoints[activePointIdx] || chartPoints[0];
 
   const todayFormatted = useMemo(() => {
     return new Date().toLocaleDateString("id-ID", {
@@ -228,6 +304,10 @@ export default function DesignerDashboardPage() {
     setReuploadTarget(template);
     setIsImportModalOpen(true);
   };
+
+  const hasTrendActivity = trendSeries.some(
+    (pt) => pt.updated > 0 || pt.created > 0 || pt.published > 0
+  );
 
   return (
     <div className="space-y-3.5">
@@ -283,10 +363,10 @@ export default function DesignerDashboardPage() {
         </div>
       </div>
 
-      {/* 2. Top Row: Dark Espresso Hero + Status Donut + Activity Bars */}
+      {/* 2. Top Row: Dark Espresso Hero + Status Donut + Activity Bars (All Live DB + Recharts) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr_1fr] gap-3.5">
-        {/* Card 1: Total Template */}
-        <div className="relative overflow-hidden rounded-md bg-[#361E10] border border-[#2B170B] p-4 text-white flex flex-col justify-between min-h-[144px]">
+        {/* Card 1: Total Template + Cumulative Sparkline */}
+        <div className="relative overflow-hidden rounded-md bg-[#361E10] border border-[#2B170B] p-4 text-white flex flex-col justify-between min-h-[156px]">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#D2B9A5]">
               TOTAL TEMPLATE
@@ -303,61 +383,71 @@ export default function DesignerDashboardPage() {
             </div>
           </div>
 
-          <svg
-            viewBox="0 0 320 56"
-            className="w-full h-10 mt-1.5"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="heroSparkFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F5A638" stopOpacity="0.32" />
-                <stop offset="100%" stopColor="#F5A638" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M 0 50 C 48 44, 78 40, 122 33 C 168 26, 204 29, 248 18 C 276 11, 298 13, 314 7 L 314 56 L 0 56 Z"
-              fill="url(#heroSparkFill)"
-            />
-            <path
-              d="M 0 50 C 48 44, 78 40, 122 33 C 168 26, 204 29, 248 18 C 276 11, 298 13, 314 7"
-              fill="none"
-              stroke="#F5A638"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            <circle cx="314" cy="7" r="3" fill="#FFCE73" />
-          </svg>
+          <div className="w-full h-12 mt-2">
+            {activitySeries.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={activitySeries}
+                  margin={{ top: 4, right: 4, left: 4, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="heroCumFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#F5A638" stopOpacity={0.38} />
+                      <stop offset="100%" stopColor="#F5A638" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <Tooltip
+                    content={<MiniTooltip unit="total" />}
+                    cursor={{ stroke: "#F5A638", strokeOpacity: 0.35 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="cumulative"
+                    stroke="#F5A638"
+                    strokeWidth={2}
+                    fill="url(#heroCumFill)"
+                    dot={false}
+                    activeDot={{ r: 3.5, fill: "#FFCE73", stroke: "#361E10" }}
+                    isAnimationActive={false}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-end">
+                <div className="w-full h-[2px] bg-[#F5A638]/40 rounded" />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Card 2: Status Donut */}
-        <div className="rounded-md bg-white border border-[#E4DDD4] p-4 flex flex-col justify-between min-h-[144px]">
+        {/* Card 2: Status Donut (Recharts PieChart) */}
+        <div className="rounded-md bg-white border border-[#E4DDD4] p-4 flex flex-col justify-between min-h-[156px]">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A6C61]">
             STATUS TEMPLATE
           </div>
 
           <div className="mt-2 flex items-center justify-between gap-3.5">
-            <div className="relative w-20 h-20 shrink-0">
-              <svg viewBox="0 0 88 88" className="w-full h-full -rotate-90">
-                <circle
-                  cx="44"
-                  cy="44"
-                  r={radius}
-                  fill="none"
-                  stroke="#EFEAE2"
-                  strokeWidth="9"
-                />
-                <circle
-                  cx="44"
-                  cy="44"
-                  r={radius}
-                  fill="none"
-                  stroke="#F5A638"
-                  strokeWidth="9"
-                  strokeDasharray={`${approvedDash} ${circumference}`}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="relative w-22 h-22 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={statusChartData}
+                    dataKey="value"
+                    nameKey="label"
+                    innerRadius={28}
+                    outerRadius={39}
+                    paddingAngle={statusChartData.length > 1 ? 2 : 0}
+                    stroke="none"
+                    isAnimationActive={false}
+                  >
+                    {statusChartData.map((entry) => (
+                      <Cell key={entry.key} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  {metrics.total > 0 && <Tooltip content={<MiniTooltip />} />}
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-base font-extrabold text-[#24140B] leading-none tabular-nums">
                   {metrics.total}
                 </span>
@@ -365,67 +455,102 @@ export default function DesignerDashboardPage() {
               </div>
             </div>
 
-            <div className="flex-1 space-y-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#7A6C61]">
-                  <span className="w-2 h-2 rounded-xs bg-[#F5A638]" />
-                  <span>Published</span>
-                </div>
-                <div className="text-base font-bold text-[#24140B] leading-tight mt-0.5 pl-3.5 tabular-nums">
+            <div className="flex-1 space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[#7A6C61]">
+                  <span className="w-2 h-2 rounded-xs bg-[#1F6F3D]" />
+                  Published
+                </span>
+                <span className="font-bold text-[#24140B] tabular-nums">
                   {metrics.approved}
-                </div>
+                </span>
               </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#7A6C61]">
-                  <span className="w-2 h-2 rounded-xs bg-[#D8CFC4]" />
-                  <span>Draft, Review &amp; Ditolak</span>
-                </div>
-                <div className="text-base font-bold text-[#24140B] leading-tight mt-0.5 pl-3.5 tabular-nums">
-                  {metrics.nonApproved}
-                </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[#7A6C61]">
+                  <span className="w-2 h-2 rounded-xs bg-[#F5A638]" />
+                  Review
+                </span>
+                <span className="font-bold text-[#24140B] tabular-nums">
+                  {metrics.inReview}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[#7A6C61]">
+                  <span className="w-2 h-2 rounded-xs bg-[#B7A696]" />
+                  Draft
+                </span>
+                <span className="font-bold text-[#24140B] tabular-nums">
+                  {metrics.draft}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[#7A6C61]">
+                  <span className="w-2 h-2 rounded-xs bg-[#B42318]" />
+                  Ditolak
+                </span>
+                <span className="font-bold text-[#24140B] tabular-nums">
+                  {metrics.rejected}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Card 3: Activity Bars */}
-        <div className="rounded-md bg-white border border-[#E4DDD4] p-4 flex flex-col justify-between min-h-[144px]">
+        {/* Card 3: Aktivitas Template (Recharts BarChart from Real DB Timestamps) */}
+        <div className="rounded-md bg-white border border-[#E4DDD4] p-4 flex flex-col justify-between min-h-[156px]">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A6C61]">
               AKTIVITAS TEMPLATE
             </div>
             <div className="mt-1 text-2xl font-extrabold text-[#24140B] leading-none tabular-nums">
-              {activityTotal}
+              {metrics.activityInPeriod}
             </div>
             <div className="mt-1 text-[11px] text-[#7A6C61]">
-              pembaruan · {PERIOD_OPTIONS.find((p) => p.key === period)?.compareLabel}
+              template aktif ·{" "}
+              {PERIOD_OPTIONS.find((p) => p.key === period)?.compareLabel}
             </div>
           </div>
 
-          <div className="mt-2.5 flex items-end justify-between gap-1.5 h-11">
-            {miniBars.map((heightPct, i) => {
-              const isLast = i === miniBars.length - 1;
-              const isHigh = i >= 6 && !isLast;
-              return (
-                <div
-                  key={i}
-                  className="flex-1 rounded-t-xs transition-all"
-                  style={{
-                    height: `${heightPct}%`,
-                    backgroundColor: isLast
-                      ? "#361E10"
-                      : isHigh
-                      ? "#F5A638"
-                      : "#FCE1B1",
-                  }}
-                />
-              );
-            })}
+          <div className="w-full h-14 mt-2">
+            {activitySeries.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={activitySeries}
+                  margin={{ top: 4, right: 2, left: 2, bottom: 0 }}
+                >
+                  <Tooltip
+                    content={<MiniTooltip unit="pembaruan" />}
+                    cursor={{ fill: "#FAF6F0" }}
+                  />
+                  <Bar
+                    dataKey="updated"
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={18}
+                    isAnimationActive={false}
+                  >
+                    {activitySeries.map((entry, idx) => {
+                      const isLast = idx === activitySeries.length - 1;
+                      const fill =
+                        entry.updated === 0
+                          ? "#F0E9E0"
+                          : isLast
+                          ? "#361E10"
+                          : "#F5A638";
+                      return <Cell key={`${entry.date}-${idx}`} fill={fill} />;
+                    })}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-[11px] text-[#93857A]">
+                Memuat aktivitas...
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 3. Middle Row: 3 Crisp Metric Cards */}
+      {/* 3. Middle Row: 3 Crisp Metric Cards with Live Recharts Mini Visualizations */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         <Link
           href="/designer/templates"
@@ -446,16 +571,25 @@ export default function DesignerDashboardPage() {
             </div>
           </div>
 
-          <svg viewBox="0 0 104 48" className="w-22 h-11 shrink-0" aria-hidden="true">
-            <path
-              d="M 4 38 C 16 28, 24 38, 38 26 C 52 14, 62 24, 76 14 C 86 7, 94 12, 98 7"
-              fill="none"
-              stroke="#F5A638"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            <circle cx="98" cy="7" r="3.5" fill="#F5A638" />
-          </svg>
+          <div className="w-24 h-12 shrink-0">
+            {activitySeries.length > 0 && (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={activitySeries}
+                  margin={{ top: 6, right: 6, left: 6, bottom: 4 }}
+                >
+                  <Line
+                    type="monotone"
+                    dataKey="created"
+                    stroke="#F5A638"
+                    strokeWidth={2.2}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
+          </div>
         </Link>
 
         <Link
@@ -478,10 +612,27 @@ export default function DesignerDashboardPage() {
             </div>
           </div>
 
-          <svg viewBox="0 0 72 72" className="w-14 h-14 shrink-0" aria-hidden="true">
-            <path d="M 34 38 L 34 10 A 28 28 0 1 0 62 38 Z" fill="#F5A638" />
-            <path d="M 39 33 L 39 7 A 26 26 0 0 1 65 33 Z" fill="#F8BA5C" />
-          </svg>
+          <div className="w-16 h-16 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={tierChartData}
+                  dataKey="value"
+                  nameKey="label"
+                  outerRadius={28}
+                  paddingAngle={tierChartData.length > 1 ? 2 : 0}
+                  stroke="#FFFFFF"
+                  strokeWidth={1.5}
+                  isAnimationActive={false}
+                >
+                  {tierChartData.map((entry) => (
+                    <Cell key={entry.key} fill={entry.color} />
+                  ))}
+                </Pie>
+                {metrics.total > 0 && <Tooltip content={<MiniTooltip />} />}
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
         </Link>
 
         <a
@@ -499,7 +650,8 @@ export default function DesignerDashboardPage() {
               <span className="text-xs text-[#7A6C61]">Tier 3</span>
             </div>
             <div className="mt-1 text-[11px] font-medium text-[#5A3D28]">
-              Status ditolak saat ini: {metrics.rejected} template
+              Video Greeting: {metrics.videoGreetingSupported} · Ditolak:{" "}
+              {metrics.rejected}
             </div>
           </div>
 
@@ -535,15 +687,19 @@ export default function DesignerDashboardPage() {
                 className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-md bg-white border border-[#E4DDD4] p-3"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="relative w-12 h-12 rounded overflow-hidden border border-[#E4DDD4] bg-[#F7F5F2] shrink-0">
-                    <Image
-                      src={item.thumbnail || "/templates/wedding/couple-main.jpg"}
-                      alt={item.name}
-                      fill
-                      sizes="48px"
-                      className="object-cover"
-                      unoptimized
-                    />
+                  <div className="relative w-12 h-12 rounded overflow-hidden border border-[#E4DDD4] bg-[#F7F5F2] shrink-0 flex items-center justify-center text-xs font-bold text-[#7A6C61]">
+                    {item.thumbnail ? (
+                      <Image
+                        src={item.thumbnail}
+                        alt={item.name}
+                        fill
+                        sizes="48px"
+                        className="object-cover"
+                        unoptimized
+                      />
+                    ) : (
+                      <span>{item.name.slice(0, 2).toUpperCase()}</span>
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -559,7 +715,9 @@ export default function DesignerDashboardPage() {
                       <DesignerStatusTag status={item.status} />
                     </div>
                     <div className="mt-1.5 rounded bg-[#FDECEC] border-l-2 border-[#B42318] px-2.5 py-1.5 text-[11px] text-[#24140B]">
-                      <span className="font-bold text-[#B42318]">Feedback Admin: </span>
+                      <span className="font-bold text-[#B42318]">
+                        Feedback Admin:{" "}
+                      </span>
                       {item.rejection_note ||
                         "Perlu penyesuaian tampilan sebelum diajukan ulang."}
                     </div>
@@ -591,161 +749,129 @@ export default function DesignerDashboardPage() {
         </section>
       )}
 
-      {/* 5. Bottom Row: Area Chart (Left) + Queue & Latest List (Right) */}
+      {/* 5. Bottom Row: Live Recharts AreaChart (Left) + Queue & Latest List (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.75fr_1fr] gap-3.5">
-        {/* Left: Area Chart */}
+        {/* Left: Real Database Trend Chart */}
         <div className="rounded-md bg-white border border-[#E4DDD4] p-4 flex flex-col justify-between">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-[#24140B] m-0">
-                Tren Publikasi Template
+                Tren Publikasi &amp; Pembaruan Template
               </h2>
               <p className="text-xs text-[#7A6C61] mt-0.5 mb-0">
-                Pembaruan dan pengajuan template ke katalog
+                Data langsung dari database berdasarkan aktivitas template
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-0.5 rounded bg-[#F7F5F2] border border-[#DFD7CD] p-0.5">
-              {(
-                [
-                  { key: "7d", label: "7 hari" },
-                  { key: "30d", label: "30 hari" },
-                  { key: "1y", label: "1 tahun" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => {
-                    setChartRange(opt.key);
-                    setHoveredIdx(null);
-                  }}
-                  className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer ${
-                    chartRange === opt.key
-                      ? "bg-[#361E10] text-white"
-                      : "text-[#7A6C61] hover:text-[#24140B]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="hidden sm:flex items-center gap-3 text-[11px] text-[#7A6C61]">
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#F5A638]" />
+                  Diperbarui
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#361E10]" />
+                  Dibuat Baru
+                </span>
+              </div>
+
+              <div className="inline-flex items-center gap-0.5 rounded bg-[#F7F5F2] border border-[#DFD7CD] p-0.5">
+                {(
+                  [
+                    { key: "7d", label: "7 hari" },
+                    { key: "30d", label: "30 hari" },
+                    { key: "1y", label: "1 tahun" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setChartRange(opt.key)}
+                    className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer ${
+                      chartRange === opt.key
+                        ? "bg-[#361E10] text-white"
+                        : "text-[#7A6C61] hover:text-[#24140B]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="mt-3 relative w-full">
-            <svg
-              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              className="w-full h-[185px] overflow-visible"
-              role="img"
-              aria-label="Grafik tren publikasi template"
-            >
-              <defs>
-                <linearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#F5A638" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#F5A638" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-
-              {[0, 0.5, 1].map((ratio, idx) => {
-                const y = padTop + ratio * (chartHeight - padTop - padBottom);
-                const labelVal = Math.round(maxVal * 1.15 * (1 - ratio));
-                return (
-                  <g key={idx}>
-                    <line
-                      x1={padX}
-                      x2={chartWidth - padX}
-                      y1={y}
-                      y2={y}
-                      stroke="#EFEAE2"
-                      strokeDasharray={idx === 2 ? undefined : "3 3"}
-                    />
-                    <text x={4} y={y + 3} fontSize="10" fill="#93857A">
-                      {labelVal}
-                    </text>
-                  </g>
-                );
-              })}
-
-              <path d={areaPath} fill="url(#trendAreaGrad)" />
-              <path
-                d={linePath}
-                fill="none"
-                stroke="#F5A638"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-
-              {activePoint && (
-                <g>
-                  <line
-                    x1={activePoint.x}
-                    x2={activePoint.x}
-                    y1={activePoint.y}
-                    y2={chartHeight - padBottom}
-                    stroke="#D9CBB9"
+          <div className="mt-4 w-full h-[215px]">
+            {trendSeries.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={trendSeries}
+                  margin={{ top: 10, right: 12, left: -18, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="trendUpdatedFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#F5A638" stopOpacity={0.32} />
+                      <stop offset="100%" stopColor="#F5A638" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="trendCreatedFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#361E10" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#361E10" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    stroke="#EFEAE2"
                     strokeDasharray="3 3"
+                    vertical={false}
                   />
-                  <circle
-                    cx={activePoint.x}
-                    cy={activePoint.y}
-                    r="5"
-                    fill="#FFFFFF"
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: "#7A6C61" }}
+                    axisLine={{ stroke: "#EFEAE2" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    domain={[0, (dataMax: number) => Math.max(dataMax + 1, 4)]}
+                    tick={{ fontSize: 11, fill: "#93857A" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<TrendCustomTooltip />} />
+                  <Area
+                    type="monotone"
+                    dataKey="updated"
+                    name="Diperbarui"
                     stroke="#F5A638"
-                    strokeWidth="2.5"
+                    strokeWidth={2.4}
+                    fill="url(#trendUpdatedFill)"
+                    dot={{ r: 3, fill: "#FFFFFF", stroke: "#F5A638", strokeWidth: 2 }}
+                    activeDot={{ r: 5, fill: "#FFFFFF", stroke: "#F5A638", strokeWidth: 2.5 }}
+                    isAnimationActive={false}
                   />
-                  <g
-                    transform={`translate(${Math.min(
-                      chartWidth - 96,
-                      Math.max(24, activePoint.x - 42)
-                    )}, ${Math.max(2, activePoint.y - 40)})`}
-                  >
-                    <rect width="84" height="30" rx="4" fill="#361E10" />
-                    <text
-                      x="42"
-                      y="12"
-                      textAnchor="middle"
-                      fontSize="9"
-                      fill="#D2C2B6"
-                    >
-                      {activePoint.label}
-                    </text>
-                    <text
-                      x="42"
-                      y="24"
-                      textAnchor="middle"
-                      fontSize="10"
-                      fontWeight="700"
-                      fill="#FFFFFF"
-                    >
-                      {activePoint.val} template
-                    </text>
-                  </g>
-                </g>
-              )}
-
-              {chartPoints.map((pt, idx) => (
-                <g key={idx}>
-                  <text
-                    x={pt.x}
-                    y={chartHeight - 6}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="#7A6C61"
-                  >
-                    {pt.label}
-                  </text>
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="16"
-                    fill="transparent"
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredIdx(idx)}
+                  <Area
+                    type="monotone"
+                    dataKey="created"
+                    name="Dibuat Baru"
+                    stroke="#361E10"
+                    strokeWidth={2}
+                    fill="url(#trendCreatedFill)"
+                    dot={false}
+                    activeDot={{ r: 4, fill: "#361E10", stroke: "#FFFFFF", strokeWidth: 1.5 }}
+                    isAnimationActive={false}
                   />
-                </g>
-              ))}
-            </svg>
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-[#7A6C61]">
+                Memuat grafik dari database...
+              </div>
+            )}
           </div>
+
+          {!hasTrendActivity && trendSeries.length > 0 && (
+            <p className="text-[11px] text-[#93857A] text-center mt-1 mb-0">
+              Belum ada aktivitas template pada rentang waktu ini.
+            </p>
+          )}
         </div>
 
         {/* Right: Template Queue & Recent */}
@@ -764,63 +890,73 @@ export default function DesignerDashboardPage() {
               </Link>
             </div>
 
-            <div className="space-y-2">
-              {queueTemplates.map((item) => {
-                const st = normalizeDesignerStatus(item.status);
-                const isRejected =
-                  st === "rejected" || Boolean(item.rejection_note);
-                const tierLabel = getTierLabel(item.packageTier);
+            {queueTemplates.length === 0 ? (
+              <div className="rounded border border-dashed border-[#DFD7CD] bg-[#FAF6F0] p-6 text-center text-xs text-[#7A6C61]">
+                Belum ada template di database. Klik <strong>Upload Template</strong> untuk mulai.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {queueTemplates.map((item) => {
+                  const st = normalizeDesignerStatus(item.status);
+                  const isRejected =
+                    st === "rejected" || Boolean(item.rejection_note);
+                  const tierLabel = getTierLabel(item.packageTier);
 
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2.5 rounded bg-[#FAF6F0] px-2.5 py-2 border border-[#ECE4D9]"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="relative w-9 h-9 rounded-xs overflow-hidden bg-[#EFEAE2] border border-[#E4DDD4] shrink-0">
-                        <Image
-                          src={item.thumbnail || "/templates/wedding/couple-main.jpg"}
-                          alt={item.name}
-                          fill
-                          sizes="36px"
-                          className="object-cover"
-                          unoptimized
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#24140B] truncate">
-                          {item.name}
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2.5 rounded bg-[#FAF6F0] px-2.5 py-2 border border-[#ECE4D9]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="relative w-9 h-9 rounded-xs overflow-hidden bg-[#EFEAE2] border border-[#E4DDD4] shrink-0 flex items-center justify-center text-[10px] font-bold text-[#7A6C61]">
+                          {item.thumbnail ? (
+                            <Image
+                              src={item.thumbnail}
+                              alt={item.name}
+                              fill
+                              sizes="36px"
+                              className="object-cover"
+                              unoptimized
+                            />
+                          ) : (
+                            <span>{item.name.slice(0, 2).toUpperCase()}</span>
+                          )}
                         </div>
-                        <div
-                          suppressHydrationWarning
-                          className="text-[11px] text-[#7A6C61] truncate"
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#24140B] truncate">
+                            {item.name}
+                          </div>
+                          <div
+                            suppressHydrationWarning
+                            className="text-[11px] text-[#7A6C61] truncate"
+                          >
+                            {tierLabel} · {item.category_name} ·{" "}
+                            {formatRelativeDate(item.updated_at)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isRejected ? (
+                        <button
+                          type="button"
+                          onClick={() => openReuploadModal(item)}
+                          className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                         >
-                          {tierLabel} · {item.category_name} ·{" "}
-                          {formatRelativeDate(item.updated_at)}
-                        </div>
-                      </div>
+                          Ditolak
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/designer/templates/${item.id}`}
+                          className="shrink-0 rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-1 text-[11px] font-bold text-[#24140B] transition-colors"
+                        >
+                          Detail
+                        </Link>
+                      )}
                     </div>
-
-                    {isRejected ? (
-                      <button
-                        type="button"
-                        onClick={() => openReuploadModal(item)}
-                        className="shrink-0 rounded bg-[#B42318] hover:bg-[#961D13] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                      >
-                        Ditolak
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/designer/templates/${item.id}`}
-                        className="shrink-0 rounded bg-[#F5A638] hover:bg-[#E39422] px-2.5 py-1 text-[11px] font-bold text-[#24140B] transition-colors"
-                      >
-                        Detail
-                      </Link>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -835,30 +971,38 @@ export default function DesignerDashboardPage() {
           }}
           existingTemplates={templates}
           reuploadTemplate={reuploadTarget}
-          onImportComplete={(imported, mode) => {
-            if (reuploadTarget) {
-              reuploadRejectedTemplate(
-                reuploadTarget.id,
-                imported,
-                mode === "submit"
-              );
-              message.success(
-                mode === "submit"
-                  ? `Template "${imported.name}" diunggah ulang dan diajukan ke Admin.`
-                  : `Perbaikan "${imported.name}" disimpan sebagai Draft.`
-              );
-            } else {
-              const nextStatus = mode === "submit" ? "in_review" : "draft";
-              importTemplate({
-                ...imported,
-                status: nextStatus,
-              });
-              message.success(
-                mode === "submit"
-                  ? `Template "${imported.name}" berhasil diajukan ke Admin untuk direview.`
-                  : `Template "${imported.name}" disimpan sebagai Draft.`
-              );
-            }
+          onImportComplete={async (imported, mode, artifacts) => {
+            const saved = await persistImportedTemplateToDb({
+              targetId: reuploadTarget ? reuploadTarget.id : null,
+              name: imported.name,
+              categoryName: imported.category_name,
+              categoryId: artifacts?.categoryId || reuploadTarget?.category_id,
+              style: imported.style || imported.themeCategory,
+              description: imported.description,
+              tier: imported.packageTier || "tier_1",
+              color: imported.color || undefined,
+              thumbnailDataUrl:
+                artifacts?.thumbnailDataUrl &&
+                artifacts.thumbnailDataUrl !== reuploadTarget?.thumbnail
+                  ? artifacts.thumbnailDataUrl
+                  : undefined,
+              bgImageFile: artifacts?.bgImageFile,
+              bgVideoFile: artifacts?.bgVideoFile,
+              attachedAssetFiles: artifacts?.attachedAssetFiles,
+              rawJsonFile: artifacts?.rawJsonFile,
+              rawJsonText: artifacts?.rawJsonText,
+              mode: mode === "submit" ? "submit" : "draft",
+            });
+            setAnalyticsRefreshNonce((n) => n + 1);
+            message.success(
+              reuploadTarget
+                ? mode === "submit"
+                  ? `Template "${saved.name}" diunggah ulang ke database dan diajukan ke Admin.`
+                  : `Perbaikan "${saved.name}" disimpan di database sebagai Draft.`
+                : mode === "submit"
+                ? `Template "${saved.name}" tersimpan di database dan diajukan ke Admin.`
+                : `Template "${saved.name}" disimpan di database sebagai Draft.`
+            );
             setIsImportModalOpen(false);
             setReuploadTarget(null);
           }}

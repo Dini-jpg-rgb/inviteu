@@ -65,10 +65,17 @@ export default function AdminWidgetsPage() {
 
   useEffect(() => {
     loadWidgets();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_widgets_exact_v6") {
+        loadWidgets();
+      }
+    };
     void loadBackendData();
     window.addEventListener("inviteu_admin_widgets_updated", loadWidgets);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("inviteu_admin_widgets_updated", loadWidgets);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [loadWidgets, loadBackendData]);
 
