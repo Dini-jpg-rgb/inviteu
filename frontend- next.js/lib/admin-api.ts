@@ -218,6 +218,7 @@ export interface BackendPackageDTO {
   price: string;
   invitation_quota: number;
   duration_months: number | null;
+  status?: "active" | "inactive" | string;
   allowed_template_tiers: number[];
   widgets: BackendPackageWidgetDTO[];
   limits: BackendPackageLimitDTO[];
@@ -529,7 +530,10 @@ export async function updateAdminUserStatusApi(
 // ============================================================================
 
 export async function listPackagesApi(): Promise<BackendPackageDTO[]> {
-  const res = await apiRequest<{ packages: BackendPackageDTO[] }>("/packages", { method: "GET" });
+  const res = await apiRequest<{ packages: BackendPackageDTO[] }>(
+    "/packages?include_inactive=true",
+    { method: "GET" }
+  );
   return res.data?.packages || [];
 }
 

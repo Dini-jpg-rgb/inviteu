@@ -32,6 +32,7 @@ type packageResponse struct {
 	Price                string          `json:"price"`
 	InvitationQuota      int             `json:"invitation_quota"`
 	DurationMonths       *int            `json:"duration_months"`
+	Status               string          `json:"status"`
 	AllowedTemplateTiers []int16         `json:"allowed_template_tiers"`
 	Widgets              []packageWidget `json:"widgets"`
 	Limits               []packageLimit  `json:"limits"`
@@ -157,18 +158,35 @@ func validateAllowedTemplateTiers(tiers []int16) error {
 	return nil
 }
 
-// GetPackages mengambil semua paket yang berstatus active.
+// GetPackages mengambil semua paket yang berstatus active (atau semua status jika include_inactive=true).
 func GetPackages(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		rows, err := pool.Query(
-			c.Request.Context(),
-			`SELECT id, name, description, price::text,
-			        invitation_quota, duration_months
-			 FROM packages
-			 WHERE status = $1
-			 ORDER BY price ASC, id ASC`,
-			"active",
+		includeInactiveParam := strings.TrimSpace(c.Query("include_inactive"))
+		includeInactive := strings.EqualFold(includeInactiveParam, "true") || includeInactiveParam == "1"
+
+		var (
+			rows pgx.Rows
+			err  error
 		)
+		if includeInactive {
+			rows, err = pool.Query(
+				c.Request.Context(),
+				`SELECT id, name, description, price::text,
+				        invitation_quota, duration_months, status
+				 FROM packages
+				 ORDER BY price ASC, id ASC`,
+			)
+		} else {
+			rows, err = pool.Query(
+				c.Request.Context(),
+				`SELECT id, name, description, price::text,
+				        invitation_quota, duration_months, status
+				 FROM packages
+				 WHERE status = $1
+				 ORDER BY price ASC, id ASC`,
+				"active",
+			)
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
@@ -190,6 +208,7 @@ func GetPackages(pool *pgxpool.Pool) gin.HandlerFunc {
 				&p.Price,
 				&p.InvitationQuota,
 				&p.DurationMonths,
+				&p.Status,
 			); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -256,7 +275,7 @@ func GetPackageByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		err = pool.QueryRow(
 			c.Request.Context(),
 			`SELECT id, name, description, price::text,
-			        invitation_quota, duration_months
+			        invitation_quota, duration_months, status
 			 FROM packages
 			 WHERE id = $1 AND status = $2`,
 			packageID,
@@ -268,6 +287,7 @@ func GetPackageByID(pool *pgxpool.Pool) gin.HandlerFunc {
 			&p.Price,
 			&p.InvitationQuota,
 			&p.DurationMonths,
+			&p.Status,
 		)
 
 		if err != nil {
@@ -373,10 +393,10 @@ func CreatePackage(pool *pgxpool.Pool) gin.HandlerFunc {
 			`INSERT INTO packages
 				(name, description, price, invitation_quota, duration_months, status)
 			 VALUES ($1, $2, $3, $4, $5, $6)
-			 RETURNING id, name, description, price::text, invitation_quota, duration_months`,
+			 RETURNING id, name, description, price::text, invitation_quota, duration_months, status`,
 			input.Name, input.Description, input.Price,
 			input.InvitationQuota, input.DurationMonths, input.Status,
-		).Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.InvitationQuota, &p.DurationMonths)
+		).Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.InvitationQuota, &p.DurationMonths, &p.Status)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Could not create package"})
 			return
@@ -492,10 +512,10 @@ func UpdatePackage(pool *pgxpool.Pool) gin.HandlerFunc {
 			     duration_months = COALESCE($6::integer, duration_months),
 			     updated_at = CURRENT_TIMESTAMP
 			 WHERE id = $7
-			 RETURNING id, name, description, price::text, invitation_quota, duration_months`,
+			 RETURNING id, name, description, price::text, invitation_quota, duration_months, status`,
 			input.Name, input.Description != nil, input.Description,
 			input.Price, input.InvitationQuota, input.DurationMonths, packageID,
-		).Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.InvitationQuota, &p.DurationMonths)
+		).Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.InvitationQuota, &p.DurationMonths, &p.Status)
 
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {

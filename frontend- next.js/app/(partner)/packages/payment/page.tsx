@@ -12,7 +12,8 @@ import {
   getResolvedPackageConfig,
 } from "@/context/PartnerContext";
 import { getPartnerTemplateBySlug } from "../../templates/data";
-import { PACKAGES_STORAGE_KEY } from "../../../(admin)/admin/packages/data";
+import { mapBackendTemplateToPartnerItem } from "@/lib/templates-api";
+import { formatAllowedTiersBullet, PackageTierCode } from "../../../(admin)/admin/packages/data";
 import { showAppToast } from "@/components/ui/GlobalToast";
 
 type PaymentStage = "CHECKOUT" | "WAITING" | "SUCCESS";
@@ -182,9 +183,6 @@ function PaymentContent() {
   const resumeInvoiceId = searchParams.get("invoiceId") || "";
   const backendPkgIdParam = searchParams.get("backendPkgId");
   const explicitBackendPkgId = backendPkgIdParam ? Number(backendPkgIdParam) : undefined;
-  const selectedTemplate = templateSlug
-    ? getPartnerTemplateBySlug(templateSlug)
-    : undefined;
 
   const {
     isBackendAuthenticated,
@@ -192,6 +190,8 @@ function PaymentContent() {
     createPendingInvoice,
     payInvoice,
     getInvoiceById,
+    backendPackages,
+    backendTemplates,
     getBackendPackageForId,
     startPackageCheckoutOrder,
     verifyOrderPayment,
@@ -200,40 +200,60 @@ function PaymentContent() {
   } = usePartner();
   const isEn = lang === "EN";
 
+  const selectedTemplate = useMemo(() => {
+    if (!templateSlug) return undefined;
+    const matchedBackendTpl = backendTemplates.find(
+      (bt) => bt.slug === templateSlug || String(bt.id) === templateSlug
+    );
+    if (matchedBackendTpl) {
+      return mapBackendTemplateToPartnerItem(matchedBackendTpl);
+    }
+    return getPartnerTemplateBySlug(templateSlug);
+  }, [templateSlug, backendTemplates]);
+
   const [selectedPkg, setSelectedPkg] = useState(() =>
     PACKAGE_CONFIG[pkgParam] || PACKAGE_CONFIG.medium
   );
 
   useEffect(() => {
-    const syncResolvedPkg = () => {
-      const base = getResolvedPackageConfig(pkgParam);
-      const bp = getBackendPackageForId(pkgParam);
-      if (bp) {
-        const numericPrice = parseFloat(bp.price || "0") || base.numericPrice;
-        setSelectedPkg({
-          ...base,
-          name: bp.name,
-          quota: bp.invitation_quota || base.quota,
-          numericPrice,
-          price: `Rp ${Math.round(numericPrice).toLocaleString("id-ID")}`,
-        });
-      } else {
-        setSelectedPkg(base);
-      }
-    };
-    syncResolvedPkg();
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
-        syncResolvedPkg();
-      }
-    };
-    window.addEventListener("inviteu_admin_packages_updated", syncResolvedPkg);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener("inviteu_admin_packages_updated", syncResolvedPkg);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, [pkgParam, getBackendPackageForId]);
+    const base = getResolvedPackageConfig(pkgParam);
+    const bp =
+      (explicitBackendPkgId
+        ? backendPackages.find((p) => p.id === explicitBackendPkgId)
+        : undefined) || getBackendPackageForId(pkgParam);
+    if (bp) {
+      const numericPrice = Math.round(parseFloat(bp.price || "0") || 0);
+      const tierNums = (bp.allowed_template_tiers || []).filter(
+        (t): t is 1 | 2 | 3 => t === 1 || t === 2 || t === 3
+      );
+      const maxTier = (tierNums.length > 0 ? Math.max(...tierNums) : base.tierNumber) as
+        | 1
+        | 2
+        | 3;
+      const tierCodes: PackageTierCode[] = tierNums.map((t) =>
+        t === 3 ? "Tier 3" : t === 2 ? "Tier 2" : "Tier 1"
+      );
+      const cleanName = bp.name.trim();
+      const shortName = cleanName.replace(/^Paket\s+/i, "") || cleanName;
+      const quota = Number(bp.invitation_quota) || 0;
+
+      setSelectedPkg({
+        ...base,
+        name: cleanName,
+        shortName,
+        fullName: `${cleanName} - ${quota} Kuota Publish`,
+        tierNumber: maxTier,
+        quota,
+        quotaText: `${quota} Kuota Publish`,
+        templateAccess:
+          tierCodes.length > 0 ? formatAllowedTiersBullet(tierCodes, false) : base.templateAccess,
+        numericPrice,
+        price: `Rp ${numericPrice.toLocaleString("id-ID")}`,
+      });
+    } else {
+      setSelectedPkg(base);
+    }
+  }, [pkgParam, explicitBackendPkgId, backendPackages, getBackendPackageForId]);
   const pkgDisplayName = isEn
     ? `${selectedPkg.shortName} Package`
     : selectedPkg.name;

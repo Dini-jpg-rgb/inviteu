@@ -504,6 +504,7 @@ export interface StartedCheckoutSession {
 
 interface PartnerContextType {
   isHydrated: boolean;
+  isCatalogLoading: boolean;
   isBackendAuthenticated: boolean;
   lang: PartnerLang;
   setLang: (lang: PartnerLang) => void;
@@ -564,6 +565,7 @@ const LANG_STORAGE_KEY = "inviteu_partner_lang_v1";
 
 export function PartnerProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [isBackendAuthenticated, setIsBackendAuthenticated] = useState(false);
   const [lang, setLangState] = useState<PartnerLang>("ID");
   const [activePackage, setActivePackage] = useState<PackageId | null>(null);
@@ -602,8 +604,9 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
     setIsBackendAuthenticated(authed);
 
     // Public catalog endpoints (packages, templates, addons) can load even without auth
+    setIsCatalogLoading(true);
     const [pkgListRes, tplRes, addonRes] = await Promise.allSettled([
-      getPackagesApi(),
+      getPackagesApi({ includeInactive: true }),
       getTemplatesApi({ limit: 50 }),
       getAddonsApi(),
     ]);
@@ -618,6 +621,7 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
     if (addonRes.status === "fulfilled") {
       setBackendAddons(addonRes.value);
     }
+    setIsCatalogLoading(false);
 
     if (!authed) {
       setOwnedPackages([]);
@@ -748,7 +752,10 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
   const getBackendPackageForId = useCallback(
     (packageId: PackageId): BackendPackage | undefined => {
       const normalized = packageId === "premium" ? "pro" : packageId;
-      const byName = backendPackages.find((p) => {
+      const activePool = backendPackages.filter((p) => p.status !== "inactive");
+      const searchPool = activePool.length > 0 ? activePool : backendPackages;
+
+      const byName = searchPool.find((p) => {
         const lower = p.name.toLowerCase();
         if (normalized === "basic") return lower.includes("basic");
         if (normalized === "medium") return lower.includes("medium");
@@ -756,13 +763,13 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
       });
       if (byName) return byName;
       const tierTarget = normalized === "pro" ? 3 : normalized === "medium" ? 2 : 1;
-      const byTier = backendPackages.find(
+      const byTier = searchPool.find(
         (p) =>
           p.allowed_template_tiers &&
           Math.max(...p.allowed_template_tiers, 0) === tierTarget
       );
       if (byTier) return byTier;
-      return backendPackages[0];
+      return searchPool[0];
     },
     [backendPackages]
   );
@@ -1375,6 +1382,7 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
     <PartnerContext.Provider
       value={{
         isHydrated,
+        isCatalogLoading,
         isBackendAuthenticated,
         lang,
         setLang,

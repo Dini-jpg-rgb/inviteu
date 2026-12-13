@@ -15,12 +15,6 @@ import {
   mapBackendTemplateToPartnerItem,
   partnerTierToBackendTier,
 } from "@/lib/templates-api";
-import {
-  INITIAL_PACKAGE_ITEMS,
-  PACKAGES_STORAGE_KEY,
-  PackageItemData,
-  getPackagesFromStorage,
-} from "../../(admin)/admin/packages/data";
 
 const TIER_LEVELS: Record<string, number> = {
   basic: 1,
@@ -68,33 +62,12 @@ function TemplatesContent() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [previewTemplate, setPreviewTemplate] = useState<PartnerTemplateItem | null>(null);
-  const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
-    INITIAL_PACKAGE_ITEMS
-  );
   const [catalogTemplates, setCatalogTemplates] = useState<PartnerTemplateItem[]>([]);
   const [availableThemes, setAvailableThemes] = useState<string[]>([]);
   const [totalTemplates, setTotalTemplates] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
   const [debouncedSearch, setDebouncedSearch] = useState("");
-
-  useEffect(() => {
-    const syncPackages = () => {
-      setAdminPackages(getPackagesFromStorage());
-    };
-    syncPackages();
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
-        syncPackages();
-      }
-    };
-    window.addEventListener("inviteu_admin_packages_updated", syncPackages);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener("inviteu_admin_packages_updated", syncPackages);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -185,37 +158,29 @@ function TemplatesContent() {
     totalTemplates === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
   const endRange = Math.min(safePage * ITEMS_PER_PAGE, totalTemplates);
 
-  const getPackageForTemplateTier = (tier?: string): PackageItemData | undefined => {
-    const normalizedId =
-      tier === "pro" || tier === "premium"
-        ? "pro"
-        : tier === "medium"
-        ? "medium"
-        : "basic";
-    return adminPackages.find((p) => p.id === normalizedId);
+  const isTierDeactivatedInBackend = (tierLvl: number): boolean => {
+    if (backendPackages.length === 0) return false;
+    const hasActiveBackendForTier = backendPackages.some((bp) => {
+      if (bp.status === "inactive") return false;
+      if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
+        return bp.allowed_template_tiers.includes(tierLvl);
+      }
+      const lower = bp.name.toLowerCase();
+      if (tierLvl === 3) return lower.includes("pro") || lower.includes("premium");
+      if (tierLvl === 2) return lower.includes("medium") || lower.includes("pro");
+      return true;
+    });
+    return !hasActiveBackendForTier;
   };
 
   const isTemplatePackageDeactivated = (tpl: PartnerTemplateItem): boolean => {
-    if (backendPackages.length > 0) {
-      const tierLvl = TIER_LEVELS[tpl.tier || "basic"] || 1;
-      const hasBackendForTier = backendPackages.some((bp) => {
-        if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
-          return bp.allowed_template_tiers.includes(tierLvl);
-        }
-        const lower = bp.name.toLowerCase();
-        if (tierLvl === 3) return lower.includes("pro") || lower.includes("premium");
-        if (tierLvl === 2) return lower.includes("medium") || lower.includes("pro");
-        return true;
-      });
-      if (hasBackendForTier) return false;
-    }
-    const pkg = getPackageForTemplateTier(tpl.tier);
-    return pkg?.status === "Nonaktif";
+    const tierLvl = TIER_LEVELS[tpl.tier || "basic"] || 1;
+    return isTierDeactivatedInBackend(tierLvl);
   };
 
   const inactivePackages = useMemo(
-    () => adminPackages.filter((p) => p.status === "Nonaktif"),
-    [adminPackages]
+    () => backendPackages.filter((p) => p.status === "inactive"),
+    [backendPackages]
   );
 
   const canEditTemplate = (tpl: PartnerTemplateItem) => {
@@ -351,11 +316,9 @@ function TemplatesContent() {
             ] as const
           ).map((pill) => {
             const isSelected = selectedTier === pill.key;
-            const pillPkg =
-              pill.key === "semua"
-                ? undefined
-                : adminPackages.find((p) => p.id === pill.key);
-            const isPillInactive = pillPkg?.status === "Nonaktif";
+            const isPillInactive =
+              pill.key !== "semua" &&
+              isTierDeactivatedInBackend(TIER_LEVELS[pill.key] || 1);
             return (
               <button
                 key={pill.key}
