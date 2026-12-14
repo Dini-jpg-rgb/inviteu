@@ -151,7 +151,7 @@ function mapBackendPackageToView(
     priceText: formatIDR(rawPrice),
     pricePerUnit: `${formatIDR(perUnit)} / undangan`,
     activePartners: countUniquePaidPartnersForPackage(pkg, transactions),
-    status: "Aktif",
+    status: pkg.status === "inactive" ? "Nonaktif" : "Aktif",
     description: pkg.description || "",
     descriptions,
     tierTemplateLabel: formatTierTemplateLabel(allowedTiers),

@@ -18,6 +18,7 @@ export interface BackendPackage {
   price: string;
   invitation_quota: number;
   duration_months: number | null;
+  status?: "active" | "inactive" | string;
   allowed_template_tiers: number[];
   widgets: BackendPackageWidget[];
   limits: BackendPackageLimit[];
@@ -250,8 +251,11 @@ export async function updateMeApi(payload: UpdateMePayload): Promise<BackendAuth
   return res.data.user;
 }
 
-export async function getPackagesApi(): Promise<BackendPackage[]> {
-  const res = await apiRequest<{ packages: BackendPackage[] }>("/packages", {
+export async function getPackagesApi(options?: {
+  includeInactive?: boolean;
+}): Promise<BackendPackage[]> {
+  const query = options?.includeInactive ? "?include_inactive=true" : "";
+  const res = await apiRequest<{ packages: BackendPackage[] }>(`/packages${query}`, {
     method: "GET",
     auth: false,
   });
