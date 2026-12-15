@@ -339,7 +339,7 @@ export default function AdminDashboardPage() {
         subtitle: "Periksa template yang dikirim oleh Designer.",
         badgeText: "Review",
         time: "Terkini",
-        targetUrl: "/admin/templates",
+        targetUrl: "/admin/templates?tab=pending_review",
       });
     }
     if ((ops?.pending_orders ?? 0) > 0) {

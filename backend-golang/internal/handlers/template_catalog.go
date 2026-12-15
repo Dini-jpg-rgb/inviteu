@@ -297,6 +297,8 @@ func GetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 type templateManageItem struct {
 	ID                   int64                   `json:"id"`
 	DesignerID           int64                   `json:"designer_id"`
+	DesignerName         *string                 `json:"designer_name,omitempty"`
+	DesignerEmail        *string                 `json:"designer_email,omitempty"`
 	Name                 string                  `json:"name"`
 	Slug                 string                  `json:"slug"`
 	Description          *string                 `json:"description"`
@@ -467,6 +469,7 @@ func GetManageTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		fromWhere := `FROM templates AS t
 			INNER JOIN template_categories AS tc ON tc.id = t.category_id
+			LEFT JOIN users AS u ON u.id = t.designer_id
 			WHERE ` + strings.Join(where, " AND ")
 
 		var total int64
@@ -485,7 +488,7 @@ func GetManageTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 		listArgs := make([]any, len(args), len(args)+2)
 		copy(listArgs, args)
 		listArgs = append(listArgs, limit, offset)
-		query := `SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
+		query := `SELECT t.id, t.designer_id, u.name, u.email, t.name, t.slug, t.description, t.price::text,
 				t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
 				t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
 				(SELECT COUNT(*) FROM template_sections ts WHERE ts.template_id = t.id) AS sections_count,
@@ -510,6 +513,8 @@ func GetManageTemplates(pool *pgxpool.Pool) gin.HandlerFunc {
 			if err := rows.Scan(
 				&item.ID,
 				&item.DesignerID,
+				&item.DesignerName,
+				&item.DesignerEmail,
 				&item.Name,
 				&item.Slug,
 				&item.Description,

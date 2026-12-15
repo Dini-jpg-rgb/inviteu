@@ -27,6 +27,8 @@ export interface BackendTemplateColorPalette {
 export interface BackendTemplateCatalogItem {
   id: number;
   designer_id?: number;
+  designer_name?: string | null;
+  designer_email?: string | null;
   name: string;
   slug: string;
   description: string | null;
