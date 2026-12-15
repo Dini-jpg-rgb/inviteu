@@ -23,13 +23,22 @@ const UnifiedTemplatePreview = dynamic(
 
 interface AdminPhoneMockupProps {
   template: AdminTemplateItem;
+  resolvedDesignerTemplate?: LocalDesignerTemplate | null;
 }
 
-export function AdminPhoneMockup({ template }: AdminPhoneMockupProps) {
-  const [designerTemplate, setDesignerTemplate] =
+export function AdminPhoneMockup({
+  template,
+  resolvedDesignerTemplate,
+}: AdminPhoneMockupProps) {
+  const [cachedDesignerTemplate, setCachedDesignerTemplate] =
     useState<LocalDesignerTemplate | null>(null);
 
   useEffect(() => {
+    if (resolvedDesignerTemplate) {
+      setCachedDesignerTemplate(null);
+      return;
+    }
+
     let active = true;
     const matchTarget = (list: LocalDesignerTemplate[] | null) => {
       if (!list || list.length === 0) return null;
@@ -45,21 +54,28 @@ export function AdminPhoneMockup({ template }: AdminPhoneMockupProps) {
 
     if (template.designerTemplateId || template.designerSlug) {
       const fast = matchTarget(loadTemplatesFromLocalStorageCache());
-      if (fast && active) setDesignerTemplate(fast);
+      if (fast && active) setCachedDesignerTemplate(fast);
 
       loadTemplatesFromIndexedDB().then((idbList) => {
         if (!active) return;
         const rich = matchTarget(idbList);
-        if (rich) setDesignerTemplate(rich);
+        if (rich) setCachedDesignerTemplate(rich);
       });
     } else {
-      setDesignerTemplate(null);
+      setCachedDesignerTemplate(null);
     }
 
     return () => {
       active = false;
     };
-  }, [template.designerTemplateId, template.designerSlug, template.id]);
+  }, [
+    resolvedDesignerTemplate,
+    template.designerTemplateId,
+    template.designerSlug,
+    template.id,
+  ]);
+
+  const designerTemplate = resolvedDesignerTemplate || cachedDesignerTemplate;
 
   const isTraditional =
     template.id === "traditional" ||

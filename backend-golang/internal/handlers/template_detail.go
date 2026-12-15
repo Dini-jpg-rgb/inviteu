@@ -316,6 +316,8 @@ func GetTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 type templateManageDetailResponse struct {
 	ID                   int64                   `json:"id"`
 	DesignerID           int64                   `json:"designer_id"`
+	DesignerName         *string                 `json:"designer_name,omitempty"`
+	DesignerEmail        *string                 `json:"designer_email,omitempty"`
 	Name                 string                  `json:"name"`
 	Slug                 string                  `json:"slug"`
 	Description          *string                 `json:"description"`
@@ -361,12 +363,13 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		if role == "designer" {
 			row = pool.QueryRow(
 				c.Request.Context(),
-				`SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
+				`SELECT t.id, t.designer_id, u.name, u.email, t.name, t.slug, t.description, t.price::text,
 					t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
 					t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
 					tc.id, tc.name, tc.slug, t.created_at, t.updated_at
 				 FROM templates AS t
 				 INNER JOIN template_categories AS tc ON tc.id = t.category_id
+				 LEFT JOIN users AS u ON u.id = t.designer_id
 				 WHERE t.id = $1 AND (t.status = $2 OR t.designer_id = $3)`,
 				templateID,
 				templateDetailStatusPublish,
@@ -375,12 +378,13 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		} else {
 			row = pool.QueryRow(
 				c.Request.Context(),
-				`SELECT t.id, t.designer_id, t.name, t.slug, t.description, t.price::text,
+				`SELECT t.id, t.designer_id, u.name, u.email, t.name, t.slug, t.description, t.price::text,
 					t.style, t.color, t.tier, t.status, t.thumbnail_file_id, t.thumbnail_url,
 					t.rejection_note, t.detected_widgets, t.support_video_greeting, t.color_palette,
 					tc.id, tc.name, tc.slug, t.created_at, t.updated_at
 				 FROM templates AS t
 				 INNER JOIN template_categories AS tc ON tc.id = t.category_id
+				 LEFT JOIN users AS u ON u.id = t.designer_id
 				 WHERE t.id = $1`,
 				templateID,
 			)
@@ -389,6 +393,8 @@ func GetManageTemplateByID(pool *pgxpool.Pool) gin.HandlerFunc {
 		err = row.Scan(
 			&template.ID,
 			&template.DesignerID,
+			&template.DesignerName,
+			&template.DesignerEmail,
 			&template.Name,
 			&template.Slug,
 			&template.Description,

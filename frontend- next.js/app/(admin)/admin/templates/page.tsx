@@ -2,17 +2,22 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
-  BackendTemplateCatalogDTO,
   BackendTemplateCategoryDTO,
-  listPublishedTemplatesApi,
   getTemplateCategoriesApi,
   updateTemplateTierApi,
-  getAdminDashboardSummaryApi,
-  formatIDR,
+  formatDateID,
   mapAdminApiError,
 } from "@/lib/admin-api";
+import {
+  BackendTemplateCatalogItem,
+  fetchAllManageTemplates,
+  resolveBackendAssetUrl,
+} from "@/lib/templates-api";
+
+type AdminTemplateTab = "all" | "pending_review" | "published" | "revision" | "draft";
 
 function tierNumberToLabel(tier: number | null | undefined): string {
   if (tier === 1) return "Tier 1 (Basic)";
@@ -21,64 +26,112 @@ function tierNumberToLabel(tier: number | null | undefined): string {
   return "Belum diatur";
 }
 
+function normalizeBackendStatus(
+  status?: string | null
+): "need_review" | "publish" | "revision" | "draft" {
+  const s = (status || "").trim().toLowerCase();
+  if (s === "need_review" || s === "pending_review" || s === "in_review") {
+    return "need_review";
+  }
+  if (s === "publish" || s === "published") {
+    return "publish";
+  }
+  if (s === "revision" || s === "decline" || s === "rejected") {
+    return "revision";
+  }
+  return "draft";
+}
+
+function getStatusBadgeMeta(status?: string | null): {
+  label: string;
+  textClass: string;
+  dotClass: string;
+} {
+  const norm = normalizeBackendStatus(status);
+  if (norm === "need_review") {
+    return {
+      label: "Pending Review",
+      textClass: "text-[#d97706]",
+      dotClass: "bg-[#f5a638]",
+    };
+  }
+  if (norm === "publish") {
+    return {
+      label: "Published",
+      textClass: "text-[#16a34a]",
+      dotClass: "bg-[#16a34a]",
+    };
+  }
+  if (norm === "revision") {
+    return {
+      label: "Perlu Revisi",
+      textClass: "text-[#dc2626]",
+      dotClass: "bg-[#dc2626]",
+    };
+  }
+  return {
+    label: "Draft",
+    textClass: "text-[#737373]",
+    dotClass: "bg-[#a3a3a3]",
+  };
+}
+
+function parseInitialTab(raw: string | null): AdminTemplateTab {
+  const v = (raw || "").trim().toLowerCase();
+  if (v === "pending_review" || v === "need_review") return "pending_review";
+  if (v === "published" || v === "publish") return "published";
+  if (v === "revision" || v === "rejected" || v === "decline") return "revision";
+  if (v === "draft") return "draft";
+  return "all";
+}
+
 function AdminTemplateManagementContent() {
-  const [templates, setTemplates] = useState<BackendTemplateCatalogDTO[]>([]);
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
+  const [templates, setTemplates] = useState<BackendTemplateCatalogItem[]>([]);
   const [categories, setCategories] = useState<BackendTemplateCategoryDTO[]>([]);
-  const [opsCounts, setOpsCounts] = useState({
-    pending: 0,
-    published: 0,
-    total: 0,
-  });
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [updatingTierId, setUpdatingTierId] = useState<number | null>(null);
 
-  const [activeTab, setActiveTab] = useState<string>("all");
+  const [activeTab, setActiveTab] = useState<AdminTemplateTab>(() =>
+    parseInitialTab(tabParam)
+  );
   const [tierFilter, setTierFilter] = useState<string>("all");
   const [themeFilter, setThemeFilter] = useState<string>("all");
   const [topSearch, setTopSearch] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 10;
 
+  useEffect(() => {
+    if (tabParam) {
+      setActiveTab(parseInitialTab(tabParam));
+    }
+  }, [tabParam]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [tplRes, catRes, summaryRes] = await Promise.allSettled([
-        listPublishedTemplatesApi({ limit: 100 }),
+      const [tplRes, catRes] = await Promise.allSettled([
+        fetchAllManageTemplates(),
         getTemplateCategoriesApi(),
-        getAdminDashboardSummaryApi(),
       ]);
 
       if (tplRes.status === "rejected") {
         throw tplRes.reason;
       }
 
-      const list = tplRes.value.templates;
-      setTemplates(list);
+      setTemplates(tplRes.value);
 
       if (catRes.status === "fulfilled") {
         setCategories(catRes.value);
       }
-
-      if (summaryRes.status === "fulfilled") {
-        const ops = summaryRes.value.operational;
-        setOpsCounts({
-          pending: ops.pending_template_approvals || 0,
-          published: ops.published_templates || list.length,
-          total: ops.total_templates || list.length,
-        });
-      } else {
-        setOpsCounts({
-          pending: 0,
-          published: list.length,
-          total: list.length,
-        });
-      }
     } catch (err) {
       setErrorMsg(
-        mapAdminApiError(err, "Gagal memuat katalog template dari server.")
+        mapAdminApiError(err, "Gagal memuat daftar template dari server.")
       );
     } finally {
       setLoading(false);
@@ -89,8 +142,29 @@ function AdminTemplateManagementContent() {
     void loadData();
   }, [loadData]);
 
+  const counts = useMemo(() => {
+    let pending = 0;
+    let published = 0;
+    let revision = 0;
+    let draft = 0;
+    for (const tpl of templates) {
+      const st = normalizeBackendStatus(tpl.status);
+      if (st === "need_review") pending++;
+      else if (st === "publish") published++;
+      else if (st === "revision") revision++;
+      else draft++;
+    }
+    return {
+      total: templates.length,
+      pending,
+      published,
+      revision,
+      draft,
+    };
+  }, [templates]);
+
   const handleQuickTierChange = async (
-    tpl: BackendTemplateCatalogDTO,
+    tpl: BackendTemplateCatalogItem,
     nextTier: 1 | 2 | 3
   ) => {
     if (updatingTierId !== null) return;
@@ -118,17 +192,14 @@ function AdminTemplateManagementContent() {
     }
   };
 
-  // Filtered templates (note: GET /templates only returns published templates)
   const filteredTemplates = useMemo(() => {
-    if (
-      activeTab === "pending_review" ||
-      activeTab === "rejected" ||
-      activeTab === "draft"
-    ) {
-      return [];
-    }
+    const filtered = templates.filter((tpl) => {
+      const st = normalizeBackendStatus(tpl.status);
+      if (activeTab === "pending_review" && st !== "need_review") return false;
+      if (activeTab === "published" && st !== "publish") return false;
+      if (activeTab === "revision" && st !== "revision") return false;
+      if (activeTab === "draft" && st !== "draft") return false;
 
-    return templates.filter((tpl) => {
       if (tierFilter !== "all") {
         if (tierFilter === "unset") {
           if (tpl.tier !== null && tpl.tier !== undefined) return false;
@@ -138,7 +209,9 @@ function AdminTemplateManagementContent() {
       }
 
       if (themeFilter !== "all") {
-        if ((tpl.category?.slug || "").toLowerCase() !== themeFilter.toLowerCase()) {
+        if (
+          (tpl.category?.slug || "").toLowerCase() !== themeFilter.toLowerCase()
+        ) {
           return false;
         }
       }
@@ -149,13 +222,36 @@ function AdminTemplateManagementContent() {
         const matchSlug = tpl.slug.toLowerCase().includes(q);
         const matchCat = (tpl.category?.name || "").toLowerCase().includes(q);
         const matchStyle = (tpl.style || "").toLowerCase().includes(q);
-        if (!matchName && !matchSlug && !matchCat && !matchStyle) {
+        const matchDesigner = (tpl.designer_name || "")
+          .toLowerCase()
+          .includes(q);
+        if (
+          !matchName &&
+          !matchSlug &&
+          !matchCat &&
+          !matchStyle &&
+          !matchDesigner
+        ) {
           return false;
         }
       }
 
       return true;
     });
+
+    // Prioritize pending review items at the top of the "Semua" tab so Admin sees submissions immediately
+    if (activeTab === "all") {
+      return [...filtered].sort((a, b) => {
+        const aPending = normalizeBackendStatus(a.status) === "need_review" ? 0 : 1;
+        const bPending = normalizeBackendStatus(b.status) === "need_review" ? 0 : 1;
+        if (aPending !== bPending) return aPending - bPending;
+        const aTime = a.updated_at ? new Date(a.updated_at).getTime() : 0;
+        const bTime = b.updated_at ? new Date(b.updated_at).getTime() : 0;
+        return bTime - aTime;
+      });
+    }
+
+    return filtered;
   }, [templates, activeTab, tierFilter, themeFilter, topSearch]);
 
   useEffect(() => {
@@ -172,11 +268,6 @@ function AdminTemplateManagementContent() {
   const startNumber = totalItems > 0 ? startIndex + 1 : 0;
   const endNumber = Math.min(startIndex + itemsPerPage, totalItems);
 
-  const otherStatusesCount = Math.max(
-    0,
-    opsCounts.total - opsCounts.published - opsCounts.pending
-  );
-
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
@@ -188,18 +279,27 @@ function AdminTemplateManagementContent() {
             Template Management
           </h1>
           <p className="text-xs text-[#8c827a] mt-1">
-            Kelola katalog template terpublikasi, atur tier akses package, dan pantau antrian review.
+            Review pengajuan template dari Designer, setujui atau minta revisi, dan atur tier akses package.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            className="px-3 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loading ? "Memuat..." : "Muat ulang"}
+          </button>
+
           <div className="relative">
             <input
               type="text"
-              placeholder="Cari template atau kategori"
+              placeholder="Cari template, designer, kategori"
               value={topSearch}
               onChange={(e) => setTopSearch(e.target.value)}
-              className="w-48 sm:w-60 px-3 py-1.5 pr-8 border border-[#e5e0db] rounded-none bg-white text-xs text-[#24140b] placeholder:text-[#8c827a] focus:outline-none focus:border-[#f5a638]"
+              className="w-48 sm:w-64 px-3 py-1.5 pr-8 border border-[#e5e0db] rounded-none bg-white text-xs text-[#24140b] placeholder:text-[#8c827a] focus:outline-none focus:border-[#f5a638]"
             />
             <svg
               className="w-3.5 h-3.5 text-[#8c827a] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -217,6 +317,25 @@ function AdminTemplateManagementContent() {
           </div>
         </div>
       </div>
+
+      {/* Pending Review Alert Banner */}
+      {!loading && counts.pending > 0 && activeTab !== "pending_review" && (
+        <div className="bg-[#fffbeb] border border-[#fde68a] rounded-none px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#92400e]">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#f5a638] shrink-0" />
+            <span>
+              Ada <strong>{counts.pending} template baru</strong> yang diajukan Designer dan menunggu review Admin.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("pending_review")}
+            className="bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] font-bold text-xs px-3.5 py-1.5 rounded-none border border-[#e09228] cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            Lihat Antrian Review
+          </button>
+        </div>
+      )}
 
       {/* Error banner */}
       {errorMsg && (
@@ -236,33 +355,69 @@ function AdminTemplateManagementContent() {
       {/* 2. 4 METRIC CARDS                                              */}
       {/* ============================================================== */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-white border border-[#e5e0db] rounded-none p-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pending_review")}
+          className={`bg-white border rounded-none p-4 text-left transition-colors cursor-pointer ${
+            activeTab === "pending_review"
+              ? "border-[#f5a638] bg-[#fffdf7]"
+              : "border-[#e5e0db] hover:border-[#f5a638]"
+          }`}
+        >
           <p className="text-xs text-[#5e544d] font-normal">Menunggu review</p>
-          <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {loading ? "..." : opsCounts.pending}
+          <p
+            className={`text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight ${
+              counts.pending > 0 ? "text-[#d97706]" : "text-[#24140b]"
+            }`}
+          >
+            {loading ? "..." : counts.pending}
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#e5e0db] rounded-none p-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("published")}
+          className={`bg-white border rounded-none p-4 text-left transition-colors cursor-pointer ${
+            activeTab === "published"
+              ? "border-[#24140b]"
+              : "border-[#e5e0db] hover:border-[#d5cec7]"
+          }`}
+        >
           <p className="text-xs text-[#5e544d] font-normal">Published</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {loading ? "..." : opsCounts.published}
+            {loading ? "..." : counts.published}
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-          <p className="text-xs text-[#5e544d] font-normal">Draft / Lainnya</p>
+        <button
+          type="button"
+          onClick={() => setActiveTab("revision")}
+          className={`bg-white border rounded-none p-4 text-left transition-colors cursor-pointer ${
+            activeTab === "revision"
+              ? "border-[#24140b]"
+              : "border-[#e5e0db] hover:border-[#d5cec7]"
+          }`}
+        >
+          <p className="text-xs text-[#5e544d] font-normal">Perlu revisi</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {loading ? "..." : otherStatusesCount}
+            {loading ? "..." : counts.revision}
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white border border-[#e5e0db] rounded-none p-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("all")}
+          className={`bg-white border rounded-none p-4 text-left transition-colors cursor-pointer ${
+            activeTab === "all"
+              ? "border-[#24140b]"
+              : "border-[#e5e0db] hover:border-[#d5cec7]"
+          }`}
+        >
           <p className="text-xs text-[#5e544d] font-normal">Total template</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {loading ? "..." : opsCounts.total}
+            {loading ? "..." : counts.total}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* ============================================================== */}
@@ -280,7 +435,7 @@ function AdminTemplateManagementContent() {
                 : "text-[#8c827a] hover:text-[#24140b]"
             }`}
           >
-            Semua Published ({templates.length})
+            Semua ({counts.total})
             {activeTab === "all" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#24140b]" />
             )}
@@ -289,13 +444,22 @@ function AdminTemplateManagementContent() {
           <button
             type="button"
             onClick={() => setActiveTab("pending_review")}
-            className={`pb-3 transition-colors relative whitespace-nowrap cursor-pointer ${
+            className={`pb-3 transition-colors relative whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === "pending_review"
                 ? "text-[#24140b] font-bold"
                 : "text-[#8c827a] hover:text-[#24140b]"
             }`}
           >
-            Pending Review ({opsCounts.pending})
+            <span>Pending Review</span>
+            <span
+              className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
+                counts.pending > 0
+                  ? "bg-[#f5a638] text-[#24140b]"
+                  : "bg-[#f0ece7] text-[#5e544d]"
+              }`}
+            >
+              {counts.pending}
+            </span>
             {activeTab === "pending_review" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#24140b]" />
             )}
@@ -310,8 +474,23 @@ function AdminTemplateManagementContent() {
                 : "text-[#8c827a] hover:text-[#24140b]"
             }`}
           >
-            Published ({templates.length})
+            Published ({counts.published})
             {activeTab === "published" && (
+              <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#24140b]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("revision")}
+            className={`pb-3 transition-colors relative whitespace-nowrap cursor-pointer ${
+              activeTab === "revision"
+                ? "text-[#24140b] font-bold"
+                : "text-[#8c827a] hover:text-[#24140b]"
+            }`}
+          >
+            Perlu Revisi ({counts.revision})
+            {activeTab === "revision" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#24140b]" />
             )}
           </button>
@@ -325,7 +504,7 @@ function AdminTemplateManagementContent() {
                 : "text-[#8c827a] hover:text-[#24140b]"
             }`}
           >
-            Draft / Decline ({otherStatusesCount})
+            Draft ({counts.draft})
             {activeTab === "draft" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#24140b]" />
             )}
@@ -352,7 +531,12 @@ function AdminTemplateManagementContent() {
               viewBox="0 0 24 24"
               stroke="currentColor"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 9l-7 7-7-7"
+              />
             </svg>
           </div>
 
@@ -375,7 +559,12 @@ function AdminTemplateManagementContent() {
               viewBox="0 0 24 24"
               stroke="currentColor"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 9l-7 7-7-7"
+              />
             </svg>
           </div>
         </div>
@@ -386,9 +575,9 @@ function AdminTemplateManagementContent() {
             <thead className="bg-[#f5a638] text-[#24140b] font-bold">
               <tr>
                 <th className="px-4 py-3 text-left font-bold text-xs">Template</th>
+                <th className="px-4 py-3 text-center font-bold text-xs">Designer</th>
                 <th className="px-4 py-3 text-center font-bold text-xs">Atur Tier</th>
-                <th className="px-4 py-3 text-center font-bold text-xs">Style</th>
-                <th className="px-4 py-3 text-center font-bold text-xs">Harga</th>
+                <th className="px-4 py-3 text-center font-bold text-xs">Diperbarui</th>
                 <th className="px-4 py-3 text-center font-bold text-xs">Status</th>
                 <th className="px-4 py-3 text-center font-bold text-xs">Aksi</th>
               </tr>
@@ -396,40 +585,71 @@ function AdminTemplateManagementContent() {
             <tbody className="divide-y divide-[#f0ece7]">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-xs text-[#8c827a]">
-                    Memuat katalog template dari server...
+                  <td
+                    colSpan={6}
+                    className="px-4 py-12 text-center text-xs text-[#8c827a]"
+                  >
+                    Memuat daftar template dari server...
                   </td>
                 </tr>
               ) : displayedTemplates.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-xs text-[#8c827a]">
-                    {activeTab === "pending_review" || activeTab === "draft"
-                      ? "Endpoint katalog backend (/api/v1/templates) saat ini hanya mengembalikan template berstatus Published. Antrian review & approval admin menunggu endpoint review di backend."
+                  <td
+                    colSpan={6}
+                    className="px-4 py-12 text-center text-xs text-[#8c827a]"
+                  >
+                    {activeTab === "pending_review"
+                      ? "Belum ada template yang menunggu review dari Designer."
                       : "Tidak ada template yang sesuai dengan filter."}
                   </td>
                 </tr>
               ) : (
                 displayedTemplates.map((template) => {
                   const isUpdating = updatingTierId === template.id;
+                  const normStatus = normalizeBackendStatus(template.status);
+                  const statusMeta = getStatusBadgeMeta(template.status);
+                  const thumbSrc = resolveBackendAssetUrl(template.thumbnail_url);
+                  const designerDisplay =
+                    template.designer_name?.trim() ||
+                    (template.designer_id
+                      ? `Designer #${template.designer_id}`
+                      : "-");
+
                   return (
                     <tr
                       key={template.id}
-                      className="hover:bg-[#faf8f5] transition-colors"
+                      className={`hover:bg-[#faf8f5] transition-colors ${
+                        normStatus === "need_review" ? "bg-[#fffdf7]" : ""
+                      }`}
                     >
                       <td className="px-4 py-3.5 text-left">
                         <div className="inline-flex items-center gap-3 text-left">
-                          <div className="w-8 h-10 bg-[#faf7f3] rounded-none overflow-hidden shrink-0 border border-[#e5e0db] flex items-center justify-center text-[10px] font-bold text-[#8c827a]">
-                            #{template.id}
+                          <div className="w-9 h-11 bg-[#faf7f3] rounded-none overflow-hidden shrink-0 border border-[#e5e0db] flex items-center justify-center text-[10px] font-bold text-[#8c827a]">
+                            {thumbSrc ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={thumbSrc}
+                                alt={template.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              `#${template.id}`
+                            )}
                           </div>
                           <div>
                             <p className="font-bold text-xs text-[#24140b] leading-tight">
                               {template.name}
                             </p>
                             <p className="text-[11px] text-[#8c827a] mt-0.5 leading-none">
-                              {template.category?.name || "-"} · {template.slug}
+                              {template.category?.name || "-"}
+                              {template.style ? ` · ${template.style}` : ""}
                             </p>
                           </div>
                         </div>
+                      </td>
+
+                      <td className="px-4 py-3.5 text-center font-medium text-xs text-[#24140b]">
+                        {designerDisplay}
                       </td>
 
                       <td className="px-4 py-3.5 text-center">
@@ -453,27 +673,31 @@ function AdminTemplateManagementContent() {
                         </select>
                       </td>
 
-                      <td className="px-4 py-3.5 text-center font-medium text-xs text-[#24140b]">
-                        {template.style || "-"}
+                      <td className="px-4 py-3.5 text-xs text-[#5e544d] font-medium whitespace-nowrap">
+                        {formatDateID(template.updated_at || template.created_at)}
                       </td>
 
-                      <td className="px-4 py-3.5 text-xs text-[#24140b] font-medium">
-                        {formatIDR(template.price)}
-                      </td>
-
-                      <td className="px-4 py-3.5 text-xs font-medium">
-                        <span className="inline-flex items-center justify-center gap-1.5 text-[#16a34a]">
-                          <span className="w-2 h-2 rounded-full bg-[#16a34a]" />
-                          Published
+                      <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center justify-center gap-1.5 ${statusMeta.textClass}`}
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full ${statusMeta.dotClass}`}
+                          />
+                          {statusMeta.label}
                         </span>
                       </td>
 
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
                         <Link
                           href={`/admin/templates/${template.id}`}
-                          className="inline-block px-6 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors"
+                          className={`inline-block px-5 py-1.5 text-xs font-semibold rounded-none transition-colors ${
+                            normStatus === "need_review"
+                              ? "bg-[#f5a638] hover:bg-[#e09228] text-[#24140b] border border-[#e09228] font-bold"
+                              : "bg-white border border-[#e5e0db] text-[#24140b] hover:bg-neutral-50"
+                          }`}
                         >
-                          Detail
+                          {normStatus === "need_review" ? "Review" : "Detail"}
                         </Link>
                       </td>
                     </tr>
