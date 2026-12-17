@@ -64,6 +64,16 @@ import {
 
 const { Dragger } = Upload;
 
+export interface TemplateImportArtifacts {
+  rawJsonFile?: File | null;
+  rawJsonText?: string | null;
+  thumbnailDataUrl?: string | null;
+  bgImageFile?: File | null;
+  bgVideoFile?: File | null;
+  attachedAssetFiles?: Array<{ file: File; originalUrls: string[] }>;
+  categoryId?: number;
+}
+
 interface TemplateImportWizardModalProps {
   open: boolean;
   onCancel: () => void;
@@ -71,8 +81,9 @@ interface TemplateImportWizardModalProps {
   reuploadTemplate?: LocalDesignerTemplate | null;
   onImportComplete: (
     importedTemplate: LocalDesignerTemplate,
-    mode?: "draft" | "submit"
-  ) => void;
+    mode?: "draft" | "submit",
+    artifacts?: TemplateImportArtifacts
+  ) => void | Promise<void>;
 }
 
 interface DetectedWidgetInfo {
@@ -243,10 +254,10 @@ function deepScanNineWidgets(
 }
 
 const LOCALHOST_URL_REGEX =
-  /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/[^\s"'<>\)]+/gi;
+  /https?:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|test))(?::\d+)?\/[^\s"'<>\)]+/gi;
 
 function extractLocalhostUrls(content: string): string[] {
-  if (!content || (!content.includes("localhost") && !content.includes("127.0.0.1"))) {
+  if (!content) {
     return [];
   }
   const matches = Array.from(content.matchAll(LOCALHOST_URL_REGEX), (m) => m[0]);
@@ -310,6 +321,7 @@ export function TemplateImportWizardModal({
 
   // Step 2: JSON Import State
   const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [rawJsonText, setRawJsonText] = useState<string | null>(null);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [importResult, setImportResult] =
@@ -323,6 +335,9 @@ export function TemplateImportWizardModal({
 
   const [localhostUrls, setLocalhostUrls] = useState<string[]>([]);
   const [attachedAssets, setAttachedAssets] = useState<Map<string, string>>(
+    new Map()
+  );
+  const [attachedAssetFiles, setAttachedAssetFiles] = useState<Map<string, File>>(
     new Map()
   );
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
@@ -343,6 +358,7 @@ export function TemplateImportWizardModal({
     setMeta(createInitialMetaState(null));
     setMetadataValidated(false);
     setJsonFile(null);
+    setRawJsonText(null);
     setJsonError(null);
     setImportResult(null);
     setExtractedPalette(null);
@@ -350,6 +366,7 @@ export function TemplateImportWizardModal({
     setSubmissionReport(null);
     setLocalhostUrls([]);
     setAttachedAssets(new Map());
+    setAttachedAssetFiles(new Map());
     onCancel();
   }, [onCancel]);
 
@@ -435,8 +452,10 @@ export function TemplateImportWizardModal({
       }
 
       setImportResult(result);
+      setRawJsonText(rawText || null);
       setLocalhostUrls(extractLocalhostUrls(rawText));
       setAttachedAssets(new Map());
+      setAttachedAssetFiles(new Map());
 
       const palette = extractPaletteFromTemplateData(
         (parsedObj || result.extractedTemplate) as Record<string, unknown>
@@ -465,6 +484,11 @@ export function TemplateImportWizardModal({
 
   const handleLocalAssetFile = (file: File) => {
     const baseName = file.name.toLowerCase();
+    setAttachedAssetFiles((prev) => {
+      const next = new Map(prev);
+      next.set(baseName, file);
+      return next;
+    });
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
@@ -474,7 +498,7 @@ export function TemplateImportWizardModal({
           next.set(baseName, dataUrl);
           return next;
         });
-        message.success(`Aset "${file.name}" terhubung.`);
+        message.success(`Aset "${file.name}" siap diunggah ke server.`);
       }
     };
     reader.readAsDataURL(file);
@@ -648,6 +672,31 @@ export function TemplateImportWizardModal({
       (isReupload && !jsonError)
   );
 
+  const buildAttachedAssetUploadEntries = useCallback((): Array<{
+    file: File;
+    originalUrls: string[];
+  }> => {
+    if (attachedAssetFiles.size === 0 || localhostUrls.length === 0) {
+      return [];
+    }
+    const grouped = new Map<string, { file: File; originalUrls: string[] }>();
+    for (const url of localhostUrls) {
+      const base = getUrlBasename(url);
+      if (base && attachedAssetFiles.has(base)) {
+        const existing = grouped.get(base);
+        if (existing) {
+          existing.originalUrls.push(url);
+        } else {
+          grouped.set(base, {
+            file: attachedAssetFiles.get(base)!,
+            originalUrls: [url],
+          });
+        }
+      }
+    }
+    return Array.from(grouped.values());
+  }, [attachedAssetFiles, localhostUrls]);
+
   const handleSaveDraft = async () => {
     if (!canComplete) {
       message.error("Unggah file .json yang valid terlebih dahulu.");
@@ -663,11 +712,19 @@ export function TemplateImportWizardModal({
       }
 
       const draftTemplate = await buildFinalTemplateObject("draft");
-      onImportComplete(draftTemplate, "draft");
+      await onImportComplete(draftTemplate, "draft", {
+        rawJsonFile: jsonFile,
+        rawJsonText: rawJsonText,
+        thumbnailDataUrl: meta.thumbnailPreview,
+        bgImageFile: meta.bgImageFile,
+        bgVideoFile: meta.bgVideoFile,
+        attachedAssetFiles: buildAttachedAssetUploadEntries(),
+        categoryId: meta.categoryId,
+      });
       handleReset();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error";
-      message.error(`Gagal menyimpan draft: ${msg}`);
+      message.error(`Gagal menyimpan draft ke database: ${msg}`);
     } finally {
       setProcessing(false);
     }
@@ -715,11 +772,19 @@ export function TemplateImportWizardModal({
         );
       }
 
-      onImportComplete(templateCandidate, "submit");
+      await onImportComplete(templateCandidate, "submit", {
+        rawJsonFile: jsonFile,
+        rawJsonText: rawJsonText,
+        thumbnailDataUrl: meta.thumbnailPreview,
+        bgImageFile: meta.bgImageFile,
+        bgVideoFile: meta.bgVideoFile,
+        attachedAssetFiles: buildAttachedAssetUploadEntries(),
+        categoryId: meta.categoryId,
+      });
       handleReset();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error";
-      message.error(`Gagal mengajukan template: ${msg}`);
+      message.error(`Gagal mengajukan template ke database: ${msg}`);
     } finally {
       setProcessing(false);
     }

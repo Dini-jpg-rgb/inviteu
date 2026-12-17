@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   CalendarOutlined,
   CheckCircleOutlined,
@@ -20,6 +20,19 @@ import {
 } from "@ant-design/icons";
 import { Button, Card, Col, Empty, Input, Modal, Row, Tag, Tooltip, Typography } from "antd";
 import { BuilderSection } from "./model";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  BackendAddon,
+  fetchActiveAddons,
+  findActiveAddonBySlug,
+  isAddonEnabledForDesigner,
+  isWidgetEnabledForDesigner,
+} from "@/lib/widgets-addons-api";
+import {
+  WidgetItemData,
+  getWidgetsFromStorage,
+} from "@/app/(admin)/admin/widgets/data";
 
 const { Text, Title } = Typography;
 
@@ -546,6 +559,47 @@ export function SectionCatalogModal({
 }: SectionCatalogModalProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [backendAddons, setBackendAddons] = useState<BackendAddon[] | null>(null);
+  const [adminWidgets, setAdminWidgets] = useState<WidgetItemData[]>(() =>
+    getWidgetsFromStorage()
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const syncLocal = () => {
+      setAdminWidgets(getWidgetsFromStorage());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_widgets_exact_v6") {
+        syncLocal();
+      }
+    };
+    syncLocal();
+    const controller = new AbortController();
+    let active = true;
+
+    fetchActiveAddons(controller.signal)
+      .then((addons) => {
+        if (active) setBackendAddons(addons);
+      })
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        showAppToast({
+          title: "Gagal memuat add-on aktif dari server",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      });
+
+    window.addEventListener("inviteu_admin_widgets_updated", syncLocal);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener("inviteu_admin_widgets_updated", syncLocal);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [open]);
 
   const categories = [
     { key: "all", label: "Semua Section" },
@@ -570,6 +624,16 @@ export function SectionCatalogModal({
   });
 
   const filteredCatalog = ADMIN_SECTION_CATALOG.filter((item) => {
+    if (item.category === "Functional Widgets") {
+      if (item.isAddon || item.key === "video_greeting") {
+        if (!isAddonEnabledForDesigner("video-greeting", backendAddons)) {
+          return false;
+        }
+      } else if (!isWidgetEnabledForDesigner(item.key, adminWidgets)) {
+        return false;
+      }
+    }
+
     const matchesCategory =
       selectedCategory === "all" || item.category === selectedCategory;
     const matchesQuery =
@@ -577,6 +641,18 @@ export function SectionCatalogModal({
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.description.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesQuery;
+  }).map((item) => {
+    if ((item.isAddon || item.key === "video_greeting") && backendAddons) {
+      const remote = findActiveAddonBySlug(backendAddons, "video-greeting");
+      if (remote) {
+        return {
+          ...item,
+          name: `${remote.name} (Add-on)`,
+          description: remote.description?.trim() || item.description,
+        };
+      }
+    }
+    return item;
   });
 
   return (

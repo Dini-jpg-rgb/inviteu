@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { showAppToast } from "@/components/ui/GlobalToast";
+import { AUTH_USER_STORAGE_KEY } from "@/lib/api-client";
+import { getAdminMeApi, mapAdminApiError, updateAdminMeApi } from "@/lib/admin-api";
 
 export default function AdminProfilePage() {
   const { user, updateUserPassword } = useAuth();
@@ -13,12 +15,14 @@ export default function AdminProfilePage() {
 
   const hasPassword = user ? user.has_password !== false : true;
 
-  // Profile States with localStorage persistence
+  // Profile States hydrated from backend (/api/v1/users/me)
   const [name, setName] = useState(user?.name || "Admin InviteU");
   const [role, setRole] = useState("Administrator");
-  const email = user?.email || "admin@inviteu.com"; // Official identity
-  const [phone, setPhone] = useState("0812 3456 7890");
+  const [email, setEmail] = useState(user?.email || "admin@inviteu.com");
+  const [phone, setPhone] = useState(user?.phone || "-");
+  const [accountStatus, setAccountStatus] = useState<string>(user?.status || "active");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Password management states
   const [currentPassword, setCurrentPassword] = useState("");
@@ -35,25 +39,49 @@ export default function AdminProfilePage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync profile from localStorage on client-side
+  // Sync profile from backend GET /api/v1/users/me + local visual prefs (role label & photo)
   useEffect(() => {
+    let active = true;
+
     try {
-      const savedName = localStorage.getItem("inviteu_admin_name");
-      if (user?.auth_provider === "google" && user?.name) {
-        setName(user.name);
-      } else if (savedName) {
-        setName(savedName);
-      }
       const savedRole = localStorage.getItem("inviteu_admin_role");
       if (savedRole) setRole(savedRole);
-      const savedPhone = localStorage.getItem("inviteu_admin_phone");
-      if (savedPhone) setPhone(savedPhone);
       const savedPhoto = localStorage.getItem("inviteu_admin_photo");
       if (savedPhoto) setPhotoUrl(savedPhoto);
     } catch {
       // ignore
     }
-  }, []);
+
+    const fetchMe = async () => {
+      try {
+        const me = await getAdminMeApi();
+        if (!active) return;
+        setName(me.name || "Admin InviteU");
+        setEmail(me.email || user?.email || "admin@inviteu.com");
+        setPhone(me.phone || "-");
+        setAccountStatus(me.status || "active");
+        try {
+          localStorage.setItem("inviteu_admin_name", me.name);
+          window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
+        } catch {
+          // ignore
+        }
+      } catch {
+        if (!active) return;
+        if (user) {
+          setName(user.name || "Admin InviteU");
+          setEmail(user.email || "admin@inviteu.com");
+          setPhone(user.phone || "-");
+          setAccountStatus(user.status || "active");
+        }
+      }
+    };
+
+    fetchMe();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const handleStartEdit = () => {
     setTempName(name);
@@ -88,37 +116,76 @@ export default function AdminProfilePage() {
     setTempPhotoUrl(null);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = tempName.trim() || "Admin InviteU";
+    const cleanName = tempName.trim();
     const cleanRole = tempRole.trim() || "Administrator";
-    const cleanPhone = tempPhone.trim() || "0812 3456 7890";
+    const cleanPhone = tempPhone.trim() === "-" ? "" : tempPhone.trim();
 
-    setName(cleanName);
-    setRole(cleanRole);
-    setPhone(cleanPhone);
-    setPhotoUrl(tempPhotoUrl);
-
-    try {
-      localStorage.setItem("inviteu_admin_name", cleanName);
-      localStorage.setItem("inviteu_admin_role", cleanRole);
-      localStorage.setItem("inviteu_admin_phone", cleanPhone);
-      if (tempPhotoUrl) {
-        localStorage.setItem("inviteu_admin_photo", tempPhotoUrl);
-      } else {
-        localStorage.removeItem("inviteu_admin_photo");
-      }
-      window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
-    } catch {
-      // ignore
+    if (!cleanName) {
+      showAppToast({
+        title: "Nama lengkap wajib diisi",
+        subtitle: "Masukkan nama lengkap admin sebelum menyimpan",
+        variant: "danger",
+      });
+      return;
     }
 
-    setIsEditing(false);
-    showAppToast({
-      title: "Perubahan profil admin berhasil disimpan",
-      subtitle: `${cleanName} · ${cleanRole}`,
-      variant: "success",
-    });
+    setIsSavingProfile(true);
+    try {
+      const updated = await updateAdminMeApi({
+        name: cleanName,
+        phone: cleanPhone,
+      });
+
+      setName(updated.name);
+      setEmail(updated.email);
+      setPhone(updated.phone || "-");
+      setAccountStatus(updated.status || "active");
+      setRole(cleanRole);
+      setPhotoUrl(tempPhotoUrl);
+
+      try {
+        localStorage.setItem("inviteu_admin_name", updated.name);
+        localStorage.setItem("inviteu_admin_role", cleanRole);
+        localStorage.setItem("inviteu_admin_phone", updated.phone || "");
+        const cachedUserRaw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+        if (cachedUserRaw) {
+          const cachedUser = JSON.parse(cachedUserRaw) as Record<string, unknown>;
+          localStorage.setItem(
+            AUTH_USER_STORAGE_KEY,
+            JSON.stringify({
+              ...cachedUser,
+              name: updated.name,
+              phone: updated.phone ?? undefined,
+            })
+          );
+        }
+        if (tempPhotoUrl) {
+          localStorage.setItem("inviteu_admin_photo", tempPhotoUrl);
+        } else {
+          localStorage.removeItem("inviteu_admin_photo");
+        }
+        window.dispatchEvent(new Event("inviteu_admin_profile_updated"));
+      } catch {
+        // ignore
+      }
+
+      setIsEditing(false);
+      showAppToast({
+        title: "Perubahan profil admin berhasil disimpan",
+        subtitle: `${updated.name} · ${cleanRole}`,
+        variant: "success",
+      });
+    } catch (err) {
+      showAppToast({
+        title: "Gagal menyimpan perubahan profil",
+        subtitle: mapAdminApiError(err, "Periksa koneksi backend dan coba lagi."),
+        variant: "danger",
+      });
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleSaveAdminPassword = (e: React.FormEvent) => {
@@ -214,13 +281,14 @@ export default function AdminProfilePage() {
                 </button>
                 <button
                   type="button"
+                  disabled={isSavingProfile}
                   onClick={handleSaveProfile}
-                  className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-4 py-2 rounded-none border border-black transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                  className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-4 py-2 rounded-none border border-black transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
                 >
                   <svg className="w-3.5 h-3.5 text-[#16a34a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
-                  <span>Simpan Perubahan</span>
+                  <span>{isSavingProfile ? "Menyimpan..." : "Simpan Perubahan"}</span>
                 </button>
               </>
             )}
@@ -248,8 +316,12 @@ export default function AdminProfilePage() {
             Status Akun
           </span>
           <div className="text-base sm:text-lg font-bold text-[#16a34a] mt-1 tracking-tight flex items-center gap-1.5">
-            <span>Aktif</span>
-            <span className="w-2 h-2 rounded-full bg-[#16a34a]" />
+            <span>{accountStatus === "active" ? "Aktif" : "Nonaktif"}</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                accountStatus === "active" ? "bg-[#16a34a]" : "bg-[#dc2626]"
+              }`}
+            />
           </div>
         </div>
 
@@ -454,9 +526,10 @@ export default function AdminProfilePage() {
                   </button>
                   <button
                     type="submit"
-                    className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-5 py-2 rounded-none border border-black transition-colors cursor-pointer"
+                    disabled={isSavingProfile}
+                    className="bg-[#24140b] hover:bg-black text-white text-xs font-bold px-5 py-2 rounded-none border border-black transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    Simpan Perubahan
+                    {isSavingProfile ? "Menyimpan..." : "Simpan Perubahan"}
                   </button>
                 </div>
               </form>

@@ -1,178 +1,395 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
-  AdminTransactionItem,
-  getAdminTransactions,
-  getAdminTransactionById,
-  syncTransactionStatus,
-} from "./data";
+  AdminTransactionDTO,
+  listAdminTransactionsApi,
+  getAdminTransactionByIdApi,
+  exportAdminTransactionsCsvApi,
+  formatIDR,
+  formatDateTimeID,
+  toISODateLocal,
+  mapAdminApiError,
+} from "@/lib/admin-api";
+
+type UiMidtransStatus = "settlement" | "pending" | "deny" | "expire";
+
+interface UiTransactionRow {
+  numericId: number;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  partner: string;
+  partnerEmail: string;
+  item: string;
+  itemType: "Package" | "Add-on" | "Lainnya";
+  nominal: number;
+  nominalFormatted: string;
+  metode: string;
+  waktu: string;
+  waktuPembayaran: string | null;
+  status: UiMidtransStatus;
+  rawStatus: string;
+  paymentNumber: string;
+  paymentProvider: string | null;
+  riwayatNotifikasi: {
+    dot: "orange" | "green" | "red" | "gray";
+    time: string;
+    text: string;
+  }[];
+  raw: AdminTransactionDTO;
+}
+
+function mapBackendStatusToUi(status: string): UiMidtransStatus {
+  const s = status.toLowerCase();
+  if (s === "paid") return "settlement";
+  if (s === "pending") return "pending";
+  if (s === "expired") return "expire";
+  return "deny";
+}
+
+function mapUiStatusToBackendQuery(statusFilter: string): string | undefined {
+  if (statusFilter === "settlement") return "paid";
+  if (statusFilter === "pending") return "pending";
+  if (statusFilter === "deny") return "failed";
+  if (statusFilter === "expire") return "expired";
+  return undefined;
+}
+
+function mapUiTypeToBackendQuery(typeFilter: string): string | undefined {
+  if (typeFilter === "package") return "package";
+  if (typeFilter === "add-on") return "addon";
+  return undefined;
+}
+
+function formatPaymentMethod(tx: AdminTransactionDTO): string {
+  const method = tx.payment?.payment_method?.trim();
+  const provider = tx.payment?.payment_provider?.trim();
+  if (!method && !provider) return "-";
+  const normalized = (method || "").toLowerCase();
+  let label = method || "-";
+  if (normalized === "qris") label = "QRIS";
+  else if (normalized === "gopay") label = "GoPay";
+  else if (normalized === "bank_transfer" || normalized === "va") label = "Virtual Account";
+  else if (normalized === "credit_card") label = "Kartu Kredit";
+  else if (normalized === "manual") label = "Manual";
+
+  if (provider && provider.toLowerCase() !== label.toLowerCase()) {
+    return `${label} (${provider.toUpperCase()})`;
+  }
+  return label;
+}
+
+function mapDtoToUiRow(tx: AdminTransactionDTO): UiTransactionRow {
+  const items = tx.items || [];
+  const primaryItem = items[0];
+  const itemSummary =
+    items.length === 0
+      ? "-"
+      : items.length === 1
+      ? primaryItem.item_name
+      : `${primaryItem.item_name} (+${items.length - 1} lainnya)`;
+
+  const hasPackage = items.some((i) => i.item_type === "package");
+  const hasAddon = items.some((i) => i.item_type === "addon");
+  const itemType: UiTransactionRow["itemType"] = hasPackage
+    ? "Package"
+    : hasAddon
+    ? "Add-on"
+    : "Lainnya";
+
+  const uiStatus = mapBackendStatusToUi(tx.status);
+
+  const notifications: UiTransactionRow["riwayatNotifikasi"] = [
+    {
+      dot: "orange",
+      time: formatDateTimeID(tx.created_at),
+      text: `Order ${tx.order_number} dibuat oleh ${tx.partner?.name || "Partner"}`,
+    },
+  ];
+
+  if (tx.payment?.paid_at) {
+    notifications.unshift({
+      dot: "green",
+      time: formatDateTimeID(tx.payment.paid_at),
+      text: `Pembayaran berhasil (${formatPaymentMethod(tx)}) · status paid`,
+    });
+  } else if (uiStatus === "settlement") {
+    notifications.unshift({
+      dot: "green",
+      time: formatDateTimeID(tx.updated_at),
+      text: "Pembayaran terkonfirmasi berhasil (settlement)",
+    });
+  } else if (uiStatus === "deny") {
+    notifications.unshift({
+      dot: "red",
+      time: formatDateTimeID(tx.updated_at),
+      text: `Transaksi tidak berhasil (${tx.status})`,
+    });
+  } else if (uiStatus === "expire") {
+    notifications.unshift({
+      dot: "gray",
+      time: formatDateTimeID(tx.updated_at),
+      text: "Batas waktu pembayaran berakhir (expired)",
+    });
+  }
+
+  return {
+    numericId: tx.id,
+    orderNumber: tx.order_number,
+    invoiceNumber: tx.invoice_number,
+    partner: tx.partner?.name || "Partner",
+    partnerEmail: tx.partner?.email || "-",
+    item: itemSummary,
+    itemType,
+    nominal: Number(tx.total) || 0,
+    nominalFormatted: formatIDR(tx.total),
+    metode: formatPaymentMethod(tx),
+    waktu: formatDateTimeID(tx.created_at),
+    waktuPembayaran: tx.payment?.paid_at ? formatDateTimeID(tx.payment.paid_at) : null,
+    status: uiStatus,
+    rawStatus: tx.status,
+    paymentNumber: tx.payment?.payment_number || "-",
+    paymentProvider: tx.payment?.payment_provider || null,
+    riwayatNotifikasi: notifications,
+    raw: tx,
+  };
+}
+
+function getDateFilterBounds(timeFilter: string): {
+  start_date?: string;
+  end_date?: string;
+} {
+  if (timeFilter === "all") return {};
+  const today = new Date();
+  const end_date = toISODateLocal(today);
+  if (timeFilter === "today") {
+    return { start_date: end_date, end_date };
+  }
+  if (timeFilter === "7_days") {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    return { start_date: toISODateLocal(start), end_date };
+  }
+  // 30_days
+  const start = new Date(today);
+  start.setDate(start.getDate() - 29);
+  return { start_date: toISODateLocal(start), end_date };
+}
+
+function formatCurrentClock(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}.${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
+}
 
 function AdminTransactionsContent() {
   const searchParams = useSearchParams();
   const targetId = searchParams.get("id") || searchParams.get("order");
 
-  const [transactions, setTransactions] = useState<AdminTransactionItem[]>([]);
-  const [selectedTransaction, setSelectedTransaction] = useState<AdminTransactionItem | null>(null);
+  const [transactions, setTransactions] = useState<UiTransactionRow[]>([]);
+  const [summaryCounts, setSummaryCounts] = useState({
+    total: 0,
+    settlement: 0,
+    pending: 0,
+    failed: 0,
+  });
+  const [selectedTransaction, setSelectedTransaction] =
+    useState<UiTransactionRow | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Filters
-  const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
-  const [timeFilter, setTimeFilter] = useState("30_days");
-
-  // Top header states
+  const [timeFilter, setTimeFilter] = useState("all");
   const [topSearch, setTopSearch] = useState("");
-  const [lastSyncTime, setLastSyncTime] = useState("09.41");
+  const [lastSyncTime, setLastSyncTime] = useState("--.--");
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  const loadData = () => {
-    const list = getAdminTransactions();
-    setTransactions(list);
-  };
+  const loadTransactions = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setErrorMsg(null);
+      try {
+        const { start_date, end_date } = getDateFilterBounds(timeFilter);
+        const res = await listAdminTransactionsApi({
+          page: 1,
+          limit: 100,
+          status: mapUiStatusToBackendQuery(statusFilter),
+          item_type: mapUiTypeToBackendQuery(typeFilter),
+          start_date,
+          end_date,
+          search: topSearch.trim() || undefined,
+        });
 
-  useEffect(() => {
-    loadData();
-
-    const handleUpdated = () => {
-      loadData();
-    };
-
-    window.addEventListener("inviteu_admin_transactions_updated", handleUpdated);
-    return () => {
-      window.removeEventListener("inviteu_admin_transactions_updated", handleUpdated);
-    };
-  }, []);
-
-  // Handle URL param to open specific transaction modal
-  useEffect(() => {
-    if (targetId && transactions.length > 0) {
-      const found = getAdminTransactionById(targetId);
-      if (found) {
-        setSelectedTransaction(found);
+        const mapped = res.transactions.map(mapDtoToUiRow);
+        setTransactions(mapped);
+        setSummaryCounts({
+          total: res.summary.total_matching,
+          settlement: res.summary.paid_count,
+          pending: res.summary.pending_count,
+          failed: res.summary.failed_or_expired_count,
+        });
+        setLastSyncTime(formatCurrentClock());
+      } catch (err) {
+        setErrorMsg(
+          mapAdminApiError(err, "Gagal memuat data transaksi dari server.")
+        );
+      } finally {
+        if (!silent) setLoading(false);
       }
+    },
+    [statusFilter, typeFilter, timeFilter, topSearch]
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadTransactions(false);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [loadTransactions]);
+
+  // Open detail modal automatically if ?id= or ?order= query param is present
+  useEffect(() => {
+    if (!targetId || transactions.length === 0) return;
+    const found = transactions.find(
+      (t) =>
+        String(t.numericId) === targetId ||
+        t.orderNumber.toLowerCase() === targetId.toLowerCase()
+    );
+    if (found) {
+      setSelectedTransaction(found);
     }
   }, [targetId, transactions]);
 
-  // Metric counts
-  const metrics = useMemo(() => {
-    const total = transactions.length;
-    const settlement = transactions.filter((t) => t.status === "settlement").length;
-    const pending = transactions.filter((t) => t.status === "pending").length;
-    const failed = transactions.filter((t) => t.status === "deny" || t.status === "expire").length;
-    return { total, settlement, pending, failed };
-  }, [transactions]);
-
-  // Filtering
+  // Client-side payment method filter (backend filters status/type/date/search)
   const filteredList = useMemo(() => {
+    if (methodFilter === "all") return transactions;
     return transactions.filter((trx) => {
-      // Type filter
-      if (typeFilter !== "all" && trx.itemType.toLowerCase() !== typeFilter.toLowerCase()) {
-        return false;
-      }
-
-      // Status filter
-      if (statusFilter !== "all" && trx.status.toLowerCase() !== statusFilter.toLowerCase()) {
-        return false;
-      }
-
-      // Method filter
-      if (methodFilter !== "all") {
-        const lowerMethod = trx.metode.toLowerCase();
-        if (methodFilter === "va" && !lowerMethod.includes("virtual account")) return false;
-        if (methodFilter === "qris" && !lowerMethod.includes("qris")) return false;
-        if (methodFilter === "gopay" && !lowerMethod.includes("gopay")) return false;
-        if (methodFilter === "cc" && !lowerMethod.includes("kartu")) return false;
-      }
-
-      // Search query (from filter row or top search)
-      const q = (searchQuery || topSearch).trim().toLowerCase();
-      if (q) {
-        const matchId = trx.id.toLowerCase().includes(q);
-        const matchPartner = trx.partner.toLowerCase().includes(q);
-        const matchEmail = trx.partnerEmail.toLowerCase().includes(q);
-        const matchItem = trx.item.toLowerCase().includes(q);
-        if (!matchId && !matchPartner && !matchEmail && !matchItem) {
-          return false;
-        }
-      }
-
+      const lowerMethod = trx.metode.toLowerCase();
+      if (methodFilter === "va") return lowerMethod.includes("virtual account") || lowerMethod.includes("va");
+      if (methodFilter === "qris") return lowerMethod.includes("qris");
+      if (methodFilter === "gopay") return lowerMethod.includes("gopay");
+      if (methodFilter === "cc") return lowerMethod.includes("kartu") || lowerMethod.includes("credit");
+      if (methodFilter === "midtrans") return lowerMethod.includes("midtrans") || lowerMethod.includes("other");
       return true;
     });
-  }, [transactions, typeFilter, statusFilter, methodFilter, searchQuery, topSearch]);
+  }, [transactions, methodFilter]);
 
-  // Reset page on filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, typeFilter, statusFilter, methodFilter, timeFilter, topSearch]);
+  }, [typeFilter, statusFilter, methodFilter, timeFilter, topSearch]);
 
-  // Pagination slice
   const totalItems = filteredList.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
+  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
   const startIndex = (currentPage - 1) * itemsPerPage;
   const displayedItems = filteredList.slice(startIndex, startIndex + itemsPerPage);
   const startNumber = totalItems > 0 ? startIndex + 1 : 0;
   const endNumber = Math.min(startIndex + itemsPerPage, totalItems);
 
-  // Sync action inside modal or top bar
-  const handleSync = (id?: string) => {
-    const now = new Date();
-    const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")}`;
-    setLastSyncTime(timeStr);
-
-    if (id) {
-      const updated = syncTransactionStatus(id);
-      if (updated) {
-        setSelectedTransaction(updated);
-        showAppToast({
-          title: `Status transaksi ${id} berhasil disinkronkan`,
-          subtitle: `Diperbarui dari Midtrans · ${timeStr}`,
-          variant: "success",
-        });
-      }
-    } else {
-      showAppToast({
-        title: "Semua status transaksi berhasil disinkronkan",
-        subtitle: `Tersinkron dengan Midtrans · ${timeStr}`,
-        variant: "success",
-      });
+  const openDetailModal = async (row: UiTransactionRow) => {
+    setSelectedTransaction(row);
+    setLoadingDetail(true);
+    try {
+      const fresh = await getAdminTransactionByIdApi(row.numericId);
+      setSelectedTransaction(mapDtoToUiRow(fresh));
+    } catch {
+      // Keep row snapshot if detail fetch fails
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
-  // Export to CSV
-  const handleExport = () => {
-    const headers = "Order ID,Partner,Email,Item,Nominal,Metode,Waktu,Status\n";
-    const rows = filteredList
-      .map(
-        (t) =>
-          `"${t.id}","${t.partner}","${t.partnerEmail}","${t.item}","${t.nominal}","${t.metode}","${t.waktu}","${t.status}"`
-      )
-      .join("\n");
-    const blob = new Blob([headers + rows], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `transaction_monitoring_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showAppToast({
-      title: "Data transaksi berhasil diunduh",
-      subtitle: `${filteredList.length} transaksi diexport ke format CSV`,
-      variant: "success",
-    });
+  const handleSync = async (numericId?: number, orderNumber?: string) => {
+    if (isSyncing) return;
+    setIsSyncing(true);
+    try {
+      if (numericId) {
+        const fresh = await getAdminTransactionByIdApi(numericId);
+        const mapped = mapDtoToUiRow(fresh);
+        setSelectedTransaction(mapped);
+        await loadTransactions(true);
+        showAppToast({
+          title: `Status transaksi ${orderNumber || mapped.orderNumber} diperbarui`,
+          subtitle: `Tersinkron dengan server · ${formatCurrentClock()}`,
+          variant: "success",
+        });
+      } else {
+        await loadTransactions(true);
+        showAppToast({
+          title: "Semua status transaksi berhasil disinkronkan",
+          subtitle: `Data terbaru dari server · ${formatCurrentClock()}`,
+          variant: "success",
+        });
+      }
+    } catch (err) {
+      showAppToast({
+        title: "Gagal menyinkronkan status transaksi",
+        subtitle: mapAdminApiError(err, "Periksa koneksi ke server."),
+        variant: "danger",
+      });
+    } finally {
+      setIsSyncing(false);
+    }
   };
+
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const { start_date, end_date } = getDateFilterBounds(timeFilter);
+      const todayISO = toISODateLocal(new Date());
+      await exportAdminTransactionsCsvApi(
+        {
+          status: mapUiStatusToBackendQuery(statusFilter),
+          item_type: mapUiTypeToBackendQuery(typeFilter),
+          start_date,
+          end_date,
+          search: topSearch.trim() || undefined,
+        },
+        `inviteu-transactions-${todayISO}.csv`
+      );
+      showAppToast({
+        title: "Data transaksi berhasil diunduh",
+        subtitle: "File CSV langsung dari backend siap dibuka di Excel / Sheets",
+        variant: "success",
+      });
+    } catch (err) {
+      showAppToast({
+        title: "Gagal mengexport CSV transaksi",
+        subtitle: mapAdminApiError(err, "Terjadi kesalahan saat mengunduh berkas CSV."),
+        variant: "danger",
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const startP = Math.max(1, currentPage - 1);
+    const endP = Math.min(totalPages, startP + 2);
+    for (let p = startP; p <= endP; p++) {
+      pages.push(p);
+    }
+    return pages;
+  }, [currentPage, totalPages]);
 
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto select-none pb-12 text-[#24140b]">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER (Title, Sandbox Pill, Subtitle, Flag, Actions)  */}
+      {/* 1. TOP HEADER                                                  */}
       {/* ============================================================== */}
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 pt-0.5 pb-0.5">
         <div>
@@ -189,27 +406,38 @@ function AdminTransactionsContent() {
           </p>
         </div>
 
-        {/* Right side controls: Export, Sinkronkan status, Search */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-start lg:justify-end">
-          {/* Action buttons: Export, Sinkronkan status */}
           <button
-            onClick={handleExport}
-            className="px-3.5 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors shrink-0"
+            type="button"
+            disabled={isExporting}
+            onClick={() => void handleExport()}
+            className="px-3.5 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
           >
-            Export
+            {isExporting ? "Mengunduh..." : "Export"}
           </button>
 
           <button
-            onClick={() => handleSync()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors shrink-0"
+            type="button"
+            disabled={isSyncing}
+            onClick={() => void handleSync()}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
           >
-            <svg className="w-3.5 h-3.5 text-[#5e544d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            <svg
+              className={`w-3.5 h-3.5 text-[#5e544d] ${isSyncing ? "animate-spin" : ""}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
             </svg>
-            <span>Sinkronkan status</span>
+            <span>{isSyncing ? "Menyinkronkan..." : "Sinkronkan status"}</span>
           </button>
 
-          {/* Search box on the far right */}
           <div className="relative shrink-0">
             <input
               type="text"
@@ -218,58 +446,79 @@ function AdminTransactionsContent() {
               onChange={(e) => setTopSearch(e.target.value)}
               className="w-44 sm:w-56 px-3 py-1.5 pr-8 border border-[#e5e0db] rounded-none bg-white text-xs text-[#24140b] placeholder:text-[#8c827a] focus:outline-none focus:border-[#f5a638]"
             />
-            <svg className="w-3.5 h-3.5 text-[#8c827a] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            <svg
+              className="w-3.5 h-3.5 text-[#8c827a] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
             </svg>
           </div>
         </div>
       </div>
 
+      {/* Error Banner */}
+      {errorMsg && (
+        <div className="bg-[#fef2f2] border border-[#fecaca] rounded-none px-4 py-3 flex items-center justify-between gap-3 text-xs text-[#991b1b]">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void loadTransactions(false)}
+            className="bg-white border border-[#fecaca] px-3 py-1 font-bold text-[#991b1b] hover:bg-[#fee2e2] rounded-none cursor-pointer shrink-0"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
+
       {/* ============================================================== */}
-      {/* 2. 4 METRIC CARDS (Square / rounded-none, border-[#e5e0db])    */}
+      {/* 2. 4 METRIC CARDS                                              */}
       {/* ============================================================== */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {/* Card 1: Total transaksi */}
         <div className="bg-white border border-[#e5e0db] rounded-none p-4">
           <p className="text-xs text-[#5e544d] font-normal">Total transaksi</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {metrics.total}
+            {loading ? "..." : summaryCounts.total}
           </p>
         </div>
 
-        {/* Card 2: Berhasil (settlement) */}
         <div className="bg-white border border-[#e5e0db] rounded-none p-4">
-          <p className="text-xs text-[#5e544d] font-normal">Berhasil (settlement)</p>
+          <p className="text-xs text-[#5e544d] font-normal">
+            Berhasil (settlement)
+          </p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {metrics.settlement}
+            {loading ? "..." : summaryCounts.settlement}
           </p>
         </div>
 
-        {/* Card 3: Menunggu (pending) */}
         <div className="bg-white border border-[#e5e0db] rounded-none p-4">
           <p className="text-xs text-[#5e544d] font-normal">Menunggu (pending)</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {metrics.pending}
+            {loading ? "..." : summaryCounts.pending}
           </p>
         </div>
 
-        {/* Card 4: Tidak berhasil */}
         <div className="bg-white border border-[#e5e0db] rounded-none p-4">
           <p className="text-xs text-[#5e544d] font-normal">Tidak berhasil</p>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight">
-            {metrics.failed}
+            {loading ? "..." : summaryCounts.failed}
           </p>
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 3. TABLE CONTAINER (Filter Row, Table, Pagination Footer)      */}
+      {/* 3. TABLE CONTAINER                                             */}
       {/* ============================================================== */}
       <div className="bg-white border border-[#e5e0db] rounded-none">
         {/* A. FILTER ROW */}
         <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#f0ece7]">
           <div className="flex flex-wrap items-center gap-3">
-            {/* Dropdown: Semua jenis */}
             <div className="relative min-w-[120px]">
               <select
                 value={typeFilter}
@@ -280,12 +529,16 @@ function AdminTransactionsContent() {
                 <option value="package">Package</option>
                 <option value="add-on">Add-on</option>
               </select>
-              <svg className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </div>
 
-            {/* Dropdown: Semua status */}
             <div className="relative min-w-[130px]">
               <select
                 value={statusFilter}
@@ -295,15 +548,19 @@ function AdminTransactionsContent() {
                 <option value="all">Semua status</option>
                 <option value="settlement">Berhasil (settlement)</option>
                 <option value="pending">Menunggu (pending)</option>
-                <option value="deny">Ditolak (deny)</option>
-                <option value="expire">Kedaluwarsa (expire)</option>
+                <option value="deny">Ditolak (failed)</option>
+                <option value="expire">Kedaluwarsa (expired)</option>
               </select>
-              <svg className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </div>
 
-            {/* Dropdown: Semua metode */}
             <div className="relative min-w-[130px]">
               <select
                 value={methodFilter}
@@ -315,34 +572,43 @@ function AdminTransactionsContent() {
                 <option value="qris">QRIS</option>
                 <option value="gopay">GoPay</option>
                 <option value="cc">Kartu kredit</option>
+                <option value="midtrans">Midtrans / Lainnya</option>
               </select>
-              <svg className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </div>
 
-            {/* Dropdown: 30 hari terakhir */}
             <div className="relative min-w-[130px]">
               <select
                 value={timeFilter}
                 onChange={(e) => setTimeFilter(e.target.value)}
                 className="w-full appearance-none px-3 py-2 pr-8 border border-[#e5e0db] rounded-none bg-white text-xs text-[#24140b] focus:outline-none focus:border-[#f5a638] cursor-pointer"
               >
+                <option value="all">Semua waktu</option>
                 <option value="30_days">30 hari terakhir</option>
                 <option value="7_days">7 hari terakhir</option>
                 <option value="today">Hari ini</option>
-                <option value="all">Semua waktu</option>
               </select>
-              <svg className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </div>
           </div>
 
-          {/* Right Indicator: Notifikasi terakhir */}
           <div className="flex items-center gap-1.5 text-xs text-[#5e544d]">
             <span className="w-2 h-2 bg-neutral-900 rounded-none inline-block" />
-            <span>Notifikasi terakhir {lastSyncTime}</span>
+            <span>Sinkron terakhir {lastSyncTime}</span>
           </div>
         </div>
 
@@ -362,7 +628,13 @@ function AdminTransactionsContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f0ece7]">
-              {displayedItems.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center text-xs text-[#8c827a]">
+                    Memuat transaksi dari server...
+                  </td>
+                </tr>
+              ) : displayedItems.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center text-xs text-[#8c827a]">
                     Tidak ada transaksi yang sesuai dengan filter.
@@ -377,40 +649,27 @@ function AdminTransactionsContent() {
 
                   return (
                     <tr
-                      key={trx.id}
+                      key={trx.numericId}
                       className="hover:bg-[#faf8f5] transition-colors"
                     >
-                      {/* Order ID */}
                       <td className="px-4 py-3.5 font-bold text-xs text-[#24140b]">
-                        {trx.id}
+                        {trx.orderNumber}
                       </td>
-
-                      {/* Partner */}
                       <td className="px-4 py-3.5 text-xs text-[#24140b]">
                         {trx.partner}
                       </td>
-
-                      {/* Item */}
                       <td className="px-4 py-3.5 text-xs text-[#24140b]">
                         {trx.item}
                       </td>
-
-                      {/* Nominal */}
                       <td className="px-4 py-3.5 text-xs text-[#24140b]">
                         {trx.nominalFormatted}
                       </td>
-
-                      {/* Metode */}
                       <td className="px-4 py-3.5 text-xs text-[#24140b]">
                         {trx.metode}
                       </td>
-
-                      {/* Waktu */}
                       <td className="px-4 py-3.5 text-xs text-[#24140b]">
                         {trx.waktu}
                       </td>
-
-                      {/* Status Midtrans */}
                       <td className="px-4 py-3.5 text-xs font-medium">
                         {isSettlement && (
                           <div className="inline-flex flex-col items-center">
@@ -441,7 +700,7 @@ function AdminTransactionsContent() {
                               <span>Ditolak</span>
                             </div>
                             <span className="text-[10px] text-[#8c827a] font-normal block">
-                              deny
+                              {trx.rawStatus}
                             </span>
                           </div>
                         )}
@@ -457,12 +716,11 @@ function AdminTransactionsContent() {
                           </div>
                         )}
                       </td>
-
-                      {/* Manage */}
                       <td className="px-4 py-3.5 text-center">
                         <button
-                          onClick={() => setSelectedTransaction(trx)}
-                          className="px-5 py-1 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors"
+                          type="button"
+                          onClick={() => void openDetailModal(trx)}
+                          className="px-5 py-1 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors cursor-pointer"
                         >
                           Detail
                         </button>
@@ -478,71 +736,47 @@ function AdminTransactionsContent() {
         {/* C. PAGINATION FOOTER */}
         <div className="px-4 py-3 flex items-center justify-between border-t border-[#f0ece7] text-xs">
           <p className="text-[#8c827a]">
-            Menampilkan {totalItems === 0 ? "0" : `${startNumber}-${endNumber}`} dari {totalItems}
+            Menampilkan {totalItems === 0 ? "0" : `${startNumber}-${endNumber}`} dari{" "}
+            {totalItems}
           </p>
 
           <div className="flex items-center gap-1">
-            {/* Prev button */}
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage <= 1}
               className={`px-2.5 py-1 border border-[#e5e0db] rounded-none text-xs bg-white ${
                 currentPage <= 1
                   ? "text-neutral-300 cursor-not-allowed"
-                  : "text-[#24140b] hover:bg-neutral-50"
+                  : "text-[#24140b] hover:bg-neutral-50 cursor-pointer"
               }`}
             >
               &lt;
             </button>
 
-            {/* Page 1 */}
-            <button
-              onClick={() => setCurrentPage(1)}
-              className={`px-3 py-1 border rounded-none text-xs font-bold ${
-                currentPage === 1
-                  ? "bg-[#f5a638] text-white border-[#f5a638]"
-                  : "bg-white border-[#e5e0db] text-[#24140b] hover:bg-neutral-50"
-              }`}
-            >
-              1
-            </button>
-
-            {/* Page 2 */}
-            {totalPages >= 2 && (
+            {pageNumbers.map((pageNum) => (
               <button
-                onClick={() => setCurrentPage(2)}
-                className={`px-3 py-1 border rounded-none text-xs ${
-                  currentPage === 2
+                key={pageNum}
+                type="button"
+                onClick={() => setCurrentPage(pageNum)}
+                className={`px-3 py-1 border rounded-none text-xs cursor-pointer ${
+                  currentPage === pageNum
                     ? "bg-[#f5a638] text-white border-[#f5a638] font-bold"
                     : "bg-white border-[#e5e0db] text-[#24140b] hover:bg-neutral-50"
                 }`}
               >
-                2
+                {pageNum}
               </button>
-            )}
+            ))}
 
-            {/* Page 3 */}
-            {totalPages >= 3 && (
-              <button
-                onClick={() => setCurrentPage(3)}
-                className={`px-3 py-1 border rounded-none text-xs ${
-                  currentPage === 3
-                    ? "bg-[#f5a638] text-white border-[#f5a638] font-bold"
-                    : "bg-white border-[#e5e0db] text-[#24140b] hover:bg-neutral-50"
-                }`}
-              >
-                3
-              </button>
-            )}
-
-            {/* Next button */}
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages}
               className={`px-2.5 py-1 border border-[#e5e0db] rounded-none text-xs bg-white ${
                 currentPage >= totalPages
                   ? "text-neutral-300 cursor-not-allowed"
-                  : "text-[#24140b] hover:bg-neutral-50"
+                  : "text-[#24140b] hover:bg-neutral-50 cursor-pointer"
               }`}
             >
               &gt;
@@ -552,88 +786,76 @@ function AdminTransactionsContent() {
       </div>
 
       {/* ============================================================== */}
-      {/* 4. MODAL DETAIL TRANSAKSI (Gambar 1, 2, 3)                     */}
+      {/* 4. MODAL DETAIL TRANSAKSI                                      */}
       {/* ============================================================== */}
       {selectedTransaction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="bg-white border border-[#e5e0db] rounded-none max-w-lg w-full shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
-            {/* Close Button */}
             <button
+              type="button"
               onClick={() => setSelectedTransaction(null)}
-              className="absolute top-5 right-5 text-neutral-400 hover:text-neutral-700"
+              className="absolute top-5 right-5 text-neutral-400 hover:text-neutral-700 cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
 
-            {/* Header: Detail Transaksi ORD-XXXX */}
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold text-[#24140b] tracking-tight">
                 Detail Transaksi
               </h3>
               <span className="text-sm font-bold text-[#24140b]">
-                {selectedTransaction.id}
+                {selectedTransaction.orderNumber}
               </span>
+              {loadingDetail && (
+                <span className="text-[10px] text-[#8c827a]">(memuat...)</span>
+              )}
             </div>
 
-            {/* Key-Value Details */}
             <div className="mt-4 divide-y divide-[#f0ece7] text-xs">
-              {/* Midtrans transaction ID */}
-              <div className="py-2 flex items-center justify-between">
-                <span className="text-[#5e544d]">Midtrans transaction ID</span>
+              <div className="py-2 flex items-center justify-between gap-4">
+                <span className="text-[#5e544d]">Payment Number</span>
                 <span className="font-mono text-[#24140b] text-[11px]">
-                  {selectedTransaction.midtransId}
+                  {selectedTransaction.paymentNumber}
                 </span>
               </div>
 
-              {/* Partner */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Partner</span>
-                <span className="text-[#24140b]">
+                <span className="text-[#24140b] text-right">
                   {selectedTransaction.partner} - {selectedTransaction.partnerEmail}
                 </span>
               </div>
 
-              {/* Item */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Item</span>
-                <span className="text-[#24140b]">{selectedTransaction.item}</span>
+                <span className="text-[#24140b] text-right">
+                  {selectedTransaction.item}
+                </span>
               </div>
 
-              {/* Nominal */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Nominal</span>
                 <span className="font-bold text-[#24140b]">
                   {selectedTransaction.nominalFormatted}
                 </span>
               </div>
 
-              {/* Metode */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Metode</span>
-                <span className="text-[#24140b]">{selectedTransaction.metode}</span>
+                <span className="text-[#24140b]">
+                  {selectedTransaction.metode}
+                </span>
               </div>
 
-              {/* Nomor VA (if exists) */}
-              {selectedTransaction.nomorVa && (
-                <div className="py-2 flex items-center justify-between">
-                  <span className="text-[#5e544d]">Nomor VA</span>
-                  <span className="font-bold text-[#24140b]">
-                    {selectedTransaction.nomorVa}
-                  </span>
-                </div>
-              )}
-
-              {/* Waktu transaksi */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Waktu transaksi</span>
                 <span className="text-[#24140b]">{selectedTransaction.waktu}</span>
               </div>
 
-              {/* Waktu pembayaran (if settlement) */}
               {selectedTransaction.waktuPembayaran && (
-                <div className="py-2 flex items-center justify-between">
+                <div className="py-2 flex items-center justify-between gap-4">
                   <span className="text-[#5e544d]">Waktu pembayaran</span>
                   <span className="text-[#24140b]">
                     {selectedTransaction.waktuPembayaran}
@@ -641,46 +863,16 @@ function AdminTransactionsContent() {
                 </div>
               )}
 
-              {/* Batas pembayaran (if pending) */}
-              {selectedTransaction.batasPembayaran && (
-                <div className="py-2 flex items-center justify-between">
-                  <span className="text-[#5e544d]">Batas pembayaran</span>
-                  <span className="text-[#24140b]">
-                    {selectedTransaction.batasPembayaran}
-                  </span>
-                </div>
-              )}
-
-              {/* Fraud status (if exists) */}
-              {selectedTransaction.fraudStatus && (
-                <div className="py-2 flex items-center justify-between">
-                  <span className="text-[#5e544d]">Fraud status</span>
-                  <span className="text-[#24140b]">
-                    {selectedTransaction.fraudStatus}
-                  </span>
-                </div>
-              )}
-
-              {/* Alasan (if deny) */}
-              {selectedTransaction.alasan && (
-                <div className="py-2 flex items-center justify-between">
-                  <span className="text-[#5e544d]">Alasan</span>
-                  <span className="text-[#24140b]">{selectedTransaction.alasan}</span>
-                </div>
-              )}
-
-              {/* Nomor invoice / receipt (if settlement) */}
-              {selectedTransaction.invoiceReceiptNumber && (
-                <div className="py-2 flex items-center justify-between">
+              {selectedTransaction.invoiceNumber && (
+                <div className="py-2 flex items-center justify-between gap-4">
                   <span className="text-[#5e544d]">Nomor invoice / receipt</span>
                   <span className="text-[#24140b] font-mono text-[11px]">
-                    {selectedTransaction.invoiceReceiptNumber}
+                    {selectedTransaction.invoiceNumber}
                   </span>
                 </div>
               )}
 
-              {/* Status Midtrans */}
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <span className="text-[#5e544d]">Status Midtrans</span>
                 <div>
                   {selectedTransaction.status === "settlement" && (
@@ -695,7 +887,7 @@ function AdminTransactionsContent() {
                   )}
                   {selectedTransaction.status === "deny" && (
                     <span className="px-3 py-0.5 rounded-full text-xs font-semibold bg-[#fee2e2] text-[#b91c1c]">
-                      deny
+                      {selectedTransaction.rawStatus}
                     </span>
                   )}
                   {selectedTransaction.status === "expire" && (
@@ -707,10 +899,10 @@ function AdminTransactionsContent() {
               </div>
             </div>
 
-            {/* Riwayat Notifikasi Midtrans Sub-section */}
+            {/* Riwayat Notifikasi */}
             <div className="mt-4 pt-3 border-t border-[#f0ece7]">
               <h4 className="font-bold text-xs text-[#24140b] mb-2.5">
-                Riwayat notifikasi Midtrans
+                Riwayat status transaksi
               </h4>
               <div className="space-y-2">
                 {selectedTransaction.riwayatNotifikasi.map((notif, idx) => (
@@ -739,34 +931,37 @@ function AdminTransactionsContent() {
 
             {/* Modal Actions */}
             <div className="mt-6 flex items-center justify-between gap-2.5 pt-3 border-t border-[#f0ece7]">
-              {/* Left Button: Cetak / Simpan PDF */}
               <button
+                type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors"
+                className="px-4 py-2 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors cursor-pointer"
               >
                 Cetak / Simpan PDF
               </button>
 
-              {/* Right Buttons: Sinkronkan status, Tutup */}
               <div className="flex items-center gap-2">
-                {/* 
-                  Per Gambar 1 (pending): button is solid dark brown/black.
-                  Per Gambar 2 & 3 (deny & settlement): button is white with border.
-                */}
                 <button
-                  onClick={() => handleSync(selectedTransaction.id)}
-                  className={`px-4 py-2 text-xs font-semibold rounded-none transition-colors ${
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() =>
+                    void handleSync(
+                      selectedTransaction.numericId,
+                      selectedTransaction.orderNumber
+                    )
+                  }
+                  className={`px-4 py-2 text-xs font-semibold rounded-none transition-colors cursor-pointer disabled:opacity-50 ${
                     selectedTransaction.status === "pending"
                       ? "bg-[#2b1810] text-white hover:bg-black"
                       : "bg-white border border-[#e5e0db] text-[#24140b] hover:bg-neutral-50"
                   }`}
                 >
-                  Sinkronkan status
+                  {isSyncing ? "Menyinkronkan..." : "Sinkronkan status"}
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setSelectedTransaction(null)}
-                  className="px-5 py-2 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors"
+                  className="px-5 py-2 bg-white border border-[#e5e0db] text-[#24140b] text-xs font-semibold rounded-none hover:bg-neutral-50 transition-colors cursor-pointer"
                 >
                   Tutup
                 </button>

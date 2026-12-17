@@ -7,6 +7,7 @@ import {
   PACKAGE_CONFIG,
   PartnerInvitation,
 } from "@/context/PartnerContext";
+import { useAuth } from "@/context/AuthContext";
 import PartnerNotificationBell from "./components/PartnerNotificationBell";
 
 const INDONESIAN_MONTHS: Record<string, number> = {
@@ -104,12 +105,17 @@ function getTemplateAccessText(tierNum: 1 | 2 | 3, isEn: boolean): string {
 }
 
 export default function PartnerDashboardPage() {
+  const { user } = useAuth();
   const { activePackage, quotaBalance, invitations, lang, setLang } = usePartner();
   const isEn = lang === "EN";
-  const [partnerName, setPartnerName] = useState("Undiksha Team");
+  const [partnerName, setPartnerName] = useState(user?.name || "Partner InviteU");
 
   useEffect(() => {
     const syncName = () => {
+      if (user?.name && user.name.trim()) {
+        setPartnerName(user.name);
+        return;
+      }
       try {
         const saved = localStorage.getItem("inviteu_partner_name");
         if (saved) setPartnerName(saved);
@@ -120,7 +126,7 @@ export default function PartnerDashboardPage() {
     syncName();
     window.addEventListener("inviteu_profile_updated", syncName);
     return () => window.removeEventListener("inviteu_profile_updated", syncName);
-  }, []);
+  }, [user?.name]);
 
   const todayFormatted = useMemo(() => {
     return new Date().toLocaleDateString(isEn ? "en-US" : "id-ID", {

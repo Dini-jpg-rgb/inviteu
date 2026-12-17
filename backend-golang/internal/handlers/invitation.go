@@ -48,6 +48,14 @@ type CreateEventRequest struct {
 type InvitationTemplateSummary struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	Slug string `json:"slug,omitempty"`
+	Tier *int16 `json:"tier,omitempty"`
+}
+
+type InvitationListRSVPSummary struct {
+	AttendingCount    int64 `json:"attending_count"`
+	NotAttendingCount int64 `json:"not_attending_count"`
+	TotalResponses    int64 `json:"total_responses"`
 }
 
 type InvitationTemplateDetail struct {
@@ -83,14 +91,18 @@ type CreateInvitationResponse struct {
 }
 
 type InvitationListItemResponse struct {
-	ID        int64                     `json:"id"`
-	Title     string                    `json:"title"`
-	Slug      string                    `json:"slug"`
-	Status    string                    `json:"status"`
-	Template  InvitationTemplateSummary `json:"template"`
-	Event     InvitationEventResponse   `json:"event"`
-	CreatedAt time.Time                 `json:"created_at"`
-	UpdatedAt time.Time                 `json:"updated_at"`
+	ID                        int64                     `json:"id"`
+	Title                     string                    `json:"title"`
+	Slug                      string                    `json:"slug"`
+	Status                    string                    `json:"status"`
+	PublishedAt               *time.Time                `json:"published_at,omitempty"`
+	ExpiredAt                 *time.Time                `json:"expired_at,omitempty"`
+	VideoGreetingActive       bool                      `json:"video_greeting_active"`
+	RSVPSummary               InvitationListRSVPSummary `json:"rsvp_summary"`
+	Template                  InvitationTemplateSummary `json:"template"`
+	Event                     InvitationEventResponse   `json:"event"`
+	CreatedAt                 time.Time                 `json:"created_at"`
+	UpdatedAt                 time.Time                 `json:"updated_at"`
 }
 
 type InvitationDetailResponse struct {
@@ -783,9 +795,21 @@ func GetInvitations(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		rows, err := pool.Query(ctx, `
-			SELECT i.id, i.title, i.slug, i.status, i.created_at, i.updated_at,
-			       t.id, t.name,
-			       e.id, e.name, e.date::text, e.start_time::text, e.end_time::text, e.location
+			SELECT i.id, i.title, i.slug, i.status, i.published_at, i.expired_at, i.created_at, i.updated_at,
+			       t.id, t.name, t.slug, t.tier,
+			       e.id, e.name, e.date::text, e.start_time::text, e.end_time::text, e.location,
+			       EXISTS (
+			           SELECT 1
+			           FROM invitation_addon_entitlements iae
+			           JOIN addons a ON a.id = iae.addon_id
+			           WHERE iae.invitation_id = i.id
+			             AND iae.status = 'active'
+			             AND (iae.expires_at IS NULL OR iae.expires_at > CURRENT_TIMESTAMP)
+			             AND (LOWER(a.slug) LIKE '%video%' OR LOWER(a.name) LIKE '%video%')
+			       ) AS video_greeting_active,
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id AND r.attendance_status = 'attending'), 0),
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id AND r.attendance_status = 'not_attending'), 0),
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id), 0)
 			FROM invitations i
 			INNER JOIN templates t ON t.id = i.template_id
 			LEFT JOIN LATERAL (
@@ -826,16 +850,24 @@ func GetInvitations(pool *pgxpool.Pool) gin.HandlerFunc {
 				&inv.Title,
 				&inv.Slug,
 				&inv.Status,
+				&inv.PublishedAt,
+				&inv.ExpiredAt,
 				&inv.CreatedAt,
 				&inv.UpdatedAt,
 				&inv.Template.ID,
 				&inv.Template.Name,
+				&inv.Template.Slug,
+				&inv.Template.Tier,
 				&eventID,
 				&eventName,
 				&eventDateStr,
 				&eventStartTimeStr,
 				&eventEndTimeStr,
 				&eventLocation,
+				&inv.VideoGreetingActive,
+				&inv.RSVPSummary.AttendingCount,
+				&inv.RSVPSummary.NotAttendingCount,
+				&inv.RSVPSummary.TotalResponses,
 			); err != nil {
 				log.Printf("GetInvitations: scan: %v", err)
 				c.JSON(http.StatusInternalServerError, gin.H{

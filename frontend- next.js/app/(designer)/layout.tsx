@@ -11,7 +11,6 @@ import {
   useDesignerTemplates,
 } from "./designer/DesignerTemplatesContext";
 import { normalizeDesignerStatus } from "./designer/components/DesignerStatusTag";
-import GlobalToast from "@/components/ui/GlobalToast";
 import { ConfigProvider, App as AntdApp, Drawer } from "antd";
 
 const designerTheme = {
@@ -368,7 +367,6 @@ function DesignerLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F7F5F2] text-[#24140B]">
-      <GlobalToast />
       {/* Desktop Sidebar (Slim 214px–222px for laptop ergonomics) */}
       <aside className="hidden md:flex w-[214px] xl:w-[222px] shrink-0 h-screen sticky top-0 overflow-y-auto bg-[#3B2314] p-3 flex-col justify-between border-r border-[#2B170B]">
         {sidebarContent}

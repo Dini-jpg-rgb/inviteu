@@ -7,25 +7,27 @@ import { usePartner } from "@/context/PartnerContext";
 import { showAppToast } from "@/components/ui/GlobalToast";
 
 export default function PartnerProfilePage() {
-  const { user, updateUserPassword } = useAuth();
+  const { user, updateUserPassword, updateUserProfile } = useAuth();
   const { getPartnerStatus } = useUserManagement();
   const { lang, setLang } = usePartner();
   const isEn = lang === "EN";
 
   const hasPassword = user ? user.has_password !== false : true;
+  const isGoogleAccount = user?.auth_provider === "google";
   const accountEmail = user?.email || "partner@undiksha.example";
   const currentStatus = getPartnerStatus(accountEmail);
-  const isAccountActive = currentStatus === "active";
+  const isAccountActive = user ? user.status === "active" : currentStatus === "active";
 
   // View vs Edit mode
   const [isEditing, setIsEditing] = useState(false);
 
   // Profil bisnis fields
   const [name, setName] = useState(user?.name || "Undiksha Team");
-  const [whatsapp, setWhatsapp] = useState("0812 3456 7890");
+  const [whatsapp, setWhatsapp] = useState(user?.phone || "");
   const [savedNameSnapshot, setSavedNameSnapshot] = useState(user?.name || "Undiksha Team");
-  const [savedWhatsappSnapshot, setSavedWhatsappSnapshot] = useState("0812 3456 7890");
+  const [savedWhatsappSnapshot, setSavedWhatsappSnapshot] = useState(user?.phone || "");
   const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Ubah / Buat kata sandi fields
   const [currentPassword, setCurrentPassword] = useState("");
@@ -35,24 +37,37 @@ export default function PartnerProfilePage() {
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const savedName = localStorage.getItem("inviteu_partner_name");
-      if (user?.auth_provider === "google" && user?.name) {
-        setName(user.name);
-        setSavedNameSnapshot(user.name);
-      } else if (savedName) {
-        setName(savedName);
-        setSavedNameSnapshot(savedName);
+    if (user?.name) {
+      setName(user.name);
+      setSavedNameSnapshot(user.name);
+    } else {
+      try {
+        const savedName = localStorage.getItem("inviteu_partner_name");
+        if (savedName) {
+          setName(savedName);
+          setSavedNameSnapshot(savedName);
+        }
+      } catch {
+        // ignore
       }
-      const savedPhone = localStorage.getItem("inviteu_partner_phone");
-      if (savedPhone) {
-        setWhatsapp(savedPhone);
-        setSavedWhatsappSnapshot(savedPhone);
-      }
-    } catch {
-      // ignore
     }
-  }, [user?.auth_provider, user?.name]);
+
+    if (user?.phone !== undefined) {
+      const nextPhone = user.phone || "";
+      setWhatsapp(nextPhone);
+      setSavedWhatsappSnapshot(nextPhone);
+    } else {
+      try {
+        const savedPhone = localStorage.getItem("inviteu_partner_phone");
+        if (savedPhone) {
+          setWhatsapp(savedPhone);
+          setSavedWhatsappSnapshot(savedPhone);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [user?.name, user?.phone]);
 
   const handleStartEdit = () => {
     setSavedNameSnapshot(name);
@@ -71,18 +86,28 @@ export default function PartnerProfilePage() {
     setIsEditing(false);
   };
 
-  const handleSaveBusinessProfile = (e: React.FormEvent) => {
+  const handleSaveBusinessProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isEditing) return;
-    const savedName = name.trim() || "Undiksha Team";
-    const savedWa = whatsapp.trim() || "0812 3456 7890";
-    try {
-      localStorage.setItem("inviteu_partner_name", savedName);
-      localStorage.setItem("inviteu_partner_phone", savedWa);
-      window.dispatchEvent(new Event("inviteu_profile_updated"));
-    } catch {
-      // ignore
+    if (!isEditing || isSavingProfile) return;
+    const savedName = name.trim() || user?.name || "Partner InviteU";
+    const savedWa = whatsapp.trim();
+
+    setIsSavingProfile(true);
+    const res = await updateUserProfile({
+      name: savedName,
+      phone: savedWa,
+    });
+    setIsSavingProfile(false);
+
+    if (!res.success) {
+      showAppToast({
+        title: isEn ? "Failed to update profile" : "Gagal memperbarui profil",
+        subtitle: res.message,
+        variant: "warning",
+      });
+      return;
     }
+
     setName(savedName);
     setWhatsapp(savedWa);
     setSavedNameSnapshot(savedName);
@@ -97,7 +122,7 @@ export default function PartnerProfilePage() {
       title: isEn
         ? "Profile changes saved"
         : "Perubahan profil berhasil disimpan",
-      subtitle: `${savedName} · ${savedWa}`,
+      subtitle: savedWa ? `${savedName} · ${savedWa}` : savedName,
       variant: "success",
     });
     setTimeout(() => setProfileFeedback(null), 3000);
@@ -353,7 +378,8 @@ export default function PartnerProfilePage() {
             )}
           </form>
 
-          {/* Card 2: Buat / Ubah kata sandi */}
+          {/* Card 2: Buat / Ubah kata sandi (disembunyikan untuk akun Google) */}
+          {!isGoogleAccount && (
           <form
             onSubmit={handleChangePassword}
             className="bg-white rounded-[4px] border border-[#ece4da] p-5 sm:p-6"
@@ -516,6 +542,7 @@ export default function PartnerProfilePage() {
               </div>
             )}
           </form>
+          )}
         </div>
 
         {/* RIGHT COLUMN (4 cols): Status akun */}

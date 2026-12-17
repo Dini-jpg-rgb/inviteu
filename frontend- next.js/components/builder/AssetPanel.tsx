@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AppstoreOutlined,
   BookOutlined,
@@ -59,6 +59,19 @@ import {
   validateBuilderAsset,
 } from "./assets";
 import styles from "./AssetPanel.module.css";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  BackendAddon,
+  fetchActiveAddons,
+  findActiveAddonBySlug,
+  isAddonEnabledForDesigner,
+  isWidgetEnabledForDesigner,
+} from "@/lib/widgets-addons-api";
+import {
+  WidgetItemData,
+  getWidgetsFromStorage,
+} from "@/app/(admin)/admin/widgets/data";
 
 const { Dragger } = Upload;
 const { Text } = Typography;
@@ -299,6 +312,55 @@ export function AssetPanel(props: AssetPanelProps) {
   >([]);
   const [selectedFolder, setSelectedFolder] = useState<string>("all");
   const customFolders = ["Pernikahan", "Venue", "Dekorasi"];
+  const [backendAddons, setBackendAddons] = useState<BackendAddon[] | null>(null);
+  const [adminWidgets, setAdminWidgets] = useState<WidgetItemData[]>(() =>
+    getWidgetsFromStorage()
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    const syncLocal = () => {
+      setAdminWidgets(getWidgetsFromStorage());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "inviteu_admin_widgets_exact_v6") {
+        syncLocal();
+      }
+      if (!e.key || e.key === "inviteu_admin_addons_exact_v2") {
+        loadRemote();
+      }
+    };
+
+    const loadRemote = () => {
+      fetchActiveAddons(controller.signal)
+        .then((addons) => {
+          if (active) setBackendAddons(addons);
+        })
+        .catch((err) => {
+          if (!active || controller.signal.aborted) return;
+          showAppToast({
+            title: "Gagal memuat add-on aktif dari server",
+            subtitle: err instanceof ApiError ? err.message : undefined,
+            variant: "danger",
+          });
+        });
+    };
+
+    syncLocal();
+    loadRemote();
+    window.addEventListener("inviteu_admin_widgets_updated", syncLocal);
+    window.addEventListener("inviteu_admin_addons_updated", loadRemote);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener("inviteu_admin_widgets_updated", syncLocal);
+      window.removeEventListener("inviteu_admin_addons_updated", loadRemote);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
 
   const selectedAsset = assets.find((asset) => asset.id === selectedAssetId);
   const filteredAssets = useMemo(() => {
@@ -525,14 +587,37 @@ export function AssetPanel(props: AssetPanelProps) {
   }));
 
   const categoryAssets = categoryOptions(category);
-  const visibleOptions = categoryAssets.filter((option) => {
-    const query = search.trim().toLowerCase();
-    return (
-      !query ||
-      option.label.toLowerCase().includes(query) ||
-      option.description.toLowerCase().includes(query)
-    );
-  });
+  const visibleOptions = categoryAssets
+    .filter((option) => {
+      if (category === "widgets") {
+        if (option.action === "video_greeting") {
+          if (!isAddonEnabledForDesigner("video-greeting", backendAddons)) {
+            return false;
+          }
+        } else if (!isWidgetEnabledForDesigner(option.action, adminWidgets)) {
+          return false;
+        }
+      }
+      const query = search.trim().toLowerCase();
+      return (
+        !query ||
+        option.label.toLowerCase().includes(query) ||
+        option.description.toLowerCase().includes(query)
+      );
+    })
+    .map((option) => {
+      if (category === "widgets" && option.action === "video_greeting" && backendAddons) {
+        const remote = findActiveAddonBySlug(backendAddons, "video-greeting");
+        if (remote) {
+          return {
+            ...option,
+            label: `${remote.name} (Add-on)`,
+            description: remote.description?.trim() || option.description,
+          };
+        }
+      }
+      return option;
+    });
 
   const canUseAsset = (asset: BuilderAsset) =>
     !isReadOnly &&

@@ -4,15 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePartner } from "@/context/PartnerContext";
 import {
-  AdminTemplateItem,
-  INITIAL_ADMIN_TEMPLATES,
-  getAdminTemplates,
-} from "../../../(admin)/admin/templates/data";
-import {
-  INITIAL_PACKAGE_ITEMS,
-  PACKAGES_STORAGE_KEY,
-  PackageItemData,
-  getPackagesFromStorage,
+  formatAllowedTiersBullet,
+  PackageTierCode,
 } from "../../../(admin)/admin/packages/data";
 
 type NotificationCategory =
@@ -34,25 +27,26 @@ interface PartnerNotificationItem {
   sortTimestamp: number;
 }
 
+interface PackageSnapshotEntry {
+  name: string;
+  price: string;
+  quota: number;
+  status: string;
+  tiers: string;
+}
+
+interface PackageUpdateEvent {
+  id: string;
+  pkgName: string;
+  summaryID: string;
+  summaryEN: string;
+  timestamp: number;
+}
+
 const READ_STORAGE_KEY = "inviteu_partner_notif_read_ids_v2";
 const TIMESTAMP_STORAGE_KEY = "inviteu_partner_notif_ts_v1";
-const ADMIN_TEMPLATES_STORAGE_KEY = "inviteu_admin_templates_exact_v12";
-
-// Fixed older baseline timestamps for built-in default sample items
-// so any newly triggered real event (Date.now()) ALWAYS appears at #1 on top.
-const DEFAULT_BASELINE_TIMESTAMPS: Record<string, number> = {
-  "inv-exp-INV-2026-12-002": new Date("2026-12-04T09:00:00").getTime(),
-  "pkg-upd-example-price-pro": new Date("2026-12-04T08:00:00").getTime(),
-  "tpl-acc-template-4-v1": new Date("2026-11-08T10:00:00").getTime(),
-  "pkg-paid-REC-2026-12-001": new Date("2026-12-02T10:00:00").getTime(),
-  "pkg-upd-example-quota-medium": new Date("2026-11-03T09:05:00").getTime(),
-};
-
-function mapTemplateTierLabel(tier: AdminTemplateItem["tier"]): string {
-  if (tier === "Pro") return "Tier 3";
-  if (tier === "Medium") return "Tier 2";
-  return "Tier 1";
-}
+const PKG_SNAPSHOT_STORAGE_KEY = "inviteu_partner_pkg_snapshot_v1";
+const PKG_EVENTS_STORAGE_KEY = "inviteu_partner_pkg_events_v1";
 
 function isSameIsoToday(isoDate?: string): boolean {
   if (!isoDate) return false;
@@ -71,17 +65,12 @@ function parseIsoTimestamp(isoDate?: string, fallbackTs = 0): number {
 
 export default function PartnerNotificationBell() {
   const router = useRouter();
-  const { invoices, lang } = usePartner();
+  const { invoices, backendPackages, backendTemplates, lang } = usePartner();
   const isEn = lang === "EN";
 
   const [isOpen, setIsOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [adminTemplates, setAdminTemplates] = useState<AdminTemplateItem[]>(
-    INITIAL_ADMIN_TEMPLATES
-  );
-  const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
-    INITIAL_PACKAGE_ITEMS
-  );
+  const [packageEvents, setPackageEvents] = useState<PackageUpdateEvent[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [hasLoadedReadState, setHasLoadedReadState] = useState(false);
   const [seenTimestamps, setSeenTimestamps] = useState<Record<string, number>>(
@@ -90,7 +79,7 @@ export default function PartnerNotificationBell() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Sync read IDs & seen timestamps from localStorage
+  // Sync read IDs, timestamps & persisted DB package change events
   useEffect(() => {
     try {
       const saved = localStorage.getItem(READ_STORAGE_KEY);
@@ -107,6 +96,13 @@ export default function PartnerNotificationBell() {
           setSeenTimestamps(parsedTs as Record<string, number>);
         }
       }
+      const savedEvents = localStorage.getItem(PKG_EVENTS_STORAGE_KEY);
+      if (savedEvents) {
+        const parsedEvents = JSON.parse(savedEvents);
+        if (Array.isArray(parsedEvents)) {
+          setPackageEvents(parsedEvents as PackageUpdateEvent[]);
+        }
+      }
     } catch {
       // ignore
     } finally {
@@ -114,36 +110,85 @@ export default function PartnerNotificationBell() {
     }
   }, []);
 
-  // Sync Admin approved templates & Admin package updates (live + cross-tab)
+  // Detect live changes on backendPackages (price, quota, status, tiers) from DB
   useEffect(() => {
-    const syncTemplates = () => {
-      setAdminTemplates(getAdminTemplates());
-    };
-    const syncPackages = () => {
-      setAdminPackages(getPackagesFromStorage());
-    };
+    if (!hasLoadedReadState || backendPackages.length === 0) return;
+    try {
+      const currentSnap: Record<string, PackageSnapshotEntry> = {};
+      backendPackages.forEach((bp) => {
+        currentSnap[String(bp.id)] = {
+          name: bp.name,
+          price: String(Math.round(parseFloat(bp.price || "0") || 0)),
+          quota: Number(bp.invitation_quota) || 0,
+          status: bp.status || "active",
+          tiers: (bp.allowed_template_tiers || []).slice().sort().join(","),
+        };
+      });
 
-    syncTemplates();
-    syncPackages();
-
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === ADMIN_TEMPLATES_STORAGE_KEY) {
-        syncTemplates();
+      const prevRaw = localStorage.getItem(PKG_SNAPSHOT_STORAGE_KEY);
+      if (!prevRaw) {
+        localStorage.setItem(PKG_SNAPSHOT_STORAGE_KEY, JSON.stringify(currentSnap));
+        return;
       }
-      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
-        syncPackages();
-      }
-    };
 
-    window.addEventListener("inviteu_admin_templates_updated", syncTemplates);
-    window.addEventListener("inviteu_admin_packages_updated", syncPackages);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener("inviteu_admin_templates_updated", syncTemplates);
-      window.removeEventListener("inviteu_admin_packages_updated", syncPackages);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, []);
+      const prevSnap = JSON.parse(prevRaw) as Record<string, PackageSnapshotEntry>;
+      const detected: PackageUpdateEvent[] = [];
+      const now = Date.now();
+
+      backendPackages.forEach((bp, idx) => {
+        const key = String(bp.id);
+        const prev = prevSnap[key];
+        const curr = currentSnap[key];
+        if (!prev || !curr) return;
+        const changesID: string[] = [];
+        const changesEN: string[] = [];
+        if (prev.price !== curr.price) {
+          const priceStr = `Rp ${Number(curr.price).toLocaleString("id-ID")}`;
+          changesID.push(`harga menjadi ${priceStr}`);
+          changesEN.push(`price updated to ${priceStr}`);
+        }
+        if (prev.quota !== curr.quota) {
+          changesID.push(`kuota menjadi ${curr.quota}`);
+          changesEN.push(`quota updated to ${curr.quota}`);
+        }
+        if (prev.tiers !== curr.tiers) {
+          changesID.push("akses tier template diperbarui");
+          changesEN.push("template tier access updated");
+        }
+        if (prev.status !== curr.status) {
+          changesID.push(curr.status === "inactive" ? "dinonaktifkan" : "diaktifkan kembali");
+          changesEN.push(curr.status === "inactive" ? "deactivated" : "reactivated");
+        }
+        if (changesID.length > 0) {
+          detected.push({
+            id: `pkg-upd-db-${bp.id}-${curr.price}-${curr.quota}-${curr.status}-${curr.tiers}`,
+            pkgName: bp.name,
+            summaryID: `Admin memperbarui ${bp.name}: ${changesID.join(", ")}.`,
+            summaryEN: `Admin updated ${bp.name}: ${changesEN.join(", ")}.`,
+            timestamp: now - idx,
+          });
+        }
+      });
+
+      localStorage.setItem(PKG_SNAPSHOT_STORAGE_KEY, JSON.stringify(currentSnap));
+      if (detected.length > 0) {
+        setPackageEvents((prevEvents) => {
+          const existingIds = new Set(prevEvents.map((e) => e.id));
+          const fresh = detected.filter((d) => !existingIds.has(d.id));
+          if (fresh.length === 0) return prevEvents;
+          const next = [...fresh, ...prevEvents].slice(0, 10);
+          try {
+            localStorage.setItem(PKG_EVENTS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, [backendPackages, hasLoadedReadState]);
 
   // Close popover on click outside or Escape
   useEffect(() => {
@@ -176,11 +221,10 @@ export default function PartnerNotificationBell() {
     const resolveTs = (id: string, explicitTs?: number, fallbackTs = 0): number => {
       if (explicitTs && explicitTs > 0) return explicitTs;
       if (seenTimestamps[id]) return seenTimestamps[id];
-      if (DEFAULT_BASELINE_TIMESTAMPS[id]) return DEFAULT_BASELINE_TIMESTAMPS[id];
       return fallbackTs;
     };
 
-    // 1. Invoice yang segera expired (unpaid invoices)
+    // 1. Invoice yang segera expired (unpaid invoices from DB)
     const unpaidInvoices = invoices.filter((inv) => inv.status === "unpaid");
     unpaidInvoices.forEach((inv, idx) => {
       const id = `inv-exp-${inv.id}`;
@@ -190,7 +234,7 @@ export default function PartnerNotificationBell() {
         undefined,
         isToday
           ? Date.now() - idx * 10
-          : parseIsoTimestamp(inv.isoDate, new Date("2026-12-04T09:00:00").getTime() - idx * 1000)
+          : parseIsoTimestamp(inv.isoDate, Date.now() - 86400000 - idx * 1000)
       );
       items.push({
         id,
@@ -214,108 +258,66 @@ export default function PartnerNotificationBell() {
       });
     });
 
-    // 2. Perubahan informasi package oleh Admin (live edit + 2 contoh berbeda)
-    const liveEditedPackages = adminPackages.filter(
-      (pkg) =>
-        pkg.updatedAt.toLowerCase().includes("baru saja") ||
-        pkg.updatedAt.toLowerCase().includes("hari ini")
-    );
-
-    liveEditedPackages.forEach((pkg) => {
-      const latestEntry = pkg.history?.[0];
-      const historySignature =
-        latestEntry?.title || `${pkg.priceText}-${pkg.quota}-${pkg.tierCode}`;
-      const id = `pkg-upd-live-${pkg.id}-${historySignature}`;
-      const ts = resolveTs(id, pkg.updatedTimestamp, Date.now());
+    // 2. Perubahan informasi package oleh Admin dari DB snapshot diff
+    packageEvents.forEach((evt) => {
       items.push({
-        id,
+        id: evt.id,
         category: "package_updated",
         group: "today",
         title: isEn
-          ? `Package ${pkg.name} updated by Admin`
-          : `Info Package ${pkg.name} diperbarui Admin`,
+          ? `Package ${evt.pkgName} updated by Admin`
+          : `Info Package ${evt.pkgName} diperbarui Admin`,
         badge: isEn ? "Updated" : "Pembaruan",
-        subtitle: latestEntry?.title
-          ? `${latestEntry.title}. ${
-              isEn
-                ? "Applies to upcoming purchases."
-                : "Berlaku untuk pembelian berikutnya."
-            }`
-          : isEn
-          ? `${pkg.tierCode} · ${pkg.priceText} · ${pkg.quota} publish quota.`
-          : `${pkg.tierCode} · ${pkg.priceText} · ${pkg.quota} quota publish.`,
+        subtitle: isEn ? evt.summaryEN : evt.summaryID,
         timeText: isEn ? "Just now" : "Baru saja",
         href: "/packages",
         defaultUnread: true,
-        sortTimestamp: ts,
+        sortTimestamp: resolveTs(evt.id, evt.timestamp, evt.timestamp),
       });
     });
 
-    // 2 contoh berbeda notifikasi perubahan informasi package dari Admin
-    const proPkg =
-      adminPackages.find((p) => p.id === "pro") || INITIAL_PACKAGE_ITEMS[2];
-    const mediumPkg =
-      adminPackages.find((p) => p.id === "medium") || INITIAL_PACKAGE_ITEMS[1];
+    // Ringkasan info paket aktif terbaru langsung dari DB (maks 2 item bila belum ada event edit)
+    if (packageEvents.length === 0 && backendPackages.length > 0) {
+      backendPackages.slice(0, 2).forEach((bp, idx) => {
+        const numericPrice = Math.round(parseFloat(bp.price || "0") || 0);
+        const priceText = `Rp ${numericPrice.toLocaleString("id-ID")}`;
+        const tierCodes: PackageTierCode[] = (bp.allowed_template_tiers || []).map((t) =>
+          t === 3 ? "Tier 3" : t === 2 ? "Tier 2" : "Tier 1"
+        );
+        const accessText =
+          tierCodes.length > 0
+            ? formatAllowedTiersBullet(tierCodes, isEn)
+            : "Tier 1";
+        const id = `pkg-db-info-${bp.id}`;
+        items.push({
+          id,
+          category: "package_updated",
+          group: idx === 0 ? "today" : "earlier",
+          title: isEn
+            ? `Package ${bp.name} (${bp.status === "inactive" ? "Inactive" : "Available"})`
+            : `Info Package ${bp.name} (${bp.status === "inactive" ? "Nonaktif" : "Aktif"})`,
+          badge: isEn ? "Package info" : "Info package",
+          subtitle: isEn
+            ? `${priceText} · ${bp.invitation_quota} publish quota · ${accessText}.`
+            : `${priceText} · ${bp.invitation_quota} quota publish · ${accessText}.`,
+          timeText: isEn ? "Synced" : "Sinkron DB",
+          href: "/packages",
+          defaultUnread: false,
+          sortTimestamp: resolveTs(id, undefined, Date.now() - (idx + 2) * 3600000),
+        });
+      });
+    }
 
-    items.push({
-      id: "pkg-upd-example-price-pro",
-      category: "package_updated",
-      group: "today",
-      title: isEn
-        ? `Package ${proPkg.name} price updated`
-        : `Perubahan harga Package ${proPkg.name}`,
-      badge: isEn ? "Package info" : "Info package",
-      subtitle: isEn
-        ? `Admin updated ${proPkg.name} (${proPkg.tierCode}) price to ${proPkg.priceText}. Applies to upcoming purchases.`
-        : `Admin menyesuaikan harga Package ${proPkg.name} (${proPkg.tierCode}) menjadi ${proPkg.priceText}. Berlaku untuk pembelian berikutnya.`,
-      timeText: isEn ? "2 hours ago" : "2 jam lalu",
-      href: "/packages",
-      defaultUnread: true,
-      sortTimestamp: resolveTs("pkg-upd-example-price-pro"),
-    });
-
-    items.push({
-      id: "pkg-upd-example-quota-medium",
-      category: "package_updated",
-      group: "earlier",
-      title: isEn
-        ? `Package ${mediumPkg.name} quota & tier updated`
-        : `Pembaruan kuota & akses Package ${mediumPkg.name}`,
-      badge: isEn ? "Package info" : "Info package",
-      subtitle: isEn
-        ? `Admin updated ${mediumPkg.name} to ${mediumPkg.quota} publish quota with ${mediumPkg.accessLevelSubtitle}.`
-        : `Admin memperbarui kuota Package ${mediumPkg.name} menjadi ${mediumPkg.quota} quota publish dengan akses ${mediumPkg.accessLevelSubtitle}.`,
-      timeText: "3 Nov 2026",
-      href: "/packages",
-      defaultUnread: false,
-      sortTimestamp: resolveTs("pkg-upd-example-quota-medium"),
-    });
-
-    // 3. Template baru dari designer yang sudah di-ACC admin (status === "published")
-    const publishedTemplates = adminTemplates.filter(
-      (tpl) => tpl.status === "published"
-    );
-    const hasApprovedToday = publishedTemplates.some(
-      (t) =>
-        t.updatedAt.toLowerCase().includes("hari ini") ||
-        t.updatedAt.toLowerCase().includes("baru saja")
-    );
-
-    publishedTemplates.forEach((tpl, idx) => {
-      const approvedToday =
-        tpl.updatedAt.toLowerCase().includes("hari ini") ||
-        tpl.updatedAt.toLowerCase().includes("baru saja");
-      const tierLabel = mapTemplateTierLabel(tpl.tier);
-      const displayName = tpl.fullName || tpl.name;
-      const isHighlightedToday =
-        approvedToday || (!hasApprovedToday && idx === 0);
-      const id = `tpl-acc-${tpl.id}-${tpl.version}`;
+    // 3. Template published terbaru dari database (GET /api/v1/templates)
+    backendTemplates.slice(0, 5).forEach((tpl, idx) => {
+      const tierLabel =
+        tpl.tier === 3 ? "Tier 3" : tpl.tier === 2 ? "Tier 2" : "Tier 1";
+      const id = `tpl-db-${tpl.id}`;
+      const isHighlightedToday = idx === 0;
       const ts = resolveTs(
         id,
-        tpl.updatedTimestamp,
-        approvedToday
-          ? Date.now()
-          : new Date("2026-11-08T10:00:00").getTime() - idx * 86400000
+        undefined,
+        Date.now() - (idx + 1) * 7200000
       );
 
       items.push({
@@ -323,19 +325,15 @@ export default function PartnerNotificationBell() {
         category: "template_approved",
         group: isHighlightedToday ? "today" : "earlier",
         title: isEn
-          ? `New template approved: ${displayName}`
-          : `Template baru: ${displayName}`,
-        badge: approvedToday ? (isEn ? "New" : "Baru") : tierLabel,
+          ? `Available template: ${tpl.name}`
+          : `Template tersedia: ${tpl.name}`,
+        badge: tierLabel,
         subtitle: isEn
-          ? `By ${tpl.designer} (${tierLabel}) has been approved by Admin and is ready to use.`
-          : `Karya ${tpl.designer} (${tierLabel}) telah di-ACC Admin dan siap digunakan.`,
-        timeText: approvedToday
-          ? isEn
-            ? "Just approved"
-            : "Baru disetujui"
-          : tpl.updatedAt,
+          ? `${tpl.category?.name || "Wedding"} · ${tpl.style || "Modern"} (${tierLabel}) is ready to use.`
+          : `${tpl.category?.name || "Wedding"} · ${tpl.style || "Modern"} (${tierLabel}) siap digunakan.`,
+        timeText: tierLabel,
         href: "/templates",
-        defaultUnread: isHighlightedToday,
+        defaultUnread: false,
         sortTimestamp: ts,
       });
     });
@@ -352,7 +350,7 @@ export default function PartnerNotificationBell() {
         undefined,
         boughtToday
           ? Date.now() - idx * 10
-          : parseIsoTimestamp(rec.isoDate, new Date("2026-12-02T10:00:00").getTime() - idx * 1000)
+          : parseIsoTimestamp(rec.isoDate, Date.now() - 86400000 - idx * 1000)
       );
       items.push({
         id,
@@ -382,7 +380,7 @@ export default function PartnerNotificationBell() {
       .sort((a, b) => b.sortTimestamp - a.sortTimestamp);
 
     return [...todaySorted, ...earlierSorted];
-  }, [invoices, adminTemplates, adminPackages, seenTimestamps, isEn]);
+  }, [invoices, backendPackages, backendTemplates, packageEvents, seenTimestamps, isEn]);
 
   // Persist timestamp for any brand-new notification so its exact arrival order stays stable
   useEffect(() => {
@@ -390,7 +388,7 @@ export default function PartnerNotificationBell() {
     let changed = false;
     const nextMap = { ...seenTimestamps };
     rawNotifications.forEach((item) => {
-      if (!nextMap[item.id] && !DEFAULT_BASELINE_TIMESTAMPS[item.id]) {
+      if (!nextMap[item.id]) {
         nextMap[item.id] = item.sortTimestamp || Date.now();
         changed = true;
       }

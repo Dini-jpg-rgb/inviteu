@@ -7,7 +7,7 @@ import (
 
 const (
 	corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-	corsAllowedHeaders = "Authorization, Content-Type, Accept, Origin, X-Requested-With, Range, If-None-Match"
+	corsAllowedHeaders = "Authorization, Content-Type, Accept, Origin, X-Requested-With, Range, If-None-Match, Idempotency-Key"
 	corsExposedHeaders = "Content-Disposition, Content-Length, Content-Range, Accept-Ranges, ETag"
 	corsMaxAgeSeconds  = "600"
 )

@@ -6,11 +6,10 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { PartnerProvider } from "@/context/PartnerContext";
-import GlobalToast from "@/components/ui/GlobalToast";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
   const [adminProfile, setAdminProfile] = React.useState({
     name: "Admin InviteU",
@@ -25,19 +24,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const savedRole = localStorage.getItem("inviteu_admin_role");
         const savedPhoto = localStorage.getItem("inviteu_admin_photo");
         setAdminProfile({
-          name: savedName || "Admin InviteU",
-          role: savedRole || "Administrator",
+          name: user?.name || savedName || "Admin InviteU",
+          role: savedRole || user?.email || "Administrator",
           photo: savedPhoto || null,
         });
       } catch {
-        // ignore
+        setAdminProfile({
+          name: user?.name || "Admin InviteU",
+          role: user?.email || "Administrator",
+          photo: null,
+        });
       }
     };
 
     loadProfile();
     window.addEventListener("inviteu_admin_profile_updated", loadProfile);
     return () => window.removeEventListener("inviteu_admin_profile_updated", loadProfile);
-  }, []);
+  }, [user?.name, user?.email]);
 
   // Menu Utama Admin persis sesuai contoh gambar
   const navigation = [
@@ -122,7 +125,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <PartnerProvider>
-      <GlobalToast />
       <div className="flex h-screen overflow-hidden bg-[#f6efe6] text-zinc-900 selection:bg-[#2d1b11] selection:text-white">
         {/* Left Sidebar Espresso Brown - Ramping & Proporsional Sesuai Contoh Gambar */}
         <aside className="w-[220px] shrink-0 h-screen sticky top-0 overflow-y-auto bg-[#24140b] text-[#e3d1c4] p-4 flex flex-col justify-between border-r border-[#3a2012] select-none no-scrollbar">

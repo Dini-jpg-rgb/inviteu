@@ -8,7 +8,6 @@ import {
   PackageId,
   getResolvedPackageConfig,
 } from "@/context/PartnerContext";
-import { PACKAGES_STORAGE_KEY } from "../../../(admin)/admin/packages/data";
 
 interface WidgetItem {
   name: string;
@@ -42,30 +41,38 @@ function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pkgParam = (searchParams.get("pkg") as PackageId) || "medium";
+  const backendPkgIdParam = searchParams.get("backendPkgId");
+  const explicitBackendPkgId = backendPkgIdParam ? Number(backendPkgIdParam) : undefined;
 
-  const { activePackage } = usePartner();
+  const { activePackage, backendPackages, getBackendPackageForId } = usePartner();
+  const backendPkg =
+    (explicitBackendPkgId
+      ? backendPackages.find((p) => p.id === explicitBackendPkgId)
+      : undefined) || getBackendPackageForId(pkgParam);
 
   const [resolvedPkg, setResolvedPkg] = useState(() =>
     getResolvedPackageConfig(pkgParam)
   );
 
   useEffect(() => {
-    const syncPkg = () => {
-      setResolvedPkg(getResolvedPackageConfig(pkgParam));
-    };
-    syncPkg();
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
-        syncPkg();
-      }
-    };
-    window.addEventListener("inviteu_admin_packages_updated", syncPkg);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener("inviteu_admin_packages_updated", syncPkg);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, [pkgParam]);
+    const base = getResolvedPackageConfig(pkgParam);
+    if (backendPkg) {
+      const numericPrice = Math.round(parseFloat(backendPkg.price || "0") || 0);
+      const cleanName = backendPkg.name.trim();
+      const shortName = cleanName.replace(/^Paket\s+/i, "") || cleanName;
+      const quota = Number(backendPkg.invitation_quota) || 0;
+      setResolvedPkg({
+        ...base,
+        name: cleanName,
+        shortName,
+        quota,
+        numericPrice,
+        price: `Rp ${numericPrice.toLocaleString("id-ID")}`,
+      });
+    } else {
+      setResolvedPkg(base);
+    }
+  }, [pkgParam, backendPkg]);
 
   const selectedPkg = {
     title: `Package ${resolvedPkg.shortName}`,
