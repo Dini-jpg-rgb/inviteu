@@ -411,6 +411,7 @@ export default function InvitationManageGuestsPage() {
               );
             },
             onPending: () => {
+              void verifyOrderPayment(session.orderId).catch(() => {});
               showToast(
                 isEn ? "Awaiting payment" : "Menunggu pembayaran add-on",
                 isEn
@@ -425,6 +426,9 @@ export default function InvitationManageGuestsPage() {
                 isEn ? "Please try again" : "Silakan coba kembali",
                 "warning"
               );
+            },
+            onClose: () => {
+              void verifyOrderPayment(session.orderId).catch(() => {});
             },
           });
         } else if (session.checkoutUrl) {

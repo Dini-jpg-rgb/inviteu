@@ -68,17 +68,32 @@ function formatPaymentMethod(tx: AdminTransactionDTO): string {
   const provider = tx.payment?.payment_provider?.trim();
   if (!method && !provider) return "-";
   const normalized = (method || "").toLowerCase();
-  let label = method || "-";
-  if (normalized === "qris") label = "QRIS";
-  else if (normalized === "gopay") label = "GoPay";
-  else if (normalized === "bank_transfer" || normalized === "va") label = "Virtual Account";
-  else if (normalized === "credit_card") label = "Kartu Kredit";
-  else if (normalized === "manual") label = "Manual";
-
-  if (provider && provider.toLowerCase() !== label.toLowerCase()) {
-    return `${label} (${provider.toUpperCase()})`;
+  if (!normalized || normalized === "other") {
+    const rawStatus = (tx.payment?.status || tx.status || "").toLowerCase();
+    return rawStatus === "pending" ? "Belum dipilih" : "-";
   }
-  return label;
+  if (normalized === "qris") return "QRIS";
+  if (normalized === "gopay") return "GoPay";
+  if (normalized === "shopeepay") return "ShopeePay";
+  if (normalized === "dana") return "DANA";
+  if (normalized === "ovo") return "OVO";
+  if (normalized === "e_wallet" || normalized === "ewallet") return "E-Wallet";
+  if (
+    normalized === "bank_transfer" ||
+    normalized === "virtual_account" ||
+    normalized === "va" ||
+    normalized === "echannel" ||
+    normalized === "permata" ||
+    normalized.endsWith("_va")
+  ) {
+    return "Virtual Account";
+  }
+  if (normalized === "credit_card") return "Kartu Kredit";
+  if (normalized === "cstore" || normalized === "indomaret" || normalized === "alfamart") {
+    return "Minimarket";
+  }
+  if (normalized === "manual") return "Manual";
+  return method || "-";
 }
 
 function mapDtoToUiRow(tx: AdminTransactionDTO): UiTransactionRow {
@@ -280,9 +295,23 @@ function AdminTransactionsContent() {
       const lowerMethod = trx.metode.toLowerCase();
       if (methodFilter === "va") return lowerMethod.includes("virtual account") || lowerMethod.includes("va");
       if (methodFilter === "qris") return lowerMethod.includes("qris");
-      if (methodFilter === "gopay") return lowerMethod.includes("gopay");
+      if (methodFilter === "gopay") {
+        return (
+          lowerMethod.includes("gopay") ||
+          lowerMethod.includes("e-wallet") ||
+          lowerMethod.includes("shopeepay") ||
+          lowerMethod.includes("dana") ||
+          lowerMethod.includes("ovo")
+        );
+      }
       if (methodFilter === "cc") return lowerMethod.includes("kartu") || lowerMethod.includes("credit");
-      if (methodFilter === "midtrans") return lowerMethod.includes("midtrans") || lowerMethod.includes("other");
+      if (methodFilter === "midtrans") {
+        return (
+          lowerMethod.includes("belum dipilih") ||
+          lowerMethod.includes("lainnya") ||
+          lowerMethod === "-"
+        );
+      }
       return true;
     });
   }, [transactions, methodFilter]);
@@ -397,9 +426,6 @@ function AdminTransactionsContent() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight">
               Transaction Monitoring
             </h1>
-            <span className="px-3 py-0.5 rounded-full text-xs font-semibold bg-[#fdf0e0] text-[#b45309] border border-[#f5dfc6]">
-              Midtrans Sandbox
-            </span>
           </div>
           <p className="text-xs text-[#8c827a] mt-1">
             Pantau pembayaran package dan add-on yang diproses lewat Midtrans.
@@ -570,9 +596,9 @@ function AdminTransactionsContent() {
                 <option value="all">Semua metode</option>
                 <option value="va">Virtual Account</option>
                 <option value="qris">QRIS</option>
-                <option value="gopay">GoPay</option>
+                <option value="gopay">GoPay / E-Wallet</option>
                 <option value="cc">Kartu kredit</option>
-                <option value="midtrans">Midtrans / Lainnya</option>
+                <option value="midtrans">Belum dipilih / Lainnya</option>
               </select>
               <svg
                 className="w-3.5 h-3.5 text-[#5e544d] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
