@@ -6,21 +6,23 @@
 export type Role = "admin" | "partner" | "designer" | "event_owner" | "guest" | "customer";
 
 export interface User {
-  id: string;
+  id: string | number;
   name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
   role: Role;
   status: "active" | "inactive" | "suspended";
+  auth_provider?: "password" | "google";
+  has_password?: boolean;
   created_at?: string;
   updated_at?: string;
 }
 
 export interface Partner {
   id: string;
-  user_id: string;
+  user_id: string | number;
   nama_bisnis: string;
-  phone?: string;
+  phone?: string | null;
   address?: string;
   logo?: string;
   status: "active" | "inactive";

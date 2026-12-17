@@ -49,6 +49,7 @@ type TemplateWriteResponse struct {
 	Price           string    `json:"price"`
 	Style           *string   `json:"style"`
 	Color           *string   `json:"color"`
+	Tier            *int16    `json:"tier"`
 	Status          string    `json:"status"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
@@ -61,8 +62,10 @@ type CreateTemplateRequest struct {
 	Description     *string  `json:"description"`
 	Price           *float64 `json:"price"`
 	Style           *string  `json:"style"`
+	Theme           *string  `json:"theme"`
 	Color           *string  `json:"color"`
 	ThumbnailFileID *int64   `json:"thumbnail_file_id"`
+	Tier            *int16   `json:"tier"`
 }
 
 func templateAuthUser(c *gin.Context) (int64, string, bool) {
@@ -204,8 +207,12 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		var cleanStyle *string
-		if req.Style != nil {
-			trimmed := strings.TrimSpace(*req.Style)
+		styleInput := req.Style
+		if (styleInput == nil || strings.TrimSpace(*styleInput) == "") && req.Theme != nil {
+			styleInput = req.Theme
+		}
+		if styleInput != nil {
+			trimmed := strings.TrimSpace(*styleInput)
 			if trimmed != "" {
 				if utf8.RuneCountInString(trimmed) > 100 {
 					fieldErrors["style"] = "style must not exceed 100 characters"
@@ -241,6 +248,10 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		if req.ThumbnailFileID != nil && *req.ThumbnailFileID <= 0 {
 			fieldErrors["thumbnail_file_id"] = "thumbnail_file_id must be a positive integer"
+		}
+
+		if req.Tier != nil && (*req.Tier < 1 || *req.Tier > 3) {
+			fieldErrors["tier"] = "tier must be 1, 2, or 3"
 		}
 
 		if len(fieldErrors) > 0 {
@@ -306,10 +317,10 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 				ctx,
 				`INSERT INTO templates (
 					category_id, designer_id, name, slug, description,
-					thumbnail_file_id, price, style, color, status
-				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft')
+					thumbnail_file_id, price, style, color, tier, status
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'draft')
 				RETURNING id, category_id, designer_id, name, slug, description,
-				          thumbnail_file_id, price::text, style, color, status, created_at, updated_at`,
+				          thumbnail_file_id, price::text, style, color, tier, status, created_at, updated_at`,
 				req.CategoryID,
 				userID,
 				name,
@@ -319,6 +330,7 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 				priceVal,
 				cleanStyle,
 				cleanColor,
+				req.Tier,
 			).Scan(
 				&res.ID,
 				&res.CategoryID,
@@ -330,6 +342,7 @@ func CreateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 				&res.Price,
 				&res.Style,
 				&res.Color,
+				&res.Tier,
 				&res.Status,
 				&res.CreatedAt,
 				&res.UpdatedAt,
@@ -632,13 +645,17 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 		}
 
-		// 6. style (nullable: null = kosongkan)
-		if rawVal, present := rawMap["style"]; present {
-			if string(bytes.TrimSpace(rawVal)) == "null" {
+		// 6. style / theme (nullable: null = kosongkan)
+		rawStyleVal, hasStyle := rawMap["style"]
+		if !hasStyle {
+			rawStyleVal, hasStyle = rawMap["theme"]
+		}
+		if hasStyle {
+			if string(bytes.TrimSpace(rawStyleVal)) == "null" {
 				setFields["style"] = nil
 			} else {
 				var s string
-				if err := json.Unmarshal(rawVal, &s); err != nil {
+				if err := json.Unmarshal(rawStyleVal, &s); err != nil {
 					fieldErrors["style"] = "style must be a string"
 				} else {
 					trimmed := strings.TrimSpace(s)
@@ -699,6 +716,22 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 		}
 
+		// 9. tier (1, 2, atau 3; dapat diisi oleh designer maupun admin)
+		if rawVal, present := rawMap["tier"]; present {
+			if string(bytes.TrimSpace(rawVal)) == "null" {
+				fieldErrors["tier"] = "tier cannot be null"
+			} else {
+				var tier int16
+				if err := json.Unmarshal(rawVal, &tier); err != nil {
+					fieldErrors["tier"] = "tier must be an integer between 1 and 3"
+				} else if tier < 1 || tier > 3 {
+					fieldErrors["tier"] = "tier must be 1, 2, or 3"
+				} else {
+					setFields["tier"] = tier
+				}
+			}
+		}
+
 		if len(fieldErrors) > 0 {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success": false,
@@ -740,9 +773,15 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 		setClauses = append(setClauses, "updated_at = CURRENT_TIMESTAMP")
 
 		var whereClause string
+		tierOnlyAdminUpdate := role == "admin" && len(keys) == 1 && keys[0] == "tier"
 		if role == "designer" {
 			whereClause = fmt.Sprintf("WHERE id = $%d AND designer_id = $%d AND status IN ('draft', 'revision')", argIndex, argIndex+1)
 			args = append(args, templateID, userID)
+		} else if tierOnlyAdminUpdate {
+			// Admin boleh mengubah tier saja tanpa mengubah konten template yang sudah publish.
+			// Perubahan tier tidak mengubah invitation yang sudah terbit.
+			whereClause = fmt.Sprintf("WHERE id = $%d", argIndex)
+			args = append(args, templateID)
 		} else {
 			whereClause = fmt.Sprintf("WHERE id = $%d AND status IN ('draft', 'revision')", argIndex)
 			args = append(args, templateID)
@@ -753,7 +792,7 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			 SET %s
 			 %s
 			 RETURNING id, category_id, designer_id, name, slug, description,
-			           thumbnail_file_id, price::text, style, color, status, created_at, updated_at`,
+			           thumbnail_file_id, price::text, style, color, tier, status, created_at, updated_at`,
 			strings.Join(setClauses, ", "),
 			whereClause,
 		)
@@ -770,6 +809,7 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			&res.Price,
 			&res.Style,
 			&res.Color,
+			&res.Tier,
 			&res.Status,
 			&res.CreatedAt,
 			&res.UpdatedAt,
@@ -777,6 +817,14 @@ func UpdateTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
+				// Tier-only admin update tidak dibatasi status; ErrNoRows berarti ID tidak ditemukan.
+				if tierOnlyAdminUpdate {
+					c.JSON(http.StatusNotFound, gin.H{
+						"success": false,
+						"message": "Template not found",
+					})
+					return
+				}
 				// 0 rows affected: Differentiate 404 vs 409
 				if role == "designer" {
 					var dbDesignerID int64

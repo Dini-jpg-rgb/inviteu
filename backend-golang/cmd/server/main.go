@@ -3,10 +3,12 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/http"
 
 	"backend-golang/internal/config"
 	"backend-golang/internal/database"
 	"backend-golang/internal/handlers"
+	"backend-golang/internal/middleware"
 	"backend-golang/internal/payment"
 	"backend-golang/internal/router"
 )
@@ -29,6 +31,7 @@ func main() {
 		ClientID:     cfg.GoogleClientID,
 		ClientSecret: cfg.GoogleClientSecret,
 		RedirectURL:  cfg.GoogleRedirectURL,
+		FrontendURL:  cfg.FrontendURL,
 		JWTSecret:    cfg.JWTSecret,
 		AppEnv:       cfg.AppEnv,
 	}
@@ -59,10 +62,21 @@ func main() {
 		AppEnv:             cfg.AppEnv,
 	}
 	handlers.MountDriveRoutes(r, pool, driveCfg)
+	handlers.MountReportRoutes(r, pool, cfg.JWTSecret)
+	handlers.MountGuestMediaRoutes(r, pool, driveCfg)
+	handlers.MountTemplateJSONRoutes(r, pool, cfg.JWTSecret)
+	handlers.MountAdminWorkspaceRoutes(r, pool, cfg.JWTSecret)
+
+	allowedOrigins := middleware.BuildAllowedCORSOrigins(
+		cfg.FrontendURL,
+		cfg.CORSAllowedOrigins,
+		cfg.AppEnv,
+	)
+	handler := middleware.WrapCORS(r, allowedOrigins)
 
 	fmt.Println("Invitation Backend running on http://localhost:8080")
 
-	if err := r.Run(":8080"); err != nil {
+	if err := http.ListenAndServe(":8080", handler); err != nil {
 		log.Fatal("Server failed: ", err)
 	}
 }

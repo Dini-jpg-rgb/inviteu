@@ -547,13 +547,69 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     undefined
   );
 
-  // Onboarding Guide Modal (shown to subscribed users entering Page Builder)
-  const { activePackage } = usePartner();
+  // Full Preview Modal auto-fit scaling refs & state
+  const previewScreenRef = useRef<HTMLDivElement>(null);
+  const previewContentRef = useRef<HTMLDivElement>(null);
+  const [previewScale, setPreviewScale] = useState(1);
+  const [previewScaledHeight, setPreviewScaledHeight] = useState<number | undefined>(
+    undefined
+  );
+
+  // Onboarding Guide Modal & Invitation Sync (PartnerContext)
+  const { activePackage, quotaBalance, invitations, upsertInvitation } = usePartner();
+  const [publishedInvitationId, setPublishedInvitationId] = useState<string | null>(null);
+  const editInvitationIdParam = searchParams?.get("id") || undefined;
+  const existingInvitation = editInvitationIdParam
+    ? invitations.find((item) => item.id === editInvitationIdParam)
+    : undefined;
+  const isEditingPublished = existingInvitation?.status === "Published";
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [dontShowGuideAgain, setDontShowGuideAgain] = useState(false);
+  const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
+  const [showPublishConfirmModal, setShowPublishConfirmModal] = useState(false);
+  const [publishChecked, setPublishChecked] = useState(false);
+
+  // Sync status, title & saved builder content when reopening a Draft or Published invitation from My Invitations
+  useEffect(() => {
+    if (!editInvitationIdParam) return;
+    if (existingInvitation) {
+      setPublishedInvitationId(existingInvitation.id);
+      if (existingInvitation.status === "Published") {
+        setStatus("Published");
+      }
+      if (existingInvitation.title) {
+        setProjectTitle(existingInvitation.title);
+      }
+    }
+    try {
+      const raw = localStorage.getItem(`inviteu_builder_draft_${editInvitationIdParam}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.sectionData && typeof parsed.sectionData === "object") {
+          setSectionData((prev: any) => ({
+            ...prev,
+            ...parsed.sectionData,
+          }));
+        }
+        if (Array.isArray(parsed.sectionsList) && parsed.sectionsList.length > 0) {
+          setSectionsList(parsed.sectionsList);
+          setFrameVersion((v) => v + 1);
+        }
+        if (parsed.projectTitle) {
+          setProjectTitle(parsed.projectTitle);
+        }
+      }
+    } catch {
+      // ignore invalid or unavailable draft storage
+    }
+  }, [editInvitationIdParam, existingInvitation?.id, existingInvitation?.status]);
 
   useEffect(() => {
     if (!activePackage) return;
+    if (editInvitationIdParam) {
+      setShowGuideModal(false);
+      return;
+    }
     try {
       const dismissed = localStorage.getItem("inviteu_builder_guide_dismissed");
       if (dismissed !== "true") {
@@ -562,7 +618,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     } catch {
       setShowGuideModal(true);
     }
-  }, [activePackage]);
+  }, [activePackage, editInvitationIdParam]);
 
   const handleDismissGuide = () => {
     if (dontShowGuideAgain) {
@@ -893,11 +949,43 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   const [status, setStatus] = useState<"Draft" | "Published">("Draft");
   const [isEditingTitle, setIsEditingTitle] = useState(false);
 
-  // Notification Toast state
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Notification Toast state (Matching Reference Gambar 3)
+  const [toastCard, setToastCard] = useState<{
+    title: string;
+    description: string;
+    showMyInvitationsLink?: boolean;
+    showManageGuestsLink?: boolean;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Full Preview Modal State
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+  // Auto-scale Full Preview Modal content to fit exact modal width (prevents right-edge clipping)
+  useEffect(() => {
+    if (!isPreviewOpen) return;
+    const screenEl = previewScreenRef.current;
+    const contentEl = previewContentRef.current;
+    if (!screenEl || !contentEl) return;
+
+    const updatePreviewScale = () => {
+      const sw = screenEl.clientWidth || 448;
+      const nextScale = sw / builderDesignWidth;
+      setPreviewScale(nextScale);
+      const rawHeight = contentEl.scrollHeight;
+      if (rawHeight > 0) {
+        setPreviewScaledHeight(Math.ceil(rawHeight * nextScale));
+      }
+    };
+
+    updatePreviewScale();
+
+    const ro = new ResizeObserver(updatePreviewScale);
+    ro.observe(screenEl);
+    ro.observe(contentEl);
+
+    return () => ro.disconnect();
+  }, [isPreviewOpen, builderDesignWidth, themeParam, sectionsList]);
 
   // Full form data synchronized across sections
   const [sectionData, setSectionData] = useState<any>(() => {
@@ -2421,111 +2509,300 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   // Back link URL based on role
   const backUrl = role === "partner" ? "/templates" : "/designer/templates";
 
+  const showBuilderToast = (
+    payload: {
+      title: string;
+      description: string;
+      showMyInvitationsLink?: boolean;
+      showManageGuestsLink?: boolean;
+    },
+    durationMs = 6500
+  ) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastCard(payload);
+    toastTimerRef.current = setTimeout(() => {
+      setToastCard(null);
+    }, durationMs);
+  };
+
   const triggerToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    showBuilderToast(
+      {
+        title: "Pembaruan tersimpan",
+        description: msg,
+      },
+      3500
+    );
+  };
+
+  const getCurrentTemplateMeta = () => {
+    const activeTheme = (themeParam || initialTemplate || "elegan-brown").toLowerCase();
+    const templateName =
+      activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+        ? "Soft Moca"
+        : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
+        ? "Elegan Brown"
+        : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
+        ? "Navy Elegant"
+        : activeTheme === "vina"
+        ? "Vina"
+        : activeTheme === "navya"
+        ? "Navya"
+        : activeTheme === "retro"
+        ? "Retro"
+        : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
+        ? "Rustic Garden"
+        : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
+        ? "Envelope Burgundy"
+        : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
+        ? "Soft Pastel Floral"
+        : activeTheme === "lavicia"
+        ? "Lavicia"
+        : activeTheme === "royal-gold" || activeTheme === "royal_gold"
+        ? "Royal Gold"
+        : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
+        ? "Javanese Elegant"
+        : activeTheme === "emerald-gold-basic"
+        ? "Emerald Gold Basic"
+        : activeTheme === "bali-tropical"
+        ? "Bali Tropical"
+        : "Botanical Sage";
+
+    const templateTier: "basic" | "medium" | "pro" =
+      activeTheme === "soft-moca" ||
+      activeTheme === "soft_moca" ||
+      activeTheme === "softmoca" ||
+      activeTheme === "elegan-brown" ||
+      activeTheme === "elegan_brown" ||
+      activeTheme === "eleganbrown" ||
+      activeTheme === "navy-elegant" ||
+      activeTheme === "navy_elegant" ||
+      activeTheme === "navyelegant" ||
+      activeTheme === "emerald-gold-basic" ||
+      activeTheme === "wedding" ||
+      activeTheme === "minimalist"
+        ? "basic"
+        : activeTheme === "floral" ||
+          activeTheme === "modern" ||
+          activeTheme === "rustic" ||
+          activeTheme === "classic"
+        ? "pro"
+        : "medium";
+
+    const tierNumber = templateTier === "pro" ? 3 : templateTier === "medium" ? 2 : 1;
+
+    const cleanTitle = projectTitle.trim() || `${templateName} Invitation`;
+    const slug =
+      existingInvitation?.slug ||
+      cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") ||
+      "undangan-digital";
+
+    const ev = sectionData?.eventDetails || {};
+    const cov = sectionData?.cover || {};
+    const eventDate =
+      ev.akadDate || ev.resepsiDate || ev.eventDate || cov.eventDate || "Tanggal belum diisi";
+    const eventTime = ev.akadTime || ev.resepsiTime || ev.eventTime || "";
+    const rawVenue =
+      ev.akadVenue ||
+      ev.resepsiVenue ||
+      ev.akadLocation ||
+      ev.resepsiLocation ||
+      ev.eventLocation ||
+      "";
+    const eventVenue =
+      rawVenue && rawVenue.toLowerCase() !== "bertempat di"
+        ? rawVenue
+        : ev.akadAddress || ev.resepsiAddress || cov.venue || "Lokasi belum diisi";
+
+    const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString(
+      "id-ID",
+      { day: "numeric", month: "long", year: "numeric" }
+    );
+
+    return {
+      templateName,
+      tierNumber,
+      cleanTitle,
+      slug,
+      eventDate,
+      eventTime,
+      eventVenue,
+      expiryDate,
+    };
   };
 
   const syncPartnerInvitation = (invStatus: "Draft" | "Published") => {
     if (role === "partner" && typeof window !== "undefined") {
       try {
-        const raw = localStorage.getItem("inviteu_partner_invitations_v5");
-        const list = raw ? JSON.parse(raw) : [];
+        const activeTheme = (themeParam || initialTemplate || "elegan-brown").toLowerCase();
         const templateName =
-          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+          activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+            ? "Soft Moca"
+            : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
             ? "Elegan Brown"
-            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
             ? "Navy Elegant"
-            : initialTemplate === "vina"
+            : activeTheme === "vina"
             ? "Vina"
-            : initialTemplate === "navya"
+            : activeTheme === "navya"
             ? "Navya"
-            : initialTemplate === "retro"
+            : activeTheme === "retro"
             ? "Retro"
-            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
             ? "Rustic Garden"
-            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
             ? "Envelope Burgundy"
-            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
             ? "Soft Pastel Floral"
-            : initialTemplate === "lavicia"
+            : activeTheme === "lavicia"
             ? "Lavicia"
-            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            : activeTheme === "royal-gold" || activeTheme === "royal_gold"
             ? "Royal Gold"
-            : initialTemplate === "javanesse-elegant" || initialTemplate === "javanese-elegant"
+            : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
             ? "Javanese Elegant"
-            : initialTemplate === "emerald-gold-basic"
+            : activeTheme === "emerald-gold-basic"
             ? "Emerald Gold Basic"
-            : initialTemplate === "bali-tropical"
+            : activeTheme === "bali-tropical"
             ? "Bali Tropical"
             : "Botanical Sage";
+
         const templateCover =
-          initialTemplate === "elegan-brown" || initialTemplate === "elegan_brown"
+          activeTheme === "soft-moca" || activeTheme === "soft_moca" || activeTheme === "softmoca"
+            ? "/templates/soft_moca/thumbnail.png"
+            : activeTheme === "elegan-brown" || activeTheme === "elegan_brown" || activeTheme === "eleganbrown"
             ? "/templates/elegan_brown/thumbnail.png"
-            : initialTemplate === "navy-elegant" || initialTemplate === "navy_elegant"
+            : activeTheme === "navy-elegant" || activeTheme === "navy_elegant" || activeTheme === "navyelegant"
             ? "/templates/navy_elegant/thumbnail.png"
-            : initialTemplate === "vina"
+            : activeTheme === "vina"
             ? "/templates/vina/thumbnail.png"
-            : initialTemplate === "navya"
+            : activeTheme === "navya"
             ? "/templates/navya/thumbnail.png"
-            : initialTemplate === "retro"
+            : activeTheme === "retro"
             ? "/templates/retro/thumbnail.png"
-            : initialTemplate === "rustic-garden" || initialTemplate === "rustic_garden"
+            : activeTheme === "rustic-garden" || activeTheme === "rustic_garden" || activeTheme === "rusticgarden"
             ? "/templates/rustic-garden/thumbnail.png"
-            : initialTemplate === "envelope-burgundy" || initialTemplate === "envelope_burgundy"
+            : activeTheme === "envelope-burgundy" || activeTheme === "envelope_burgundy"
             ? "/templates/envelope-burgundy/thumbnail.png"
-            : initialTemplate === "soft-pastel-floral" || initialTemplate === "soft_pastel_floral"
+            : activeTheme === "soft-pastel-floral" || activeTheme === "soft_pastel_floral"
             ? "/templates/soft_pastel_floral/thumbnail.png"
-            : initialTemplate === "lavicia"
+            : activeTheme === "lavicia"
             ? "/templates/lavicia/thumbnail.png"
-            : initialTemplate === "royal-gold" || initialTemplate === "royal_gold"
+            : activeTheme === "royal-gold" || activeTheme === "royal_gold"
             ? "/templates/royal_gold/thumbnail.png"
-            : initialTemplate === "emerald-gold-basic"
-            ? "/templates/wedding/emerald-main.jpg"
+            : activeTheme === "javanesse-elegant" || activeTheme === "javanese-elegant"
+            ? "/templates/javanesse-elegant/Cover 2 - End.png"
+            : activeTheme === "emerald-gold-basic"
+            ? "/templates/emerald-gold-basic/thumbnail.png"
+            : activeTheme === "bali-tropical"
+            ? "/templates/bali-tropical/thumbnail.png"
             : "/templates/wedding/couple-main.jpg";
 
-        const existingIdx = list.findIndex(
-          (item: any) => item.title?.toLowerCase() === projectTitle.trim().toLowerCase()
-        );
+        const templateTier: "basic" | "medium" | "pro" =
+          activeTheme === "soft-moca" ||
+          activeTheme === "soft_moca" ||
+          activeTheme === "softmoca" ||
+          activeTheme === "elegan-brown" ||
+          activeTheme === "elegan_brown" ||
+          activeTheme === "eleganbrown" ||
+          activeTheme === "navy-elegant" ||
+          activeTheme === "navy_elegant" ||
+          activeTheme === "navyelegant" ||
+          activeTheme === "emerald-gold-basic" ||
+          activeTheme === "wedding" ||
+          activeTheme === "minimalist"
+            ? "basic"
+            : activeTheme === "floral" ||
+              activeTheme === "modern" ||
+              activeTheme === "rustic" ||
+              activeTheme === "classic"
+            ? "pro"
+            : "medium";
 
-        const entry = {
-          id: existingIdx >= 0 ? list[existingIdx].id : `inv-${Date.now()}`,
-          title: projectTitle.trim() || "Undangan Baru",
+        const meta = getCurrentTemplateMeta();
+        const saved = upsertInvitation({
+          id: editInvitationIdParam || publishedInvitationId || undefined,
+          title: meta.cleanTitle,
+          slug: meta.slug,
           template: templateName,
+          templateSlug: activeTheme,
+          templateTier,
           cover: templateCover,
-          eventDate: "28 Des 2026",
+          eventDate: meta.eventDate,
+          eventTime: meta.eventTime || undefined,
+          eventVenue: meta.eventVenue,
           status: invStatus,
-          expiration: "28 Jun 2027",
-          rsvpCount: invStatus === "Published" ? (existingIdx >= 0 ? list[existingIdx].rsvpCount || 12 : 12) : 0,
-          rsvpSummary: {
-            hadir: invStatus === "Published" ? 12 : 0,
-            tidakHadir: 0,
-            belumMerespons: 0,
-          },
-        };
+        });
 
-        if (existingIdx >= 0) {
-          list[existingIdx] = { ...list[existingIdx], ...entry };
-        } else {
-          list.unshift(entry);
+        try {
+          localStorage.setItem(
+            `inviteu_builder_draft_${saved.id}`,
+            JSON.stringify({
+              projectTitle,
+              sectionData,
+              sectionsList,
+              updatedAt: Date.now(),
+            })
+          );
+        } catch {
+          // ignore storage quota errors
         }
-        localStorage.setItem("inviteu_partner_invitations_v5", JSON.stringify(list));
+
+        setPublishedInvitationId(saved.id);
+        return saved;
       } catch (err) {
         console.error("Failed to sync partner invitation:", err);
       }
+    }
+    return null;
+  };
+
+  const handleConfirmSavePublishedEdit = () => {
+    setStatus("Published");
+    syncPartnerInvitation("Published");
+    setShowSaveConfirmModal(false);
+    showBuilderToast({
+      title: "Perubahan tersimpan",
+      description:
+        "Perubahan konten undangan sudah langsung diperbarui dan aktif untuk tamu tanpa memotong quota.",
+      showManageGuestsLink: role === "partner",
+      showMyInvitationsLink: role === "partner",
+    });
+    if (typeof window !== "undefined" && window.innerWidth < 1280) {
+      setMobileActivePanel("canvas");
     }
   };
 
   const handleSaveDraft = () => {
     setStatus("Draft");
     syncPartnerInvitation("Draft");
-    triggerToast("Draf berhasil disimpan! Urutan dan skema data siap digunakan.");
+    showBuilderToast({
+      title: "Draft tersimpan",
+      description:
+        "Perubahanmu aman. Quota belum terpotong, dan kamu bisa melanjutkannya kapan saja dari My Invitations.",
+      showMyInvitationsLink: role === "partner",
+    });
   };
 
-  const handlePublish = () => {
+  const handleOpenPublishModal = () => {
+    setPublishChecked(false);
+    setShowPublishConfirmModal(true);
+  };
+
+  const handleConfirmPublish = () => {
     setStatus("Published");
     syncPartnerInvitation("Published");
-    triggerToast("Undangan berhasil di-Publish! Tautan aktif siap dibagikan.");
+    setShowPublishConfirmModal(false);
+    setPublishChecked(false);
+    showBuilderToast({
+      title: "Undangan berhasil dipublish",
+      description:
+        "Undangan sudah aktif selama 1 bulan dan siap dibagikan ke tamu. Quota berkurang 1.",
+      showManageGuestsLink: role === "partner",
+      showMyInvitationsLink: role === "partner",
+    });
   };
 
   const toggleWidget = (id: string) => {
@@ -4531,11 +4808,66 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           isEmerald={isEmerald}
         />
 
-        {/* Toast Notification */}
-        {toastMessage && (
-          <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#2D1C15] text-[#FDFCFB] px-5 py-2.5 rounded-full shadow-2xl border border-amber-500/50 text-xs font-medium flex items-center space-x-2 animate-bounce">
-            <span>✨</span>
-            <span>{toastMessage}</span>
+        {/* Toast Notification Card (Matching Reference Gambar 3) */}
+        {toastCard && (
+          <div
+            style={{ fontFamily: "'Poppins', sans-serif" }}
+            className="fixed top-16 right-5 z-50 w-[340px] sm:w-[390px] max-w-[calc(100vw-2rem)] bg-white rounded-[8px] border border-[#d6ccc0] border-l-[4px] border-l-[#2e6b40] shadow-xl p-4 flex items-start gap-3.5 animate-fadeIn text-[#24140b]"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#dcebe0] text-[#2e6b40] flex items-center justify-center shrink-0 mt-0.5">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.75}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+            </div>
+
+            <div className="min-w-0 flex-1 pr-5">
+              <p className="text-[14px] font-bold text-[#24140b] leading-snug">
+                {toastCard.title}
+              </p>
+              <p className="text-xs text-[#63564c] leading-relaxed mt-1">
+                {toastCard.description}
+              </p>
+
+              {(toastCard.showManageGuestsLink || toastCard.showMyInvitationsLink) && (
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  {toastCard.showManageGuestsLink && publishedInvitationId && (
+                    <Link
+                      href={`/invitations/${encodeURIComponent(publishedInvitationId)}`}
+                      className="text-xs font-bold text-[#24140b] hover:text-[#63564c] underline underline-offset-4 transition-colors"
+                    >
+                      Kelola tamu →
+                    </Link>
+                  )}
+                  {toastCard.showMyInvitationsLink && (
+                    <Link
+                      href="/invitations"
+                      className="text-xs font-bold text-[#24140b] hover:text-[#63564c] underline underline-offset-4 transition-colors"
+                    >
+                      Lihat My Invitations →
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setToastCard(null)}
+              aria-label="Tutup notifikasi"
+              className="absolute top-3 right-3 text-[#6d6055] hover:text-[#24140b] text-sm leading-none p-1 cursor-pointer transition-colors"
+            >
+              ✕
+            </button>
           </div>
         )}
 
@@ -4601,20 +4933,24 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             >
               Preview
             </button>
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-white/10 transition-colors cursor-pointer"
-            >
-              Save<span className="hidden sm:inline"> Draft</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePublish}
-              className="bg-[#E89F3C] hover:bg-[#d68f30] text-black text-[11px] sm:text-xs font-bold px-3 sm:px-4 py-1.5 rounded-lg shadow-sm transition-transform active:scale-95 cursor-pointer"
-            >
-              Publish
-            </button>
+            {!isEditingPublished && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-white/10 transition-colors cursor-pointer"
+                >
+                  Save<span className="hidden sm:inline"> Draft</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenPublishModal}
+                  className="bg-[#E89F3C] hover:bg-[#d68f30] text-black text-[11px] sm:text-xs font-bold px-3 sm:px-4 py-1.5 rounded-lg shadow-sm transition-transform active:scale-95 cursor-pointer"
+                >
+                  Publish
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -5018,7 +5354,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               </label>
                               <input
                                 type="text"
-                                value={sectionData.eventDetails?.tagline || "DETAIL ACARA"}
+                                value={sectionData.eventDetails?.tagline ?? "DETAIL ACARA"}
                                 onChange={(e) =>
                                   setSectionData((prev: any) => ({
                                     ...prev,
@@ -5036,7 +5372,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               </label>
                               <input
                                 type="text"
-                                value={sectionData.eventDetails?.title || "Waktu & Tempat"}
+                                value={sectionData.eventDetails?.title ?? "Waktu & Tempat"}
                                 onChange={(e) =>
                                   setSectionData((prev: any) => ({
                                     ...prev,
@@ -5064,7 +5400,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Judul Acara</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.akadTitle || "Akad Nikah"}
+                            value={sectionData.eventDetails?.akadTitle ?? "Akad Nikah"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5078,7 +5414,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Hari &amp; Tanggal</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.akadDate || "SABTU, 20 MARET 2027"}
+                            value={sectionData.eventDetails?.akadDate ?? "SABTU, 20 MARET 2027"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5092,7 +5428,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Waktu</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.akadTime || "08.00 – 10.00 WIB"}
+                            value={sectionData.eventDetails?.akadTime ?? "08.00 – 10.00 WIB"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5106,7 +5442,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Tempat / Gedung</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.akadVenue || "Masjid Al-Ikhlas"}
+                            value={sectionData.eventDetails?.akadVenue ?? "Masjid Al-Ikhlas"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5120,7 +5456,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Alamat Lengkap</label>
                           <textarea
                             rows={2}
-                            value={sectionData.eventDetails?.akadAddress || "Jl. Cendana No. 5, Bandung"}
+                            value={sectionData.eventDetails?.akadAddress ?? "Jl. Cendana No. 5, Bandung"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5143,7 +5479,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Judul Acara</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.resepsiTitle || "Resepsi"}
+                            value={sectionData.eventDetails?.resepsiTitle ?? "Resepsi"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5157,7 +5493,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Hari &amp; Tanggal</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.resepsiDate || "SABTU, 20 MARET 2027"}
+                            value={sectionData.eventDetails?.resepsiDate ?? "SABTU, 20 MARET 2027"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5171,7 +5507,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Waktu</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.resepsiTime || "11.00 – 14.00 WIB"}
+                            value={sectionData.eventDetails?.resepsiTime ?? "11.00 – 14.00 WIB"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5185,7 +5521,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Tempat / Gedung</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails?.resepsiVenue || "Gedung Serbaguna Al-Hidayah"}
+                            value={sectionData.eventDetails?.resepsiVenue ?? "Gedung Serbaguna Al-Hidayah"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5199,7 +5535,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Alamat Lengkap</label>
                           <textarea
                             rows={2}
-                            value={sectionData.eventDetails?.resepsiAddress || "Jl. Cendana No. 9, Bandung"}
+                            value={sectionData.eventDetails?.resepsiAddress ?? "Jl. Cendana No. 9, Bandung"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5223,7 +5559,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Hari</label>
                             <input
                               type="text"
-                              value={sectionData.eventDetails.dayName || "SABTU"}
+                              value={sectionData.eventDetails.dayName ?? "SABTU"}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -5237,7 +5573,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Tanggal</label>
                             <input
                               type="text"
-                              value={sectionData.eventDetails.dateDay || "12"}
+                              value={sectionData.eventDetails.dateDay ?? "12"}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -5252,7 +5588,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Bulan &amp; Tahun</label>
                           <input
                             type="text"
-                            value={sectionData.eventDetails.monthYear || "DESEMBER 2026"}
+                            value={sectionData.eventDetails.monthYear ?? "DESEMBER 2026"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5588,7 +5924,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Tagline Atas</label>
                         <input
                           type="text"
-                          value={sectionData.location?.tagline || "LOKASI ACARA"}
+                          value={sectionData.location?.tagline ?? "LOKASI ACARA"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5602,7 +5938,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Judul Section</label>
                         <input
                           type="text"
-                          value={sectionData.location?.title || "Peta Lokasi"}
+                          value={sectionData.location?.title ?? "Peta Lokasi"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5616,7 +5952,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Nama Tempat / Masjid</label>
                         <input
                           type="text"
-                          value={sectionData.location?.venueName || "Masjid Al-Ikhlas"}
+                          value={sectionData.location?.venueName ?? "Masjid Al-Ikhlas"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5630,7 +5966,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Alamat Lengkap</label>
                         <textarea
                           rows={3}
-                          value={sectionData.location?.address || "Jl. Cendana No. 5, Bandung 40111"}
+                          value={sectionData.location?.address ?? "Jl. Cendana No. 5, Bandung 40111"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5644,7 +5980,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Link Google Maps</label>
                         <input
                           type="text"
-                          value={sectionData.location?.mapsUrl || "https://maps.google.com"}
+                          value={sectionData.location?.mapsUrl ?? "https://maps.google.com"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5661,7 +5997,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Tagline / Badge (Atas)</label>
                         <input
                           type="text"
-                          value={sectionData.location.sectionTitle || "LOKASI ACARA"}
+                          value={sectionData.location.sectionTitle ?? "LOKASI ACARA"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5675,7 +6011,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Judul Section</label>
                         <input
                           type="text"
-                          value={sectionData.location.heading || "Peta Lokasi"}
+                          value={sectionData.location.heading ?? "Peta Lokasi"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5689,7 +6025,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Nama Tempat / Masjid / Gedung</label>
                         <input
                           type="text"
-                          value={sectionData.location.venueName || "Masjid Al-Ikhlasiah"}
+                          value={sectionData.location.venueName ?? "Masjid Al-Ikhlasiah"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5703,7 +6039,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Alamat Lengkap</label>
                         <textarea
                           rows={3}
-                          value={sectionData.location.venueAddress || ""}
+                          value={sectionData.location.venueAddress ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5717,7 +6053,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Teks Tombol</label>
                         <input
                           type="text"
-                          value={sectionData.location.buttonText || "LIHAT LOKASI"}
+                          value={sectionData.location.buttonText ?? "LIHAT LOKASI"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5731,7 +6067,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Tautan Google Maps</label>
                         <input
                           type="text"
-                          value={sectionData.location.mapUrl || ""}
+                          value={sectionData.location.mapUrl ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5820,7 +6156,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <input
                             type="text"
                             dir="rtl"
-                            value={sectionData.cover?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
+                            value={sectionData.cover?.bismillah ?? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5837,7 +6173,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.cover?.theWeddingOf || "THE WEDDING OF"}
+                          value={sectionData.cover?.theWeddingOf ?? "THE WEDDING OF"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5853,7 +6189,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.cover?.coupleTitle || "Nara & Dimas"}
+                          value={sectionData.cover?.coupleTitle ?? "Nara & Dimas"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5870,7 +6206,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.cover?.eventDate || "SABTU, 20 MARET 2027"}
+                            value={sectionData.cover?.eventDate ?? "SABTU, 20 MARET 2027"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5888,7 +6224,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.cover?.venue || "Masjid Al-Ikhlas · Bandung"}
+                            value={sectionData.cover?.venue ?? "Masjid Al-Ikhlas · Bandung"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -5905,7 +6241,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.cover?.inviteeBadge || "Kepada Yth. Bapak/Ibu/Saudara/i"}
+                          value={sectionData.cover?.inviteeBadge ?? "Kepada Yth. Bapak/Ibu/Saudara/i"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5921,7 +6257,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.cover?.inviteeName || "Nama Tamu"}
+                          value={sectionData.cover?.inviteeName ?? "Nama Tamu"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -5937,7 +6273,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.cover?.openButtonText || "BUKA UNDANGAN"}
+                          value={sectionData.cover?.openButtonText ?? "BUKA UNDANGAN"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6234,7 +6570,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <input
                             type="text"
                             dir="rtl"
-                            value={sectionData.opening?.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
+                            value={sectionData.opening?.bismillah ?? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6253,7 +6589,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.opening?.salamTitle || "Assalamu'alaikum Warahmatullahi Wabarakatuh"}
+                          value={sectionData.opening?.salamTitle ?? "Assalamu'alaikum Warahmatullahi Wabarakatuh"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6269,7 +6605,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={3}
-                          value={sectionData.opening?.salamBody || ""}
+                          value={sectionData.opening?.salamBody ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6286,7 +6622,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.opening?.bismillah || "Markus 10:9"}
+                            value={sectionData.opening?.bismillah ?? "Markus 10:9"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6305,7 +6641,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             </label>
                             <textarea
                               rows={2}
-                              value={sectionData.opening?.quoteText || ""}
+                              value={sectionData.opening?.quoteText ?? ""}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -6321,7 +6657,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             </label>
                             <input
                               type="text"
-                              value={sectionData.opening?.quoteSource || ""}
+                              value={sectionData.opening?.quoteSource ?? ""}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -6340,7 +6676,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.opening?.inviteeBadge || "Kepada Yth. Bapak/Ibu/Saudara/i"}
+                            value={sectionData.opening?.inviteeBadge ?? "Kepada Yth. Bapak/Ibu/Saudara/i"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6358,7 +6694,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.opening?.inviteeName || "Nama Tamu"}
+                            value={sectionData.opening?.inviteeName ?? "Nama Tamu"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6376,7 +6712,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.opening?.inviteeNote || "di tempat"}
+                            value={sectionData.opening?.inviteeNote ?? "di tempat"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6397,7 +6733,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <input
                           type="text"
                           dir="rtl"
-                          value={sectionData.opening.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
+                          value={sectionData.opening.bismillah ?? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6429,7 +6765,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.opening.surahCitation || "QS. AR-RUM : 21"}
+                          value={sectionData.opening.surahCitation ?? "QS. AR-RUM : 21"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6492,7 +6828,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.about?.tagline || "TENTANG ACARA"}
+                          value={sectionData.about?.tagline ?? "TENTANG ACARA"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6508,7 +6844,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.about?.title || "Pernikahan Nara & Dimas"}
+                          value={sectionData.about?.title ?? "Pernikahan Nara & Dimas"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6525,7 +6861,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <textarea
                           rows={4}
                           value={
-                            sectionData.about?.quote ||
+                            sectionData.about?.quote ??
                             "Dan di antara tanda-tanda (kebesaran)-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya, dan Dia menjadikan di antara kamu rasa kasih dan sayang."
                           }
                           onChange={(e) =>
@@ -6543,7 +6879,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.about?.quoteSource || "QS. Ar-Rum: 21"}
+                          value={sectionData.about?.quoteSource ?? "QS. Ar-Rum: 21"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6559,7 +6895,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.about?.badge1 || "Akad di masjid"}
+                          value={sectionData.about?.badge1 ?? "Akad di masjid"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6575,7 +6911,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.about?.badge2 || "Dresscode: Sage & Ivory"}
+                          value={sectionData.about?.badge2 ?? "Dresscode: Sage & Ivory"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -6610,7 +6946,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             </label>
                             <input
                               type="text"
-                              value={sectionData.couple?.tagline || "MEMPELAI"}
+                              value={sectionData.couple?.tagline ?? "MEMPELAI"}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -6628,7 +6964,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             </label>
                             <input
                               type="text"
-                              value={sectionData.couple?.title || "Kedua Mempelai"}
+                              value={sectionData.couple?.title ?? "Kedua Mempelai"}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -6652,7 +6988,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.couple?.brideFullName || "Nara Ayu Pramesti"}
+                            value={sectionData.couple?.brideFullName ?? "Nara Ayu Pramesti"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6668,7 +7004,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <textarea
                             rows={2}
-                            value={sectionData.couple?.brideParents || "Putri kedua Bapak Hartono\n& Ibu Wulandari"}
+                            value={sectionData.couple?.brideParents ?? "Putri kedua Bapak Hartono\n& Ibu Wulandari"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6691,7 +7027,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.couple?.groomFullName || "Dimas Adi Pratama"}
+                            value={sectionData.couple?.groomFullName ?? "Dimas Adi Pratama"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6707,7 +7043,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <textarea
                             rows={2}
-                            value={sectionData.couple?.groomParents || "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu"}
+                            value={sectionData.couple?.groomParents ?? "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -6824,7 +7160,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             <input
                               type="text"
                               placeholder="https://... atau upload file"
-                              value={sectionData.brideGroom.brideImage || ""}
+                              value={sectionData.brideGroom.brideImage ?? ""}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -6924,7 +7260,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             <input
                               type="text"
                               placeholder="https://... atau upload file"
-                              value={sectionData.brideGroom.groomImage || ""}
+                              value={sectionData.brideGroom.groomImage ?? ""}
                               onChange={(e) =>
                                 setSectionData((prev: any) => ({
                                   ...prev,
@@ -7103,7 +7439,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.countdown?.tagline || "MENUJU HARI BAHAGIA"}
+                            value={sectionData.countdown?.tagline ?? "MENUJU HARI BAHAGIA"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7121,7 +7457,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.countdown?.title || "Hitung Mundur"}
+                            value={sectionData.countdown?.title ?? "Hitung Mundur"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7156,7 +7492,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                       </label>
                       <input
                         type="text"
-                        value={sectionData.countdown?.countdownTitle || sectionData.countdown?.title || ""}
+                        value={sectionData.countdown?.countdownTitle ?? sectionData.countdown?.title ?? ""}
                         onChange={(e) =>
                           setSectionData((prev: any) => ({
                             ...prev,
@@ -7183,7 +7519,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rundown?.tagline || "RUNDOWN"}
+                          value={sectionData.rundown?.tagline ?? "RUNDOWN"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7199,7 +7535,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rundown?.title || "Susunan Acara"}
+                          value={sectionData.rundown?.title ?? "Susunan Acara"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7328,7 +7664,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.story?.tagline || "PERJALANAN KAMI"}
+                          value={sectionData.story?.tagline ?? "PERJALANAN KAMI"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7344,7 +7680,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.story?.heading || "Kisah Kami"}
+                          value={sectionData.story?.heading ?? "Kisah Kami"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7368,7 +7704,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <textarea
                             rows={3}
                             value={
-                              sectionData.story?.storyBertemu ||
+                              sectionData.story?.storyBertemu ??
                               "Kami dipertemukan dalam sebuah kajian di kampus. Dari obrolan sederhana, tumbuh rasa saling percaya hingga kami memantapkan niat untuk menyempurnakan separuh agama."
                             }
                             onChange={(e) =>
@@ -7388,7 +7724,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <textarea
                             rows={3}
                             value={
-                              sectionData.story?.storyDekat ||
+                              sectionData.story?.storyDekat ??
                               "Seiring berjalannya waktu dan restu kedua keluarga, kedekatan kami semakin bertumbuh dalam komitmen untuk saling melengkapi dan membimbing menuju ridha-Nya."
                             }
                             onChange={(e) =>
@@ -7408,7 +7744,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <textarea
                             rows={3}
                             value={
-                              sectionData.story?.storyMelamar ||
+                              sectionData.story?.storyMelamar ??
                               "Dengan memohon doa restu orang tua dan bimbingan Allah SWT, niat suci kami diikat dalam prosesi lamaran hangat yang menjadi awal langkah menuju pelaminan."
                             }
                             onChange={(e) =>
@@ -7430,7 +7766,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.story?.storyTitle || ""}
+                          value={sectionData.story?.storyTitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7446,7 +7782,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={5}
-                          value={sectionData.story?.storyMessage || ""}
+                          value={sectionData.story?.storyMessage ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7478,7 +7814,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.gallery?.tagline || "GALERI"}
+                            value={sectionData.gallery?.tagline ?? "GALERI"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7496,7 +7832,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.gallery?.title || "Momen Kami"}
+                            value={sectionData.gallery?.title ?? "Momen Kami"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7515,7 +7851,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <input
                             type="text"
                             placeholder="https://youtube.com/..."
-                            value={sectionData.gallery?.videoUrl || ""}
+                            value={sectionData.gallery?.videoUrl ?? ""}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7541,7 +7877,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               <input
                                 type="text"
                                 placeholder={`/templates/wedding/gallery-${idx + 1}.jpg atau URL`}
-                                value={sectionData.gallery?.images?.[idx] || ""}
+                                value={sectionData.gallery?.images?.[idx] ?? ""}
                                 onChange={(e) => {
                                   const currentImages = [...(sectionData.gallery?.images || [])];
                                   currentImages[idx] = e.target.value;
@@ -7566,7 +7902,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.gallery?.galleryTitle || ""}
+                          value={sectionData.gallery?.galleryTitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7582,7 +7918,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.gallery?.gallerySubtitle || ""}
+                          value={sectionData.gallery?.gallerySubtitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7611,7 +7947,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.rsvp?.tagline || "KONFIRMASI"}
+                            value={sectionData.rsvp?.tagline ?? "KONFIRMASI"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7629,7 +7965,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.rsvp?.title || "Konfirmasi Kehadiran"}
+                            value={sectionData.rsvp?.title ?? "Konfirmasi Kehadiran"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7647,7 +7983,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.rsvp?.deadline || sectionData.rsvp?.deadlineText || "Mohon konfirmasi sebelum 10 Maret 2027"}
+                            value={sectionData.rsvp?.deadline ?? sectionData.rsvp?.deadlineText ?? "Mohon konfirmasi sebelum 10 Maret 2027"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7667,7 +8003,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rsvp.sectionTitle || "RSVP"}
+                          value={sectionData.rsvp.sectionTitle ?? "RSVP"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7683,7 +8019,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rsvp.heading || "Konfirmasi Kehadiran"}
+                          value={sectionData.rsvp.heading ?? "Konfirmasi Kehadiran"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7699,7 +8035,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={2}
-                          value={sectionData.rsvp.subtitle || ""}
+                          value={sectionData.rsvp.subtitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7715,7 +8051,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rsvp.submitButtonText || "KIRIM KONFIRMASI"}
+                          value={sectionData.rsvp.submitButtonText ?? "KIRIM KONFIRMASI"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7734,7 +8070,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rsvp.rsvpTitle || ""}
+                          value={sectionData.rsvp.rsvpTitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7750,7 +8086,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.rsvp.rsvpDeadline || ""}
+                          value={sectionData.rsvp.rsvpDeadline ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7778,7 +8114,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.voiceNote?.tagline || "FITUR TAMBAHAN"}
+                          value={sectionData.voiceNote?.tagline ?? "FITUR TAMBAHAN"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7794,7 +8130,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.voiceNote?.title || "Pesan Personal"}
+                          value={sectionData.voiceNote?.title ?? "Pesan Personal"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7810,7 +8146,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={2}
-                          value={sectionData.voiceNote?.desc || "Tinggalkan ucapan dalam rekaman suara atau video singkat, maksimal 10 detik."}
+                          value={sectionData.voiceNote?.desc ?? "Tinggalkan ucapan dalam rekaman suara atau video singkat, maksimal 10 detik."}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7890,7 +8226,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.wishes?.tagline || "BUKU TAMU"}
+                            value={sectionData.wishes?.tagline ?? "BUKU TAMU"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -7907,7 +8243,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes?.title || "Ucapan & Doa"}
+                          value={sectionData.wishes?.title ?? "Ucapan & Doa"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7926,7 +8262,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes.sectionTitle || "DOA & UCAPAN"}
+                          value={sectionData.wishes.sectionTitle ?? "DOA & UCAPAN"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7942,7 +8278,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes.heading || "Doa dan Ucapan"}
+                          value={sectionData.wishes.heading ?? "Doa dan Ucapan"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7958,7 +8294,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={2}
-                          value={sectionData.wishes.subtitle || ""}
+                          value={sectionData.wishes.subtitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7974,7 +8310,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes.buttonText || sectionData.wishes.submitButtonText || "KIRIM UCAPAN"}
+                          value={sectionData.wishes.buttonText ?? sectionData.wishes.submitButtonText ?? "KIRIM UCAPAN"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -7993,7 +8329,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes.wishesTitle || ""}
+                          value={sectionData.wishes.wishesTitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8009,7 +8345,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.wishes.submitButtonText || ""}
+                          value={sectionData.wishes.submitButtonText ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8038,7 +8374,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.gift?.tagline || "INFORMASI TAMBAHAN"}
+                            value={sectionData.gift?.tagline ?? "INFORMASI TAMBAHAN"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8056,7 +8392,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           </label>
                           <input
                             type="text"
-                            value={sectionData.gift?.title || "Kirim Hadiah"}
+                            value={sectionData.gift?.title ?? "Kirim Hadiah"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8096,7 +8432,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nama Bank</label>
                           <input
                             type="text"
-                            value={sectionData.gift?.bankName || sectionData.gift?.bank1Name || "BCA"}
+                            value={sectionData.gift?.bankName ?? sectionData.gift?.bank1Name ?? "BCA"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8110,7 +8446,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Atas Nama</label>
                           <input
                             type="text"
-                            value={sectionData.gift?.accountHolder || sectionData.gift?.bank1Holder || "Dimas Adi Pratama"}
+                            value={sectionData.gift?.accountHolder ?? sectionData.gift?.bank1Holder ?? "Dimas Adi Pratama"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8124,7 +8460,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nomor Rekening</label>
                           <input
                             type="text"
-                            value={sectionData.gift?.accountNumber || sectionData.gift?.bank1Account || "1234 5678 90"}
+                            value={sectionData.gift?.accountNumber ?? sectionData.gift?.bank1Account ?? "1234 5678 90"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8144,7 +8480,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.digitalGift.badge || "HADIAH DIGITAL"}
+                          value={sectionData.digitalGift.badge ?? "HADIAH DIGITAL"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8160,7 +8496,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.digitalGift.heading || sectionData.digitalGift.giftTitle || "Tanda Kasih"}
+                          value={sectionData.digitalGift.heading ?? sectionData.digitalGift.giftTitle ?? "Tanda Kasih"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8176,7 +8512,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={3}
-                          value={sectionData.digitalGift.subtitle || sectionData.digitalGift.giftSubtitle || ""}
+                          value={sectionData.digitalGift.subtitle ?? sectionData.digitalGift.giftSubtitle ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8198,7 +8534,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Nama Bank</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank1Name || "BANK BCA"}
+                            value={sectionData.digitalGift.bank1Name ?? "BANK BCA"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8212,7 +8548,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Nomor Rekening</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank1Acc || "1234 5678 90"}
+                            value={sectionData.digitalGift.bank1Acc ?? "1234 5678 90"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8226,7 +8562,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Atas Nama</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank1Holder || "a.n. Angga Aldi Yunanda"}
+                            value={sectionData.digitalGift.bank1Holder ?? "a.n. Angga Aldi Yunanda"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8240,7 +8576,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Teks Tombol Salin</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank1ButtonText || "SALIN NOMOR"}
+                            value={sectionData.digitalGift.bank1ButtonText ?? "SALIN NOMOR"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8259,7 +8595,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Nama E-Wallet / Bank</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank2Name || "E-WALLET / DANA"}
+                            value={sectionData.digitalGift.bank2Name ?? "E-WALLET / DANA"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8273,7 +8609,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Nomor Akun / HP</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank2Acc || "0812 3456 7890"}
+                            value={sectionData.digitalGift.bank2Acc ?? "0812 3456 7890"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8287,7 +8623,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Atas Nama</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank2Holder || "a.n. Shenina Syawalita"}
+                            value={sectionData.digitalGift.bank2Holder ?? "a.n. Shenina Syawalita"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8301,7 +8637,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Teks Tombol Salin</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.bank2ButtonText || "SALIN NOMOR"}
+                            value={sectionData.digitalGift.bank2ButtonText ?? "SALIN NOMOR"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8320,7 +8656,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Judul Kado Fisik</label>
                           <input
                             type="text"
-                            value={sectionData.digitalGift.giftAddressTitle || "ALAMAT PENGIRIMAN KADO"}
+                            value={sectionData.digitalGift.giftAddressTitle ?? "ALAMAT PENGIRIMAN KADO"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8334,7 +8670,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Alamat Lengkap</label>
                           <textarea
                             rows={2}
-                            value={sectionData.digitalGift.giftAddress || "Jl. Contoh No. 7, Kota Bogor, Jawa Barat"}
+                            value={sectionData.digitalGift.giftAddress ?? "Jl. Contoh No. 7, Kota Bogor, Jawa Barat"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8448,7 +8784,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.closing?.title || "Jazakumullahu Khairan"}
+                          value={sectionData.closing?.title ?? "Jazakumullahu Khairan"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8483,7 +8819,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.closing?.coupleName || sectionData.closing?.familySignature || "Nara & Dimas"}
+                          value={sectionData.closing?.coupleName ?? sectionData.closing?.familySignature ?? "Nara & Dimas"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8506,7 +8842,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               <label className="block text-[11px] font-medium text-zinc-600 mb-1">Dresscode</label>
                               <input
                                 type="text"
-                                value={sectionData.closing?.dresscode || "Dresscode: Sage & Ivory"}
+                                value={sectionData.closing?.dresscode ?? "Dresscode: Sage & Ivory"}
                                 onChange={(e) =>
                                   setSectionData((prev: any) => ({
                                     ...prev,
@@ -8520,7 +8856,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               <label className="block text-[11px] font-medium text-zinc-600 mb-1">Catatan Waktu</label>
                               <input
                                 type="text"
-                                value={sectionData.closing?.eventNotes || "Mohon hadir 15 menit sebelum acara dimulai."}
+                                value={sectionData.closing?.eventNotes ?? "Mohon hadir 15 menit sebelum acara dimulai."}
                                 onChange={(e) =>
                                   setSectionData((prev: any) => ({
                                     ...prev,
@@ -8536,7 +8872,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Kontak Panitia</label>
                           <input
                             type="text"
-                            value={sectionData.closing?.contactPerson || "Kontak panitia: 0812-3456-7890"}
+                            value={sectionData.closing?.contactPerson ?? "Kontak panitia: 0812-3456-7890"}
                             onChange={(e) =>
                               setSectionData((prev: any) => ({
                                 ...prev,
@@ -8557,7 +8893,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.closing.heading || sectionData.closing.closingTitle || "Terima Kasih"}
+                          value={sectionData.closing.heading ?? sectionData.closing.closingTitle ?? "Terima Kasih"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8573,7 +8909,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <textarea
                           rows={4}
-                          value={sectionData.closing.message || sectionData.closing.closingMessage || ""}
+                          value={sectionData.closing.message ?? sectionData.closing.closingMessage ?? ""}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8589,7 +8925,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.closing.monogram || "A & S"}
+                          value={sectionData.closing.monogram ?? "A & S"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8605,7 +8941,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         </label>
                         <input
                           type="text"
-                          value={sectionData.closing.coupleNames || "ANGGA & SHENINA"}
+                          value={sectionData.closing.coupleNames ?? "ANGGA & SHENINA"}
                           onChange={(e) =>
                             setSectionData((prev: any) => ({
                               ...prev,
@@ -8745,18 +9081,15 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 Tersinkronisasi otomatis
               </span>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSaveDraft();
-                    if (typeof window !== "undefined" && window.innerWidth < 1280) {
-                      setMobileActivePanel("canvas");
-                    }
-                  }}
-                  className="bg-[#2D1C15] text-white hover:bg-black px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Simpan Perubahan
-                </button>
+                {isEditingPublished && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveConfirmModal(true)}
+                    className="bg-[#2D1C15] text-white hover:bg-black px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Simpan Perubahan
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setMobileActivePanel("canvas")}
@@ -8863,15 +9196,33 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               </button>
             </div>
             <div
-              className={`flex-1 overflow-y-auto no-scrollbar p-4 ${
+              ref={previewScreenRef}
+              className={`flex-1 overflow-y-auto overflow-x-hidden no-scrollbar ${
                 isSoftMoca ? "bg-[#f6f3f0]" : isEleganBrown ? "bg-white" : isNavyElegant ? "bg-[#1b2442]" : isVina ? "bg-[#fbf7f0]" : isNavya ? "bg-[#fbf9f2]" : isRetro ? "bg-[#f3e9d6]" : isRusticGarden ? "bg-[#d9ccb9]" : isEnvelopeBurgundy ? "bg-[#fff1f1]" : isSoftPastelFloral ? "bg-[#fff8f2]" : isLavicia ? "bg-[#f5f5f5]" : isRoyalGold ? "bg-[#0b1b3a]" : isEmerald ? "bg-[#0f4a38]" : isBali ? "bg-[#102218]" : isJavanese ? "bg-[#273422]" : "bg-[#fcfaf7]"
               }`}
             >
-              <BuilderLiveContext.Provider value={{ sectionData }}>
-                <div className="space-y-6 text-center">
-                  {sectionsList.map((sec) => renderPreviewSection(sec.key))}
+              <div
+                style={{
+                  width: "100%",
+                  height: previewScaledHeight ? `${previewScaledHeight}px` : "auto",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  ref={previewContentRef}
+                  style={{
+                    width: `${builderDesignWidth}px`,
+                    transform: `scale(${previewScale})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <BuilderLiveContext.Provider value={{ sectionData }}>
+                    <div className="text-center">
+                      {sectionsList.map((sec) => renderPreviewSection(sec.key))}
+                    </div>
+                  </BuilderLiveContext.Provider>
                 </div>
-              </BuilderLiveContext.Provider>
+              </div>
             </div>
             <div
               className={`p-4 border-t flex justify-end ${
@@ -8950,7 +9301,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
       {/* ================================================================= */}
       {/* 4. ONBOARDING GUIDE MODAL (Matches Photo 2)                       */}
       {/* ================================================================= */}
-      {showGuideModal && (
+      {showGuideModal && !editInvitationIdParam && (
         <div
           style={{ fontFamily: "'Poppins', sans-serif" }}
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
@@ -9039,6 +9390,180 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           </div>
         </div>
       )}
+
+      {/* ================================================================= */}
+      {/* 5. CONFIRMATION MODAL WHEN SAVING EDITS ON PUBLISHED INVITATION   */}
+      {/* ================================================================= */}
+      {showSaveConfirmModal && (
+        <div
+          style={{ fontFamily: "'Poppins', sans-serif" }}
+          onClick={() => setShowSaveConfirmModal(false)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[4px] max-w-[420px] w-full p-6 shadow-2xl border border-[#ece3d8] animate-fadeIn space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#2a170e] leading-snug">
+                  Simpan perubahan undangan?
+                </h2>
+                <p className="text-xs text-[#6d6055] leading-relaxed mt-1.5">
+                  Perubahan konten pada undangan{" "}
+                  <span className="font-semibold text-[#2a170e]">{projectTitle}</span>{" "}
+                  yang sudah dipublish akan langsung diterapkan tanpa memotong quota.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirmModal(false)}
+                className="text-zinc-400 hover:text-zinc-700 text-sm cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#efe8de]">
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirmModal(false)}
+                className="px-4 py-2 rounded-[4px] border border-[#d6cbbc] bg-white hover:bg-[#faf6f0] text-[#2a170e] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSavePublishedEdit}
+                className="px-4 py-2 rounded-[4px] bg-[#2D1C15] hover:bg-black text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                Ya, Simpan Perubahan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* 6. PUBLISH CONFIRMATION MODAL (Matches Reference Gambar 4)        */}
+      {/* ================================================================= */}
+      {showPublishConfirmModal && (() => {
+        const meta = getCurrentTemplateMeta();
+        const quotaAfter = Math.max(0, quotaBalance - 1);
+        const eventDateTimeText = meta.eventTime
+          ? `${meta.eventDate}, ${meta.eventTime}`
+          : meta.eventDate;
+
+        return (
+          <div
+            style={{ fontFamily: "'Poppins', sans-serif" }}
+            onClick={() => setShowPublishConfirmModal(false)}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#fdfbf8] rounded-[16px] max-w-[490px] w-full p-6 sm:p-7 shadow-2xl border border-[#ece3d8] animate-fadeIn text-[#24140b]"
+            >
+              <h2 className="font-serif text-[22px] sm:text-[24px] font-bold text-[#24140b] leading-tight">
+                Publish undangan ini?
+              </h2>
+              <p className="text-xs text-[#6d6055] font-normal mt-1">
+                Periksa sekali lagi sebelum undangan bisa dibuka tamu.
+              </p>
+
+              {/* Invitation Summary Rows */}
+              <div className="mt-5 divide-y divide-[#ece3d8] text-xs">
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Undangan</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {meta.cleanTitle}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Template</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {meta.templateName} (Tier {meta.tierNumber})
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Link</span>
+                  <span className="font-bold text-[#24140b] text-right break-all">
+                    inviteu.com/inv/{meta.slug}
+                  </span>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Acara</span>
+                  <div className="text-right">
+                    <p className="font-bold text-[#24140b] leading-snug">
+                      {eventDateTimeText}
+                    </p>
+                    <p className="font-bold text-[#24140b] leading-snug mt-0.5">
+                      {meta.eventVenue}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="py-2.5 flex items-start justify-between gap-4">
+                  <span className="text-[#7c6f65] shrink-0">Video Greeting</span>
+                  <span className="font-bold text-[#24140b] text-right">
+                    {existingInvitation?.videoGreetingActive
+                      ? "Aktif"
+                      : "Tidak diaktifkan"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Amber Lock / Quota / Expiry Info Box */}
+              <div className="mt-4 bg-[#fae5be] border border-[#f2d39c] rounded-[8px] px-4 py-3.5 space-y-1.5 text-xs text-[#3b2511] leading-relaxed">
+                <p>
+                  <strong className="font-bold">Terkunci.</strong> Tanggal, waktu, dan lokasi acara tidak bisa diubah setelah publish.
+                </p>
+                <p>
+                  <strong className="font-bold">Quota.</strong> Berkurang 1. Sisa {quotaBalance} menjadi {quotaAfter}.
+                </p>
+                <p>
+                  <strong className="font-bold">Masa berlaku.</strong> Aktif sampai {meta.expiryDate} (1 bulan sejak publish).
+                </p>
+              </div>
+
+              {/* Confirmation Checkbox */}
+              <label className="mt-4 flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={publishChecked}
+                  onChange={(e) => setPublishChecked(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#3b2111] accent-[#2D1C15] cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-[#24140b] font-normal">
+                  Saya sudah memeriksa tanggal, waktu, dan lokasi acara.
+                </span>
+              </label>
+
+              {/* Footer Buttons */}
+              <div className="mt-5 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowPublishConfirmModal(false)}
+                  className="px-5 py-2.5 rounded-[8px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Periksa lagi
+                </button>
+                <button
+                  type="button"
+                  disabled={!publishChecked}
+                  onClick={handleConfirmPublish}
+                  className="px-5 py-2.5 rounded-[8px] bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-45 disabled:cursor-not-allowed text-[#24140b] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Publish sekarang
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

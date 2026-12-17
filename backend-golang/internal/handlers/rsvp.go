@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -549,5 +551,210 @@ func DeleteInvitationRSVP(pool *pgxpool.Pool) gin.HandlerFunc {
 			"success": true,
 			"message": "RSVP deleted successfully",
 		})
+	}
+}
+
+func sanitizeCSVCell(val string) string {
+	trimmed := strings.TrimLeft(val, " ")
+	if trimmed != "" {
+		switch trimmed[0] {
+		case '=', '+', '-', '@', '\t', '\r':
+			return "'" + val
+		}
+	}
+	return val
+}
+
+// ExportInvitationRSVPs exports the invitation's RSVP list as a UTF-8 CSV file (PRD v7.0 Bab 7.2).
+func ExportInvitationRSVPs(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if pool == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Database is not configured",
+			})
+			return
+		}
+
+		idParam := strings.TrimSpace(c.Param("id"))
+		invitationID, err := strconv.ParseInt(idParam, 10, 64)
+		if err != nil || invitationID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Invalid invitation ID",
+				"errors": gin.H{
+					"id": "invitation id must be a positive integer",
+				},
+			})
+			return
+		}
+
+		userID, ok := invitationUserID(c)
+		if !ok {
+			return
+		}
+
+		statusFilter := strings.TrimSpace(c.Query("attendance_status"))
+		if statusFilter != "" && statusFilter != "attending" && statusFilter != "not_attending" {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Invalid attendance_status filter",
+				"errors": gin.H{
+					"attendance_status": "attendance_status must be either 'attending' or 'not_attending'",
+				},
+			})
+			return
+		}
+		searchFilter := strings.TrimSpace(c.Query("search"))
+
+		ctx := c.Request.Context()
+
+		var invitationSlug string
+		err = pool.QueryRow(
+			ctx,
+			`SELECT slug FROM invitations WHERE id = $1 AND user_id = $2`,
+			invitationID,
+			userID,
+		).Scan(&invitationSlug)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{
+					"success": false,
+					"message": "Invitation not found",
+				})
+				return
+			}
+			log.Printf("ExportInvitationRSVPs: verify invitation %d: %v", invitationID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not export RSVPs",
+			})
+			return
+		}
+
+		whereClauses := []string{"g.invitation_id = $1"}
+		args := []interface{}{invitationID}
+		argIdx := 2
+
+		if statusFilter != "" {
+			whereClauses = append(whereClauses, fmt.Sprintf("r.attendance_status = $%d", argIdx))
+			args = append(args, statusFilter)
+			argIdx++
+		}
+		if searchFilter != "" {
+			whereClauses = append(whereClauses, fmt.Sprintf("g.name ILIKE $%d ESCAPE '\\'", argIdx))
+			args = append(args, "%"+escapeLikePattern(searchFilter)+"%")
+			argIdx++
+		}
+
+		querySQL := fmt.Sprintf(`
+			SELECT r.id, g.name, r.attendance_status, r.number_of_guests, r.message, r.submitted_at
+			FROM rsvps r
+			JOIN guests g ON r.guest_id = g.id
+			WHERE %s
+			ORDER BY r.submitted_at DESC NULLS LAST, r.id DESC
+		`, strings.Join(whereClauses, " AND "))
+
+		rows, err := pool.Query(ctx, querySQL, args...)
+		if err != nil {
+			log.Printf("ExportInvitationRSVPs: query rows for invitation %d: %v", invitationID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not export RSVPs",
+			})
+			return
+		}
+		defer rows.Close()
+
+		var buf bytes.Buffer
+		// UTF-8 BOM so Microsoft Excel detects UTF-8 encoding automatically
+		buf.Write([]byte{0xEF, 0xBB, 0xBF})
+
+		writer := csv.NewWriter(&buf)
+		if err := writer.Write([]string{
+			"ID",
+			"Nama Tamu",
+			"Status Kehadiran",
+			"Jumlah Tamu",
+			"Ucapan/Pesan",
+			"Waktu Submit",
+		}); err != nil {
+			log.Printf("ExportInvitationRSVPs: write csv header: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not generate CSV export",
+			})
+			return
+		}
+
+		for rows.Next() {
+			var (
+				id               int64
+				name             string
+				attendanceStatus string
+				numberOfGuests   int
+				message          *string
+				submittedAt      *time.Time
+			)
+			if err := rows.Scan(&id, &name, &attendanceStatus, &numberOfGuests, &message, &submittedAt); err != nil {
+				log.Printf("ExportInvitationRSVPs: scan row: %v", err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not export RSVPs",
+				})
+				return
+			}
+
+			msgStr := ""
+			if message != nil {
+				msgStr = *message
+			}
+			submittedStr := ""
+			if submittedAt != nil {
+				submittedStr = submittedAt.UTC().Format(time.RFC3339)
+			}
+
+			if err := writer.Write([]string{
+				strconv.FormatInt(id, 10),
+				sanitizeCSVCell(name),
+				attendanceStatus,
+				strconv.Itoa(numberOfGuests),
+				sanitizeCSVCell(msgStr),
+				submittedStr,
+			}); err != nil {
+				log.Printf("ExportInvitationRSVPs: write csv row: %v", err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not generate CSV export",
+				})
+				return
+			}
+		}
+
+		if err := rows.Err(); err != nil {
+			log.Printf("ExportInvitationRSVPs: iterate rows: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not export RSVPs",
+			})
+			return
+		}
+
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			log.Printf("ExportInvitationRSVPs: flush csv: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Could not generate CSV export",
+			})
+			return
+		}
+
+		safeSlug := strings.ReplaceAll(sanitizeOriginalFilename(invitationSlug, fmt.Sprintf("invitation-%d", invitationID)), `"`, "")
+		c.Header("Content-Type", "text/csv; charset=utf-8")
+		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="rsvp-%s.csv"`, safeSlug))
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 	}
 }

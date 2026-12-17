@@ -21,6 +21,7 @@ export function proxy(request: NextRequest) {
   const isPartnerRoute =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/invitations") ||
+    pathname.startsWith("/invoice") ||
     pathname.startsWith("/packages") ||
     pathname.startsWith("/profile") ||
     pathname.startsWith("/templates");
@@ -38,14 +39,24 @@ export function proxy(request: NextRequest) {
   // 3. Jika rute butuh autentikasi dan token belum ada
   if (isPartnerRoute || isAdminRoute || isDesignerRoute) {
     if (!token) {
-      const loginUrl = new URL("/login", request.url);
+      const targetLoginPath = isAdminRoute
+        ? "/login/admin"
+        : isDesignerRoute
+        ? "/login/designer"
+        : "/login";
+      const loginUrl = new URL(targetLoginPath, request.url);
       loginUrl.searchParams.set("callbackUrl", pathname);
       return NextResponse.redirect(loginUrl);
     }
 
     // Role-Based Access Control (RBAC) Logic
     if (isAdminRoute && userRole !== "admin") {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+      return NextResponse.redirect(
+        new URL(
+          userRole === "designer" ? "/designer/dashboard" : "/dashboard",
+          request.url
+        )
+      );
     }
 
     if (isDesignerRoute && userRole !== "designer" && userRole !== "admin") {
@@ -58,6 +69,9 @@ export function proxy(request: NextRequest) {
       userRole !== "customer" &&
       userRole !== "admin"
     ) {
+      if (userRole === "designer") {
+        return NextResponse.redirect(new URL("/designer/dashboard", request.url));
+      }
       return NextResponse.redirect(new URL("/login?error=unauthorized", request.url));
     }
   }

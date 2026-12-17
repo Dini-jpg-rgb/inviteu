@@ -4,9 +4,17 @@ import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { PARTNER_TEMPLATES, PartnerTemplateItem } from "./data";
+import { PartnerTemplateItem } from "./data";
 import { usePartner } from "@/context/PartnerContext";
 import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
+import { showAppToast } from "@/components/ui/GlobalToast";
+import { ApiError } from "@/lib/api-client";
+import {
+  fetchPublicTemplates,
+  fetchTemplateStyles,
+  mapBackendTemplateToPartnerItem,
+  partnerTierToBackendTier,
+} from "@/lib/templates-api";
 
 const TIER_LEVELS: Record<string, number> = {
   basic: 1,
@@ -18,8 +26,15 @@ const TIER_LEVELS: Record<string, number> = {
 const ITEMS_PER_PAGE = 8;
 
 function TemplatesContent() {
-  const { activePackage } = usePartner();
-  const userTier = (activePackage || "basic").toLowerCase();
+  const {
+    activePackage,
+    allowedTiers,
+    backendPackages,
+    lang: language,
+    setLang: setLanguage,
+  } = usePartner();
+  const isEn = language === "EN";
+  const userTier = (activePackage || "").toLowerCase();
   const searchParams = useSearchParams();
   const tierParam =
     searchParams.get("tier") ||
@@ -44,17 +59,21 @@ function TemplatesContent() {
     return "semua";
   });
   const [selectedTheme, setSelectedTheme] = useState<string>("semua");
-  const [language, setLanguage] = useState<"ID" | "EN">("ID");
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [prevTierParam, setPrevTierParam] = useState(tierParam);
   const [previewTemplate, setPreviewTemplate] = useState<PartnerTemplateItem | null>(null);
+  const [catalogTemplates, setCatalogTemplates] = useState<PartnerTemplateItem[]>([]);
+  const [availableThemes, setAvailableThemes] = useState<string[]>([]);
+  const [totalTemplates, setTotalTemplates] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const queryKey = `${currentPage}|${debouncedSearch}|${selectedTier}|${selectedTheme}`;
+  const [loadedQueryKey, setLoadedQueryKey] = useState("");
+  const isLoadingTemplates = loadedQueryKey !== queryKey;
 
-  const availableThemes = useMemo(() => {
-    const styles = Array.from(new Set(PARTNER_TEMPLATES.map((t) => t.style)));
-    return styles;
-  }, []);
-
-  useEffect(() => {
+  if (tierParam !== prevTierParam) {
+    setPrevTierParam(tierParam);
     if (tierParam) {
       const lower = tierParam.toLowerCase();
       if (
@@ -64,76 +83,120 @@ function TemplatesContent() {
         lower === "semua"
       ) {
         setSelectedTier(lower as "semua" | "basic" | "medium" | "pro");
+        setCurrentPage(1);
       }
     }
-  }, [tierParam]);
+  }
 
-  // Reset pagination when filter or search changes
   useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedTier, selectedTheme]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-  const filteredTemplates = useMemo(() => {
-    return PARTNER_TEMPLATES.filter((tpl) => {
-      if (selectedTier !== "semua" && tpl.tier !== selectedTier) {
-        return false;
-      }
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchTemplateStyles(undefined, controller.signal)
+      .then((styles) => setAvailableThemes(styles))
+      .catch(() => {
+        // Style filter tetap berfungsi dengan opsi default saat endpoint tidak terjangkau
+      });
+    return () => controller.abort();
+  }, []);
 
-      if (selectedTheme !== "semua" && tpl.style !== selectedTheme) {
-        return false;
-      }
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
 
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesName =
-          tpl.name.toLowerCase().includes(query) ||
-          tpl.fullName.toLowerCase().includes(query);
-        const matchesStyle = tpl.style.toLowerCase().includes(query);
-        const matchesColor = tpl.color.toLowerCase().includes(query);
-        if (!matchesName && !matchesStyle && !matchesColor) {
-          return false;
-        }
-      }
+    fetchPublicTemplates(
+      {
+        page: currentPage,
+        limit: ITEMS_PER_PAGE,
+        q: debouncedSearch || undefined,
+        tier: partnerTierToBackendTier(selectedTier),
+        style: selectedTheme !== "semua" ? selectedTheme : undefined,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!active) return;
+        const mapped = res.templates.map(mapBackendTemplateToPartnerItem);
+        setCatalogTemplates(mapped);
+        setTotalTemplates(res.pagination.total);
+        setTotalPages(Math.max(1, res.pagination.total_pages || 1));
+      })
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        setCatalogTemplates([]);
+        setTotalTemplates(0);
+        setTotalPages(1);
+        showAppToast({
+          title: isEn
+            ? "Failed to load template catalog"
+            : "Gagal memuat katalog template",
+          subtitle: err instanceof ApiError ? err.message : undefined,
+          variant: "danger",
+        });
+      })
+      .finally(() => {
+        if (active) setLoadedQueryKey(queryKey);
+      });
 
-      return true;
-    });
-  }, [searchQuery, selectedTier, selectedTheme]);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [currentPage, debouncedSearch, selectedTier, selectedTheme, isEn, queryKey]);
 
-  const totalTemplates = filteredTemplates.length;
-  const totalPages = Math.max(1, Math.ceil(totalTemplates / ITEMS_PER_PAGE));
+  const filteredTemplates = catalogTemplates;
   const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedTemplates = useMemo(() => {
-    const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredTemplates.slice(startIdx, startIdx + ITEMS_PER_PAGE);
-  }, [filteredTemplates, safePage]);
+  const paginatedTemplates = catalogTemplates;
 
   const startRange =
     totalTemplates === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
   const endRange = Math.min(safePage * ITEMS_PER_PAGE, totalTemplates);
 
+  const isTierDeactivatedInBackend = (tierLvl: number): boolean => {
+    if (backendPackages.length === 0) return false;
+    const hasActiveBackendForTier = backendPackages.some((bp) => {
+      if (bp.status === "inactive") return false;
+      if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
+        return bp.allowed_template_tiers.includes(tierLvl);
+      }
+      const lower = bp.name.toLowerCase();
+      if (tierLvl === 3) return lower.includes("pro") || lower.includes("premium");
+      if (tierLvl === 2) return lower.includes("medium") || lower.includes("pro");
+      return true;
+    });
+    return !hasActiveBackendForTier;
+  };
+
+  const isTemplatePackageDeactivated = (tpl: PartnerTemplateItem): boolean => {
+    const tierLvl = TIER_LEVELS[tpl.tier || "basic"] || 1;
+    return isTierDeactivatedInBackend(tierLvl);
+  };
+
+  const inactivePackages = useMemo(
+    () => backendPackages.filter((p) => p.status === "inactive"),
+    [backendPackages]
+  );
+
   const canEditTemplate = (tpl: PartnerTemplateItem) => {
+    if (isTemplatePackageDeactivated(tpl)) return false;
     const tplLevel = TIER_LEVELS[tpl.tier || "basic"] || 1;
-    const userLevel = TIER_LEVELS[userTier] || 1;
+    if (allowedTiers.length > 0) {
+      return allowedTiers.includes(tplLevel);
+    }
+    if (!userTier) return false;
+    const userLevel = TIER_LEVELS[userTier] || 0;
     return userLevel >= tplLevel;
   };
 
-  const activePackageDisplay =
-    userTier === "pro" || userTier === "premium"
-      ? "Pro"
-      : userTier === "medium"
-      ? "Medium"
-      : "Basic";
-
-  const packageBannerMessage =
-    userTier === "basic"
-      ? "Template yang tersedia adalah tier Basic. Template Medium dan Pro tidak termasuk package Anda."
-      : userTier === "medium"
-      ? "Template yang tersedia adalah tier Basic dan Medium. Template Pro tidak termasuk package Anda."
-      : "Semua template tier Basic, Medium, dan Pro tersedia untuk package Anda.";
-
   const getCategoryLabel = (category: string) => {
-    if (category.toLowerCase() === "wedding") return "Pernikahan";
+    if (category.toLowerCase() === "wedding") {
+      return isEn ? "Wedding" : "Pernikahan";
+    }
     return category;
   };
 
@@ -155,36 +218,35 @@ function TemplatesContent() {
       <div className="pt-0.5 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-bold text-[#361e0f] tracking-tight leading-tight">
-            Template
+            {isEn ? "Templates" : "Template"}
           </h1>
           <p className="text-xs sm:text-[13px] text-zinc-500 font-normal mt-0.5">
-            {language === "EN"
+            {isEn
               ? "Choose a template for your new invitation"
               : "Pilih template untuk invitation baru Anda"}
           </p>
         </div>
 
-        {/* ID / EN Toggle Pill */}
-        <div className="inline-flex items-center rounded-[10px] border border-[#d6cbbc] bg-white overflow-hidden shrink-0 shadow-2xs">
-          {(["ID", "EN"] as const).map((lang) => (
+        {/* ID / EN Toggle */}
+        <div className="inline-flex items-center rounded-[4px] border border-[#d6cbbc] bg-white overflow-hidden shrink-0 shadow-2xs">
+          {(["ID", "EN"] as const).map((langOption) => (
             <button
-              key={lang}
+              key={langOption}
               type="button"
-              onClick={() => setLanguage(lang)}
-              className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                language === lang
-                  ? "bg-[#361e0f] text-white"
-                  : "bg-white text-[#361e0f] hover:bg-[#f6f1ea]"
-              }`}
+              onClick={() => setLanguage(langOption)}
+              className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${language === langOption
+                ? "bg-[#361e0f] text-white"
+                : "bg-white text-[#361e0f] hover:bg-[#f6f1ea]"
+                }`}
             >
-              {lang}
+              {langOption}
             </button>
           ))}
         </div>
       </div>
 
       {/* ============================================================== */}
-      {/* 2. SEARCH, TIER PILLS & THEME DROPDOWN TOOLBAR (Matches Photo 1) */}
+      {/* 2. SEARCH, TIER PILLS & THEME DROPDOWN TOOLBAR                 */}
       {/* ============================================================== */}
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Search Input with Magnifying Glass Icon */}
@@ -206,16 +268,22 @@ function TemplatesContent() {
           <input
             type="text"
             placeholder={
-              language === "EN" ? "Search template name" : "Cari nama template"
+              isEn ? "Search template name" : "Cari nama template"
             }
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-full border border-[#d6cbbc] bg-white pl-9 pr-8 py-2 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-[#361e0f] transition-colors"
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-[4px] border border-[#d6cbbc] bg-white pl-9 pr-8 py-2 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-[#361e0f] transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
+              onClick={() => {
+                setSearchQuery("");
+                setCurrentPage(1);
+              }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 text-xs cursor-pointer"
             >
               ✕
@@ -223,14 +291,14 @@ function TemplatesContent() {
           )}
         </div>
 
-        {/* Tier Filter Pills: Semua Tier, Tier 1 (Basic), Tier 2 (Medium), Tier 3 (Pro) */}
+        {/* Tier Filter Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
               {
                 key: "semua",
-                label: language === "EN" ? "All Tiers" : "Semua Tier",
-                title: "Tampilkan semua template",
+                label: isEn ? "All Tiers" : "Semua Tier",
+                title: isEn ? "Show all templates" : "Tampilkan semua template",
               },
               { key: "basic", label: "Tier 1", title: "Tier 1 - Basic" },
               { key: "medium", label: "Tier 2", title: "Tier 2 - Medium" },
@@ -238,30 +306,48 @@ function TemplatesContent() {
             ] as const
           ).map((pill) => {
             const isSelected = selectedTier === pill.key;
+            const isPillInactive =
+              pill.key !== "semua" &&
+              isTierDeactivatedInBackend(TIER_LEVELS[pill.key] || 1);
             return (
               <button
                 key={pill.key}
                 type="button"
                 title={pill.title}
-                onClick={() => setSelectedTier(pill.key)}
-                className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                  isSelected
-                    ? "bg-[#361e0f] text-white border-[#361e0f] shadow-2xs"
-                    : "bg-white text-zinc-700 border-[#d6cbbc] hover:border-[#361e0f]/50"
-                }`}
+                onClick={() => {
+                  setSelectedTier(pill.key);
+                  setCurrentPage(1);
+                }}
+                className={`px-4 py-2 rounded-[4px] text-xs font-semibold transition-all cursor-pointer border inline-flex items-center gap-1.5 ${isSelected
+                  ? "bg-[#361e0f] text-white border-[#361e0f] shadow-2xs"
+                  : "bg-white text-zinc-700 border-[#d6cbbc] hover:border-[#361e0f]/50"
+                  }`}
               >
-                {pill.label}
+                <span>{pill.label}</span>
+                {isPillInactive && (
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-[4px] ${isSelected
+                      ? "bg-[#c5221f] text-white"
+                      : "bg-[#fde8e6] text-[#a51c19]"
+                      }`}
+                  >
+                    {isEn ? "Inactive" : "Nonaktif"}
+                  </span>
+                )}
               </button>
             );
           })}
 
-          {/* Theme Filter Dropdown Pill (Semua Tema ▾) */}
+          {/* Theme Filter Dropdown */}
           <div className="relative">
             <select
               value={selectedTheme}
-              onChange={(e) => setSelectedTheme(e.target.value)}
-              aria-label="Filter Tema"
-              className="appearance-none rounded-full border border-[#d6cbbc] bg-white hover:border-[#361e0f]/50 pl-4 pr-9 py-2 text-xs font-semibold text-[#2a170e] focus:outline-none focus:border-[#361e0f] transition-colors cursor-pointer"
+              onChange={(e) => {
+                setSelectedTheme(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label={isEn ? "Filter Theme" : "Filter Tema"}
+              className="appearance-none rounded-[4px] border border-[#d6cbbc] bg-white hover:border-[#361e0f]/50 pl-4 pr-9 py-2 text-xs font-semibold text-[#2a170e] focus:outline-none focus:border-[#361e0f] transition-colors cursor-pointer"
             >
               <option value="semua">
                 {language === "EN" ? "All Themes" : "Semua Tema"}
@@ -289,26 +375,55 @@ function TemplatesContent() {
         </div>
       </div>
 
+      {/* Inactive Package Notice Banner */}
+      {inactivePackages.length > 0 && (
+        <div className="bg-[#fde8e6] border border-[#f5c2be] rounded-[4px] px-4 py-2.5 text-xs text-[#8f1d1a] font-medium flex items-center gap-2.5">
+          <span className="w-2 h-2 rounded-full bg-[#c5221f] shrink-0" />
+          <span>
+            {isEn
+              ? `Package ${inactivePackages
+                .map((p) => p.name)
+                .join(", ")} is currently deactivated by Admin. Templates exclusive to ${inactivePackages.length > 1 ? "these packages" : "this package"
+              } cannot be used for now.`
+              : `Package ${inactivePackages
+                .map((p) => p.name)
+                .join(", ")} sedang dinonaktifkan oleh Admin. Template khusus package tersebut sementara tidak dapat digunakan.`}
+          </span>
+        </div>
+      )}
+
       {/* ============================================================== */}
       {/* 3. 4-COLUMN TEMPLATES GRID (Matches Photo 1 & Photo 3)         */}
       {/* ============================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         {paginatedTemplates.map((tpl) => {
+          const isPkgInactive = isTemplatePackageDeactivated(tpl);
           const canEdit = canEditTemplate(tpl);
           const tierLabel = getShortTierLabel(tpl.tier);
 
           return (
             <div
               key={tpl.id}
-              className="bg-white rounded-[16px] p-3 border border-[#c8bdb0] shadow-2xs hover:shadow-md transition-all flex flex-col justify-between group"
+              className={`rounded-[4px] p-3 border shadow-2xs transition-all flex flex-col justify-between group ${isPkgInactive
+                ? "bg-[#f6f1ea] border-[#d8cec0] opacity-90"
+                : "bg-white border-[#c8bdb0] hover:shadow-md"
+                }`}
             >
               <div>
-                {/* Phone-in-Backdrop Thumbnail Showcase (Matches Photo 1 & Photo 3) */}
+                {/* Phone-in-Backdrop Thumbnail Showcase */}
                 <div
                   onClick={() => setPreviewTemplate(tpl)}
                   className="block cursor-pointer"
                 >
-                  <div className="relative w-full aspect-[4/4.25] rounded-[12px] overflow-hidden bg-[#7b7b7b] mb-3 flex items-center justify-center">
+                  <div className="relative w-full aspect-[4/4.25] rounded-[4px] overflow-hidden bg-[#7b7b7b] mb-3 flex items-center justify-center">
+                    {isPkgInactive && (
+                      <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 bg-[#c5221f] text-white text-[10px] font-bold px-2.5 py-1 rounded-[4px] shadow-sm">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        <span>
+                          {isEn ? "Package Inactive" : "Package Nonaktif"}
+                        </span>
+                      </div>
+                    )}
                     {/* Layer 1: Blurred & Dimmed Background Using the Template's Own Design */}
                     <Image
                       src={tpl.thumbnail}
@@ -356,15 +471,14 @@ function TemplatesContent() {
                       {tpl.name}
                     </button>
 
-                    {/* Tier Badge Pill (Basic / Medium / Pro) */}
+                    {/* Tier Badge */}
                     <span
-                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${
-                        tpl.tier === "basic"
-                          ? "bg-[#ebe6de] text-[#3d3126]"
-                          : tpl.tier === "medium"
+                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-[4px] shrink-0 ${tpl.tier === "basic"
+                        ? "bg-[#ebe6de] text-[#3d3126]"
+                        : tpl.tier === "medium"
                           ? "bg-[#fcf0d5] text-[#8a6518]"
                           : "bg-[#f3e8ff] text-[#6b21a8]"
-                      }`}
+                        }`}
                     >
                       {tierLabel}
                     </span>
@@ -377,28 +491,36 @@ function TemplatesContent() {
                 </div>
               </div>
 
-              {/* Action Buttons: [Preview] & [Gunakan / Beli package] (Matches Photo 1) */}
+              {/* Action Buttons */}
               <div className="grid grid-cols-2 gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => setPreviewTemplate(tpl)}
-                  className="py-2 px-2 rounded-[10px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-900 text-center transition-colors block cursor-pointer"
+                  className="py-2 px-2 rounded-[4px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-900 text-center transition-colors block cursor-pointer"
                 >
                   Preview
                 </button>
-                {canEdit ? (
+                {isPkgInactive ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="py-2 px-2 rounded-[4px] bg-[#e4dcd1] text-xs font-semibold text-[#8d8277] text-center block cursor-not-allowed"
+                  >
+                    {isEn ? "Inactive" : "Nonaktif"}
+                  </button>
+                ) : canEdit ? (
                   <Link
                     href={`/templates/builder?theme=${tpl.themeSlug}`}
-                    className="py-2 px-2 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
+                    className="py-2 px-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
                   >
-                    {language === "EN" ? "Use" : "Gunakan"}
+                    {isEn ? "Use" : "Gunakan"}
                   </Link>
                 ) : (
                   <Link
-                    href="/packages"
-                    className="py-2 px-2 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
+                    href={`/packages?template=${encodeURIComponent(tpl.slug)}`}
+                    className="py-2 px-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
                   >
-                    {language === "EN" ? "Buy package" : "Beli package"}
+                    {isEn ? "Buy package" : "Beli package"}
                   </Link>
                 )}
               </div>
@@ -408,13 +530,15 @@ function TemplatesContent() {
       </div>
 
       {/* Empty State */}
-      {filteredTemplates.length === 0 && (
-        <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-[#d5c8b8]">
+      {!isLoadingTemplates && filteredTemplates.length === 0 && (
+        <div className="text-center py-12 bg-white rounded-[4px] border border-dashed border-[#d5c8b8]">
           <p className="text-sm font-semibold text-zinc-700">
-            Tidak ada template yang cocok
+            {isEn ? "No matching templates" : "Tidak ada template yang cocok"}
           </p>
           <p className="text-xs text-zinc-500 mt-1">
-            Coba ubah kata kunci pencarian atau pilih tier/tema lainnya.
+            {isEn
+              ? "Try changing your search keyword or selecting another tier/theme."
+              : "Coba ubah kata kunci pencarian atau pilih tier/tema lainnya."}
           </p>
           <button
             type="button"
@@ -425,18 +549,20 @@ function TemplatesContent() {
             }}
             className="mt-3 text-xs text-[#361e0f] font-semibold hover:underline cursor-pointer"
           >
-            Reset Filter
+            {isEn ? "Reset Filters" : "Reset Filter"}
           </button>
         </div>
       )}
 
       {/* ============================================================== */}
-      {/* 5. FOOTER PAGINATION (Matches Photo 2)                         */}
+      {/* 5. FOOTER PAGINATION                                           */}
       {/* ============================================================== */}
       {totalTemplates > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
           <p className="text-xs text-zinc-500 font-normal">
-            Menampilkan {startRange}–{endRange} dari {totalTemplates} template
+            {isEn
+              ? `Showing ${startRange}–${endRange} of ${totalTemplates} templates`
+              : `Menampilkan ${startRange}–${endRange} dari ${totalTemplates} template`}
           </p>
 
           <div className="flex items-center gap-1.5">
@@ -444,8 +570,8 @@ function TemplatesContent() {
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="w-7 h-7 rounded-lg bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
-              aria-label="Halaman Sebelumnya"
+              className="w-7 h-7 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              aria-label={isEn ? "Previous page" : "Halaman Sebelumnya"}
             >
               ‹
             </button>
@@ -458,11 +584,10 @@ function TemplatesContent() {
                   key={pageNum}
                   type="button"
                   onClick={() => setCurrentPage(pageNum)}
-                  className={`w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
-                    isActivePage
-                      ? "bg-[#361e0f] text-white"
-                      : "bg-[#e5ddd2] hover:bg-[#d8cec0] text-zinc-800"
-                  }`}
+                  className={`w-7 h-7 rounded-[4px] text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${isActivePage
+                    ? "bg-[#361e0f] text-white"
+                    : "bg-[#e5ddd2] hover:bg-[#d8cec0] text-zinc-800"
+                    }`}
                 >
                   {pageNum}
                 </button>
@@ -473,8 +598,8 @@ function TemplatesContent() {
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="w-7 h-7 rounded-lg bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
-              aria-label="Halaman Berikutnya"
+              className="w-7 h-7 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] disabled:opacity-40 text-[#2a170e] font-bold text-xs flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              aria-label={isEn ? "Next page" : "Halaman Berikutnya"}
             >
               ›
             </button>

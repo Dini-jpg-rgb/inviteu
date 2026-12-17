@@ -39,6 +39,7 @@ func SetupRouter(
 		api.POST("/auth/login", handlers.Login(pool, jwtSecret))
 		api.GET("/auth/google", handlers.GoogleLogin(pool, googleCfg))
 		api.GET("/auth/google/callback", handlers.GoogleCallback(pool, googleCfg))
+		api.POST("/auth/google/exchange", handlers.GoogleExchange())
 		api.POST("/auth/forgot-password", handlers.ForgotPassword(pool, appEnv))
 		api.POST("/auth/reset-password", handlers.ResetPassword(pool))
 
@@ -58,6 +59,12 @@ func SetupRouter(
 			"/users/me",
 			middleware.AuthRequired(pool, jwtSecret),
 			handlers.UpdateMe(pool),
+		)
+		api.GET(
+			"/users/me/packages",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.GetMyPackages(pool),
 		)
 
 		// Template favorites
@@ -99,10 +106,12 @@ func SetupRouter(
 		api.GET("/templates/categories", handlers.GetTemplateCategories(pool))
 		api.GET("/templates/:id", handlers.GetTemplateByID(pool))
 
-		// Template write (Designer & Admin)
+		// Template write & management (Designer & Admin)
 		templatesAuth := api.Group("/templates")
 		templatesAuth.Use(middleware.AuthRequired(pool, jwtSecret))
 		templatesAuth.Use(middleware.RequireRole("designer", "admin"))
+		templatesAuth.GET("/manage", handlers.GetManageTemplates(pool))
+		templatesAuth.GET("/manage/:id", handlers.GetManageTemplateByID(pool))
 		templatesAuth.POST("", handlers.CreateTemplate(pool))
 		templatesAuth.PATCH("/:id", handlers.UpdateTemplate(pool))
 		templatesAuth.DELETE("/:id", handlers.DeleteTemplate(pool))
@@ -132,6 +141,12 @@ func SetupRouter(
 			middleware.RequireRole("partner"),
 			handlers.CreatePayment(pool, midtransClient),
 		)
+		api.POST(
+			"/orders/:id/payments/check",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.CheckOrderPaymentStatus(pool, midtransClient),
+		)
 
 		// Add-on orders and invoices
 		api.POST(
@@ -145,6 +160,12 @@ func SetupRouter(
 			middleware.AuthRequired(pool, jwtSecret),
 			middleware.RequireRole("partner"),
 			handlers.GetInvoices(pool),
+		)
+		api.POST(
+			"/invoices/:id/cancel",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.CancelInvoice(pool),
 		)
 
 		// Add-ons

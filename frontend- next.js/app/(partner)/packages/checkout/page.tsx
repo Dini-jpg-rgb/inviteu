@@ -1,9 +1,13 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { usePartner, PackageId } from "@/context/PartnerContext";
+import {
+  usePartner,
+  PackageId,
+  getResolvedPackageConfig,
+} from "@/context/PartnerContext";
 
 interface WidgetItem {
   name: string;
@@ -37,55 +41,47 @@ function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pkgParam = (searchParams.get("pkg") as PackageId) || "medium";
+  const backendPkgIdParam = searchParams.get("backendPkgId");
+  const explicitBackendPkgId = backendPkgIdParam ? Number(backendPkgIdParam) : undefined;
 
-  const { activePackage } = usePartner();
+  const { activePackage, backendPackages, getBackendPackageForId } = usePartner();
+  const backendPkg =
+    (explicitBackendPkgId
+      ? backendPackages.find((p) => p.id === explicitBackendPkgId)
+      : undefined) || getBackendPackageForId(pkgParam);
 
-  const packageDetails: Record<
-    PackageId,
-    {
-      title: string;
-      name: string;
-      price: string;
-      quota: string;
-      numericPrice: number;
-      description: string;
+  const [resolvedPkg, setResolvedPkg] = useState(() =>
+    getResolvedPackageConfig(pkgParam)
+  );
+
+  useEffect(() => {
+    const base = getResolvedPackageConfig(pkgParam);
+    if (backendPkg) {
+      const numericPrice = Math.round(parseFloat(backendPkg.price || "0") || 0);
+      const cleanName = backendPkg.name.trim();
+      const shortName = cleanName.replace(/^Paket\s+/i, "") || cleanName;
+      const quota = Number(backendPkg.invitation_quota) || 0;
+      setResolvedPkg({
+        ...base,
+        name: cleanName,
+        shortName,
+        quota,
+        numericPrice,
+        price: `Rp ${numericPrice.toLocaleString("id-ID")}`,
+      });
+    } else {
+      setResolvedPkg(base);
     }
-  > = {
-    basic: {
-      title: "Package Basic",
-      name: "Paket Basic",
-      price: "Rp 100.000",
-      quota: "5",
-      numericPrice: 100000,
-      description: "Invitation: 5, Template: Basic, Semua Widget Inti",
-    },
-    medium: {
-      title: "Package Medium",
-      name: "Paket Medium",
-      price: "Rp 250.000",
-      quota: "20",
-      numericPrice: 250000,
-      description: "Invitation: 20, Template: Medium & Basic, Semua Widget Inti",
-    },
-    pro: {
-      title: "Package Pro",
-      name: "Paket Pro",
-      price: "Rp 500.000",
-      quota: "50",
-      numericPrice: 500000,
-      description: "Invitation: 50, Template: Pro, Medium & Basic, Semua Widget Inti",
-    },
-    premium: {
-      title: "Package Pro",
-      name: "Paket Pro",
-      price: "Rp 500.000",
-      quota: "50",
-      numericPrice: 500000,
-      description: "Invitation: 50, Template: Pro, Medium & Basic, Semua Widget Inti",
-    },
-  };
+  }, [pkgParam, backendPkg]);
 
-  const selectedPkg = packageDetails[pkgParam] || packageDetails.medium;
+  const selectedPkg = {
+    title: `Package ${resolvedPkg.shortName}`,
+    name: resolvedPkg.name,
+    price: resolvedPkg.price,
+    quota: String(resolvedPkg.quota),
+    numericPrice: resolvedPkg.numericPrice,
+    description: `Invitation: ${resolvedPkg.quota}, ${resolvedPkg.features}`,
+  };
   const isCurrentActive =
     activePackage === pkgParam ||
     (pkgParam === "pro" && activePackage === "premium") ||

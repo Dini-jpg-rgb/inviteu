@@ -1,12 +1,30 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AuthSplitLayout } from "../components/AuthSplitLayout";
 
-export default function ResetPasswordPage() {
+function ResetPasswordForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const roleParam = searchParams?.get("role");
+  const currentRole: "partner" | "admin" | "designer" =
+    roleParam === "admin" || roleParam === "designer" ? roleParam : "partner";
+
+  const portalLabel =
+    currentRole === "admin"
+      ? "Portal Admin"
+      : currentRole === "designer"
+      ? "Portal Designer"
+      : "Portal Partner";
+
+  const loginHref =
+    currentRole === "admin"
+      ? "/login/admin"
+      : currentRole === "designer"
+      ? "/login/designer"
+      : "/login";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -44,15 +62,17 @@ export default function ResetPasswordPage() {
     setSuccess(true);
 
     setTimeout(() => {
-      router.push("/login");
+      router.push(loginHref);
     }, 1800);
   };
 
   return (
     <AuthSplitLayout
+      showcaseTheme={currentRole === "designer" ? "sage" : "orange"}
       bannerTitle="Hampir selesai."
       bannerSubtitle="Buat password baru dan masuk kembali."
-      portalLabel="Portal Partner"
+      portalLabel={portalLabel}
+      currentRole={currentRole}
     >
       {/* Title & Subtitle */}
       <div className="text-center mb-4">
@@ -66,7 +86,7 @@ export default function ResetPasswordPage() {
 
       {/* Error Alert */}
       {error && (
-        <div className="mb-3 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+        <div className="mb-3 p-2.5 rounded-[4px] bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
           <svg className="w-4 h-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
@@ -76,7 +96,7 @@ export default function ResetPasswordPage() {
 
       {/* Success Alert */}
       {success && (
-        <div className="mb-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+        <div className="mb-3 p-2.5 rounded-[4px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
           <span className="font-semibold">
             Password berhasil diubah! Mengalihkan ke halaman login...
@@ -98,7 +118,7 @@ export default function ResetPasswordPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="........"
               required
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 pr-20 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3.5 py-2 pr-20 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
             />
             <button
               type="button"
@@ -122,7 +142,7 @@ export default function ResetPasswordPage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="........"
               required
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 pr-20 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
+              className="w-full rounded-[4px] border border-zinc-300 bg-white px-3.5 py-2 pr-20 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#f5a638] focus:border-transparent transition"
             />
             <button
               type="button"
@@ -143,7 +163,7 @@ export default function ResetPasswordPage() {
         <button
           type="submit"
           disabled={isLoading || success}
-          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 mt-1"
+          className="w-full bg-[#24140b] hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-[4px] shadow-xs transition cursor-pointer disabled:opacity-60 mt-1"
         >
           {isLoading ? "Menyimpan..." : "Reset password"}
         </button>
@@ -153,12 +173,20 @@ export default function ResetPasswordPage() {
       <div className="text-center mt-5 text-xs text-zinc-500">
         Kembali ke{" "}
         <Link
-          href="/login"
+          href={loginHref}
           className="font-bold text-[#d97706] hover:text-[#b45309] hover:underline"
         >
           Login
         </Link>
       </div>
     </AuthSplitLayout>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <ResetPasswordForm />
+    </Suspense>
   );
 }

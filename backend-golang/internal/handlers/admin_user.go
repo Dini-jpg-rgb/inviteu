@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"backend-golang/internal/middleware"
 
@@ -14,6 +15,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 )
+
+type adminUserResponse struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Phone     *string   `json:"phone"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
 
 type adminCreateUserRequest struct {
 	Name     string `json:"name" binding:"required,max=255"`
@@ -60,7 +72,7 @@ func ListUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rows, err := pool.Query(
 			c.Request.Context(),
-			`SELECT id, name, email, phone, role, status
+			`SELECT id, name, email, phone, role, status, created_at, updated_at
 			 FROM users
 			 ORDER BY created_at DESC, id DESC`,
 		)
@@ -73,10 +85,10 @@ func ListUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		defer rows.Close()
 
-		users := make([]registeredUser, 0)
+		users := make([]adminUserResponse, 0)
 
 		for rows.Next() {
-			var user registeredUser
+			var user adminUserResponse
 
 			if err := rows.Scan(
 				&user.ID,
@@ -85,6 +97,8 @@ func ListUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 				&user.Phone,
 				&user.Role,
 				&user.Status,
+				&user.CreatedAt,
+				&user.UpdatedAt,
 			); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -126,11 +140,11 @@ func GetUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var user registeredUser
+		var user adminUserResponse
 
 		err = pool.QueryRow(
 			c.Request.Context(),
-			`SELECT id, name, email, phone, role, status
+			`SELECT id, name, email, phone, role, status, created_at, updated_at
 			 FROM users
 			 WHERE id = $1`,
 			id,
@@ -141,6 +155,8 @@ func GetUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			&user.Phone,
 			&user.Role,
 			&user.Status,
+			&user.CreatedAt,
+			&user.UpdatedAt,
 		)
 
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -230,13 +246,13 @@ func CreateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			phone = &req.Phone
 		}
 
-		var user registeredUser
+		var user adminUserResponse
 
 		err = pool.QueryRow(
 			c.Request.Context(),
 			`INSERT INTO users (name, email, password, phone, role, status)
 			 VALUES ($1, $2, $3, $4, $5, 'active')
-			 RETURNING id, name, email, phone, role, status`,
+			 RETURNING id, name, email, phone, role, status, created_at, updated_at`,
 			req.Name,
 			req.Email,
 			string(passwordHash),
@@ -249,6 +265,8 @@ func CreateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			&user.Phone,
 			&user.Role,
 			&user.Status,
+			&user.CreatedAt,
+			&user.UpdatedAt,
 		)
 
 		if err != nil {
@@ -374,7 +392,7 @@ func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var user registeredUser
+		var user adminUserResponse
 
 		err = pool.QueryRow(
 			c.Request.Context(),
@@ -386,7 +404,7 @@ func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			     END,
 			     updated_at = CURRENT_TIMESTAMP
 			 WHERE id = $4
-			 RETURNING id, name, email, phone, role, status`,
+			 RETURNING id, name, email, phone, role, status, created_at, updated_at`,
 			req.Name,
 			req.Phone != nil,
 			req.Phone,
@@ -398,6 +416,8 @@ func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			&user.Phone,
 			&user.Role,
 			&user.Status,
+			&user.CreatedAt,
+			&user.UpdatedAt,
 		)
 
 		if err != nil {
@@ -418,7 +438,7 @@ func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
-// UpdateUserStatus activates or deactivates another admin or designer.
+// UpdateUserStatus activates or deactivates another admin, designer, or partner.
 func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		adminID, ok := getAdminUserID(c)
@@ -483,15 +503,15 @@ func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if role != "admin" && role != "designer" {
+		if role != "admin" && role != "designer" && role != "partner" {
 			c.JSON(http.StatusForbidden, gin.H{
 				"success": false,
-				"message": "Only admin and designer accounts can be managed",
+				"message": "Only admin, designer, and partner accounts can be managed",
 			})
 			return
 		}
 
-		var user registeredUser
+		var user adminUserResponse
 
 		err = pool.QueryRow(
 			c.Request.Context(),
@@ -499,7 +519,7 @@ func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 			 SET status = $1,
 			     updated_at = CURRENT_TIMESTAMP
 			 WHERE id = $2
-			 RETURNING id, name, email, phone, role, status`,
+			 RETURNING id, name, email, phone, role, status, created_at, updated_at`,
 			req.Status,
 			id,
 		).Scan(
@@ -509,6 +529,8 @@ func UpdateUserStatus(pool *pgxpool.Pool) gin.HandlerFunc {
 			&user.Phone,
 			&user.Role,
 			&user.Status,
+			&user.CreatedAt,
+			&user.UpdatedAt,
 		)
 
 		if err != nil {

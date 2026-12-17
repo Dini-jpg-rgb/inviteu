@@ -2,45 +2,50 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { usePartner } from "@/context/PartnerContext";
+import { usePartner, PartnerInvitation } from "@/context/PartnerContext";
+
+function getTierNumber(tier?: string): number {
+  if (tier === "pro" || tier === "premium") return 3;
+  if (tier === "medium") return 2;
+  return 1;
+}
+
+function getRealHadirCount(inv: PartnerInvitation): number {
+  if (inv.rsvpEntries && inv.rsvpEntries.length > 0) {
+    return inv.rsvpEntries.filter((e) => e.status === "Hadir").length;
+  }
+  return inv.rsvpSummary?.hadir ?? inv.rsvpCount ?? 0;
+}
 
 export default function InvitationsPage() {
-  const { invitations, activePackage } = usePartner();
-  const [filter, setFilter] = useState<"all" | "draft" | "published" | "expired">("all");
+  const { invitations, deleteInvitation, lang, setLang } = usePartner();
+  const isEn = lang === "EN";
+  const [filter, setFilter] = useState<"all" | "draft" | "published" | "expired">(
+    "all"
+  );
   const [searchQuery, setSearchQuery] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<PartnerInvitation | null>(
+    null
+  );
 
-  // Perhitungan kuota & metrics
   const totalCount = invitations.length;
   const draftCount = invitations.filter((i) => i.status === "Draft").length;
-  const publishedCount = invitations.filter((i) => i.status === "Published").length;
+  const publishedCount = invitations.filter(
+    (i) => i.status === "Published"
+  ).length;
   const expiredCount = invitations.filter((i) => i.status === "Expired").length;
 
-  const maxQuota =
-    activePackage === "basic"
-      ? 5
-      : activePackage === "medium"
-      ? 20
-      : 10; // Default Paket Pro: 10 kuota sesuai gambar referensi
-
-  const usedQuota = publishedCount;
-  const remainingQuota = Math.max(0, maxQuota - usedQuota);
-
-  // Filter data sesuai status & pencarian
   const filteredInvitations = useMemo(() => {
     return invitations.filter((inv) => {
-      // Filter status
       if (filter === "draft" && inv.status !== "Draft") return false;
       if (filter === "published" && inv.status !== "Published") return false;
       if (filter === "expired" && inv.status !== "Expired") return false;
 
-      // Filter search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchTitle = inv.title.toLowerCase().includes(q);
         const matchTemplate = (inv.template || "").toLowerCase().includes(q);
-        const matchDate = inv.eventDate.toLowerCase().includes(q);
-        if (!matchTitle && !matchTemplate && !matchDate) return false;
+        if (!matchTitle && !matchTemplate) return false;
       }
 
       return true;
@@ -48,263 +53,339 @@ export default function InvitationsPage() {
   }, [invitations, filter, searchQuery]);
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12 select-none">
-      {/* 1. Page Header (My Invitations + Create Invitation Button) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+    <div className="space-y-5 max-w-6xl mx-auto pb-12 select-none text-[#24140b]">
+      {/* 1. TOP HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pt-0.5">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-serif font-bold text-zinc-900 tracking-tight">
+          <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-[#24140b] tracking-tight leading-tight">
             My Invitations
           </h1>
-          <p className="text-xs text-zinc-500 font-normal mt-1">
-            Ringkasan invitation milikmu
+          <p className="text-xs text-[#7c6f65] font-normal mt-1">
+            {isEn
+              ? "All invitations created for your clients."
+              : "Semua undangan untuk klienmu."}
           </p>
         </div>
 
-        <Link href="/templates">
-          <button
-            type="button"
-            className="bg-[#2d1b11] hover:bg-black text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+        <div className="flex items-center gap-2.5 self-start sm:self-center">
+          <div className="inline-flex items-center rounded-[4px] border border-[#e5dcd0] bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setLang("ID")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "ID"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+              }`}
+            >
+              ID
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("EN")}
+              className={`px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                lang === "EN"
+                  ? "bg-[#3b2111] text-white"
+                  : "bg-white text-[#5e544d] hover:bg-[#faf6f0]"
+              }`}
+            >
+              EN
+            </button>
+          </div>
+
+          <Link
+            href="/templates"
+            className="bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-semibold px-4 py-2 rounded-[4px] transition-colors"
           >
-            <span>+ Create Invitation</span>
-          </button>
-        </Link>
-      </div>
-
-      {/* 2. Top Metric Cards (4 Kotak Oranye - Persis seperti di gambar) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Total Invitation */}
-        <div className="bg-[#f5a638] rounded-2xl p-4 sm:p-5 shadow-xs text-[#2d1b11] flex flex-col justify-between">
-          <span className="text-xs font-medium text-[#2d1b11]">Total invitation</span>
-          <span className="text-3xl sm:text-4xl font-serif font-bold text-[#2d1b11] mt-2">
-            {totalCount}
-          </span>
-        </div>
-
-        {/* Draft */}
-        <div className="bg-[#f5a638] rounded-2xl p-4 sm:p-5 shadow-xs text-[#2d1b11] flex flex-col justify-between">
-          <span className="text-xs font-medium text-[#2d1b11]">Draft</span>
-          <span className="text-3xl sm:text-4xl font-serif font-bold text-[#2d1b11] mt-2">
-            {draftCount}
-          </span>
-        </div>
-
-        {/* Published */}
-        <div className="bg-[#f5a638] rounded-2xl p-4 sm:p-5 shadow-xs text-[#2d1b11] flex flex-col justify-between">
-          <span className="text-xs font-medium text-[#2d1b11]">Published</span>
-          <span className="text-3xl sm:text-4xl font-serif font-bold text-[#2d1b11] mt-2">
-            {publishedCount}
-          </span>
-        </div>
-
-        {/* Expired */}
-        <div className="bg-[#f5a638] rounded-2xl p-4 sm:p-5 shadow-xs text-[#2d1b11] flex flex-col justify-between">
-          <span className="text-xs font-medium text-[#2d1b11]">Expired</span>
-          <span className="text-3xl sm:text-4xl font-serif font-bold text-[#2d1b11] mt-2">
-            {expiredCount}
-          </span>
+            + Create Invitation
+          </Link>
         </div>
       </div>
 
-      {/* 3. Quota Invitation Card (Persis seperti di gambar) */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#e5d8c8]/80 shadow-xs space-y-2.5">
-        <div className="flex items-center justify-between text-xs sm:text-sm">
-          <span className="font-semibold text-zinc-900">Quota invitation</span>
-          <span className="font-bold text-zinc-900">
-            {usedQuota} / {maxQuota}
-          </span>
-        </div>
+      {/* 2. SEARCH INPUT & STATUS FILTER */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={
+            isEn ? "Search invitation name" : "Cari nama undangan"
+          }
+          className="w-full sm:w-56 bg-white border border-[#e5dcd0] rounded-[4px] px-3.5 py-2 text-xs text-[#24140b] placeholder:text-[#9c9085] focus:outline-none focus:border-[#3b2111] transition-colors"
+        />
 
-        {/* Progress bar: Sisa kuota (load masih panjang jika baru terpakai sedikit) */}
-        <div className="w-full h-2 rounded-full bg-[#f0e6d8] overflow-hidden">
-          <div
-            className="h-full bg-[#f5a638] rounded-full transition-all duration-300"
-            style={{
-              width: `${Math.min(100, Math.max(0, (remainingQuota / maxQuota) * 100))}%`,
-            }}
-          />
-        </div>
-
-        <p className="text-[11px] sm:text-xs text-zinc-500 font-normal">
-          Draft tidak memakai quota. Quota berkurang 1 saat publish pertama.
-        </p>
-      </div>
-
-      {/* 4. Section Title & Search/Filter Controls */}
-      <div className="space-y-3 pt-2">
-        <div>
-          <h2 className="text-lg sm:text-xl font-serif font-bold text-zinc-900">
-            Invitation Terbaru
-          </h2>
-          <p className="text-xs text-zinc-500 font-normal mt-0.5">
-            Semua invitation milik kamu
-          </p>
-        </div>
-
-        {/* Search input & Filter pills (Filtering diletakkan pas di samping pencarian) */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          {/* Search box */}
-          <div className="w-full sm:w-64 shrink-0">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari invitation"
-              className="w-full bg-white border border-zinc-200 rounded-xl px-3.5 py-2 text-xs placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-2xs"
-            />
-          </div>
-
-          {/* Filter Pills langsung di samping search box */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-            <button
-              type="button"
-              onClick={() => setFilter("all")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                filter === "all"
-                  ? "bg-[#2d1b11] text-white shadow-xs"
-                  : "bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200"
-              }`}
-            >
-              Semua {totalCount}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("draft")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                filter === "draft"
-                  ? "bg-[#2d1b11] text-white shadow-xs"
-                  : "bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200"
-              }`}
-            >
-              Draft {draftCount}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("published")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                filter === "published"
-                  ? "bg-[#2d1b11] text-white shadow-xs"
-                  : "bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200"
-              }`}
-            >
-              Published {publishedCount}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("expired")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                filter === "expired"
-                  ? "bg-[#2d1b11] text-white shadow-xs"
-                  : "bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200"
-              }`}
-            >
-              Expired {expiredCount}
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "all", label: `${isEn ? "All" : "Semua"} ${totalCount}` },
+            { id: "draft", label: `Draft ${draftCount}` },
+            { id: "published", label: `Published ${publishedCount}` },
+            { id: "expired", label: `Expired ${expiredCount}` },
+          ].map((pill) => {
+            const active = filter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() =>
+                  setFilter(
+                    pill.id as "all" | "draft" | "published" | "expired"
+                  )
+                }
+                className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold border transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[#3b2111] text-white border-[#3b2111]"
+                    : "bg-white text-[#5e544d] border-[#e5dcd0] hover:border-[#3b2111]"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* 5. The Invitations Table (Header Oranye & Foto Cover Sesuai Posisi Icon Foto) */}
-      <div className="bg-white rounded-2xl border border-[#e5d8c8] shadow-xs overflow-hidden">
+      {/* 3. INVITATIONS TABLE */}
+      <div className="bg-white rounded-[4px] border border-[#ece4da] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            {/* Table Header: Oranye (#f5a638) sesuai gambar referensi */}
-            <thead className="bg-[#f5a638] text-[#2d1b11]">
-              <tr>
-                <th className="py-3.5 px-4 font-semibold">Invitation</th>
-                <th className="py-3.5 px-4 font-semibold">Template</th>
-                <th className="py-3.5 px-4 font-semibold">Tanggal event</th>
-                <th className="py-3.5 px-4 font-semibold">Status</th>
-                <th className="py-3.5 px-4 font-semibold">Expiration</th>
-                <th className="py-3.5 px-4 font-semibold">RSVP</th>
-                <th className="py-3.5 px-4 font-semibold text-center">Aksi</th>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#ece4da] text-[10px] font-semibold uppercase tracking-wider text-[#8c827a]">
+                <th className="py-3.5 px-5">
+                  {isEn ? "Invitation" : "Undangan"}
+                </th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">{isEn ? "Date" : "Tanggal"}</th>
+                <th className="py-3.5 px-4">
+                  {isEn ? "RSVP Attending" : "RSVP Hadir"}
+                </th>
+                <th className="py-3.5 px-4">
+                  {isEn ? "Valid Until" : "Berlaku Hingga"}
+                </th>
+                <th className="py-3.5 px-5">{isEn ? "Actions" : "Tindakan"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-[#f2eae0]">
               {filteredInvitations.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-zinc-400">
-                    <p className="font-medium text-xs">Tidak ada data undangan yang sesuai</p>
-                    <p className="text-[11px] text-zinc-400 mt-1">
-                      Klik tombol &quot;+ Create Invitation&quot; di atas untuk membuat undangan baru.
+                  <td colSpan={6} className="py-14 px-6 text-center">
+                    <p className="text-xs font-bold text-[#24140b]">
+                      {invitations.length === 0
+                        ? isEn
+                          ? "No invitations yet"
+                          : "Belum ada undangan"
+                        : isEn
+                        ? "No matching invitations found"
+                        : "Tidak ada undangan yang sesuai"}
                     </p>
+                    <p className="text-[11px] text-[#7c6f65] mt-1">
+                      {invitations.length === 0
+                        ? isEn
+                          ? "Invitations created from the Templates menu will appear here."
+                          : "Undangan yang kamu buat dari menu Template akan muncul di sini."
+                        : isEn
+                        ? "Try adjusting your search query or status filter."
+                        : "Coba ubah kata kunci pencarian atau pilih filter status lainnya."}
+                    </p>
+                    {invitations.length === 0 && (
+                      <Link
+                        href="/templates"
+                        className="inline-block mt-4 px-5 py-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold transition-colors"
+                      >
+                        {isEn ? "Choose template" : "Pilih template"}
+                      </Link>
+                    )}
                   </td>
                 </tr>
               ) : (
-                filteredInvitations.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-zinc-50/70 transition-colors">
-                    {/* Invitation: Foto Cover diletakkan tepat di posisi icon foto */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-lg overflow-hidden border border-zinc-200 shrink-0 bg-zinc-100 shadow-2xs">
-                          <Image
-                            src={inv.cover || "/templates/wedding/couple-main.jpg"}
-                            alt={inv.title}
-                            fill
-                            className="object-cover"
-                            sizes="40px"
-                          />
+                filteredInvitations.map((inv) => {
+                  const isDraft = inv.status === "Draft";
+                  const isPublished = inv.status === "Published";
+                  const tierNum = getTierNumber(inv.templateTier);
+                  const hadirCount = getRealHadirCount(inv);
+                  const builderHref = `/templates/builder?theme=${encodeURIComponent(
+                    inv.templateSlug || "elegan-brown"
+                  )}&id=${encodeURIComponent(inv.id)}`;
+
+                  return (
+                    <tr
+                      key={inv.id}
+                      className="hover:bg-[#fdfbf8] transition-colors"
+                    >
+                      <td className="py-4 px-5">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-10 rounded-[4px] overflow-hidden bg-[#eae3d9] border border-[#e5dcd0] shrink-0">
+                            {inv.cover && (
+                              <img
+                                src={inv.cover}
+                                alt={inv.title}
+                                className="w-full h-full object-cover object-top"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#24140b] truncate">
+                              {inv.title}
+                            </p>
+                            <p className="text-[11px] text-[#7c6f65] truncate">
+                              {inv.template || "Template"} · Tier {tierNum}
+                            </p>
+                          </div>
                         </div>
-                        <span className="font-semibold text-xs sm:text-sm text-zinc-900">
-                          {inv.title}
-                        </span>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* Template */}
-                    <td className="py-3.5 px-4 text-zinc-700">
-                      {inv.template || "Botanical Sage"}
-                    </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        {isPublished ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#dff2e6] text-[#1f6e43] text-[11px] font-semibold">
+                            Published
+                          </span>
+                        ) : isDraft ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#fce8bf] text-[#7a4f0a] text-[11px] font-semibold">
+                            Draft
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#ebe6de] text-[#6d6259] text-[11px] font-semibold">
+                            Expired
+                          </span>
+                        )}
+                      </td>
 
-                    {/* Tanggal Event */}
-                    <td className="py-3.5 px-4 text-zinc-700">
-                      {inv.eventDate}
-                    </td>
+                      <td className="py-4 px-4 text-[#7c6f65] whitespace-nowrap">
+                        {isPublished
+                          ? `${isEn ? "Published" : "Publish"} ${
+                              inv.publishedAt || inv.eventDate
+                            }`
+                          : isDraft
+                          ? `${isEn ? "Updated" : "Diubah"} ${
+                              inv.updatedAt || inv.eventDate
+                            }`
+                          : `${isEn ? "Ended" : "Berakhir"} ${
+                              inv.expiration || inv.eventDate
+                            }`}
+                      </td>
 
-                    {/* Status Pill Badge */}
-                    <td className="py-3.5 px-4">
-                      {inv.status === "Published" ? (
-                        <span className="inline-block bg-[#eaf7f0] text-emerald-700 font-semibold px-3 py-0.5 rounded-full text-[11px] border border-emerald-200/60">
-                          Published
-                        </span>
-                      ) : inv.status === "Draft" ? (
-                        <span className="inline-block bg-[#fef5e7] text-amber-800 font-semibold px-3 py-0.5 rounded-full text-[11px] border border-amber-200/60">
-                          Draft
-                        </span>
-                      ) : (
-                        <span className="inline-block bg-zinc-100 text-zinc-600 font-semibold px-3 py-0.5 rounded-full text-[11px] border border-zinc-200">
-                          Expired
-                        </span>
-                      )}
-                    </td>
+                      <td className="py-4 px-4 font-semibold text-[#24140b] whitespace-nowrap">
+                        {isDraft ? "-" : hadirCount}
+                      </td>
 
-                    {/* Expiration */}
-                    <td className="py-3.5 px-4 text-zinc-600">
-                      {inv.status === "Draft" ? "-" : inv.expiration || "28 Jun 2027"}
-                    </td>
+                      <td className="py-4 px-4 text-[#7c6f65] whitespace-nowrap">
+                        {isDraft ? "-" : inv.expiration || "-"}
+                      </td>
 
-                    {/* RSVP */}
-                    <td className="py-3.5 px-4 text-zinc-800 font-medium">
-                      {inv.status === "Draft" ? "-" : `${inv.rsvpCount} hadir`}
-                    </td>
-
-                    {/* Aksi Button: Buka */}
-                    <td className="py-3.5 px-4 text-center">
-                      <Link href={`/invitations/${inv.id}`}>
-                        <button
-                          type="button"
-                          className="bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-semibold px-4 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-                        >
-                          Buka
-                        </button>
-                      </Link>
-                    </td>
-                  </tr>
-                ))
+                      <td className="py-4 px-5 whitespace-nowrap">
+                        <div className="flex items-center gap-2.5">
+                          {isPublished ? (
+                            <>
+                              <Link
+                                href={`/invitations/${encodeURIComponent(
+                                  inv.id
+                                )}`}
+                                className="px-3.5 py-1.5 rounded-[4px] bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold transition-colors"
+                              >
+                                {isEn ? "Manage guests" : "Kelola tamu"}
+                              </Link>
+                              <Link
+                                href={builderHref}
+                                className="px-3.5 py-1.5 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors"
+                              >
+                                Edit
+                              </Link>
+                            </>
+                          ) : isDraft ? (
+                            <>
+                              <Link
+                                href={builderHref}
+                                className="px-4 py-1.5 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold transition-colors"
+                              >
+                                {isEn ? "Continue" : "Lanjutkan"}
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(inv)}
+                                className="text-xs font-semibold text-[#b84a4a] hover:text-[#8f2d2d] underline underline-offset-2 cursor-pointer"
+                              >
+                                {isEn ? "Delete" : "Hapus"}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                href={`/invitations/${encodeURIComponent(
+                                  inv.id
+                                )}`}
+                                className="px-3.5 py-1.5 rounded-[4px] bg-[#3b2111] hover:bg-[#24140b] text-white text-xs font-bold transition-colors"
+                              >
+                                {isEn ? "Manage guests" : "Kelola tamu"}
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(inv)}
+                                className="text-xs font-semibold text-[#b84a4a] hover:text-[#8f2d2d] underline underline-offset-2 cursor-pointer"
+                              >
+                                {isEn ? "Delete" : "Hapus"}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      <p className="text-[11px] text-[#8c827a] font-normal">
+        {isEn
+          ? `Showing ${filteredInvitations.length} invitation${
+              filteredInvitations.length === 1 ? "" : "s"
+            }.`
+          : `Menampilkan ${filteredInvitations.length} undangan.`}
+      </p>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          onClick={() => setDeleteTarget(null)}
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white rounded-[4px] border border-[#ece4da] p-5 space-y-4 shadow-xl"
+          >
+            <h3 className="text-sm font-bold text-[#24140b]">
+              {isEn
+                ? `Delete invitation "${deleteTarget.title}"?`
+                : `Hapus undangan "${deleteTarget.title}"?`}
+            </h3>
+            <p className="text-xs text-[#7c6f65] leading-relaxed">
+              {isEn
+                ? "This invitation will be permanently removed from My Invitations."
+                : "Undangan ini akan dihapus secara permanen dari daftar My Invitations."}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-[4px] border border-[#d6c9b8] bg-white hover:bg-[#faf6f0] text-xs font-semibold text-[#24140b] cursor-pointer"
+              >
+                {isEn ? "Cancel" : "Batal"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteInvitation(deleteTarget.id);
+                  setDeleteTarget(null);
+                }}
+                className="px-4 py-2 rounded-[4px] bg-[#a32a2a] hover:bg-[#821f1f] text-white text-xs font-bold cursor-pointer"
+              >
+                {isEn ? "Delete" : "Hapus"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

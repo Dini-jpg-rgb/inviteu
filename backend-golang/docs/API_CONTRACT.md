@@ -418,7 +418,12 @@ Ringkasan endpoint undangan dan builder:
 | GET    | `/api/v1/invitations/:id/content`   | Partner | Membaca struktur section, field, dan nilai konten | Diimplementasikan |
 | PATCH  | `/api/v1/invitations/:id/content`   | Partner | Menyimpan/memperbarui isi field konten (draft) | Diimplementasikan |
 | GET    | `/api/v1/invitations/:id/versions`  | Partner | Riwayat versi undangan | *Belum diimplementasikan* |
-| POST   | `/api/v1/invitations/:id/publish`   | Partner | Publikasi undangan dan pemotongan kuota | *Belum diimplementasikan* |
+| POST   | `/api/v1/invitations/:id/publish`   | Partner | Publikasi undangan dan pemotongan kuota | Diimplementasikan |
+| POST   | `/api/v1/invitations/:id/media`     | Partner | Mengunggah media undangan (JPEG, PNG, MP3) ke Google Drive partner | Diimplementasikan |
+| GET    | `/api/v1/invitations/:id/media`     | Partner | Melihat daftar media pada working version undangan | Diimplementasikan |
+| DELETE | `/api/v1/invitations/:id/media/:media_id` | Partner | Menghapus media dari versi draft undangan (dan best-effort hapus di Google Drive) | Diimplementasikan |
+| GET    | `/api/v1/invitations/:id/media/:media_id/content` | Partner | Streaming konten biner media pada working version undangan (owner preview) | Diimplementasikan |
+| GET    | `/api/v1/public/invitations/:slug/media/:media_id` | Publik | Streaming konten biner media pada versi published undangan untuk tamu | Diimplementasikan |
 
 #### 5.4.1 POST /api/v1/invitations
 - **Akses**: Partner terautentikasi (`RequireRole("partner")`).
@@ -1591,8 +1596,9 @@ Modul Template Write memfasilitasi peran Designer dan Admin untuk membuat templa
 | `slug` | string | Tidak | Format `^[a-z0-9]+(?:-[a-z0-9]+)*$` (maks 255). Jika tidak diisi, otomatis dibuat dari `name` + sufiks hex acak |
 | `description` | string | Tidak | Deskripsi template |
 | `price` | number | Tidak | Harga template (default `0`, harus non-negatif finite number) |
-| `style` | string | Tidak | Gaya desain template (maks 100 karakter) |
+| `style` / `theme` | string | Tidak | Gaya desain / tema template (maks 100 karakter; mendukung pilih tema eksisting atau ketik tema baru) |
 | `color` | string | Tidak | Skema warna template (maks 100 karakter) |
+| `tier` | integer | Tidak | Tier template (`1`, `2`, atau `3`; dapat diisi oleh Designer maupun Admin) |
 | `thumbnail_file_id` | integer | Tidak | ID file penyimpanan thumbnail (jika diisi harus ada di `storage_files`) |
 
 #### Response 201 Created
@@ -1717,6 +1723,615 @@ Modul Template Write memfasilitasi peran Designer dan Admin untuk membuat templa
 - **403 Forbidden**: Role partner.
 - **404 Not Found**: Template tidak ditemukan atau bukan milik designer.
 - **409 Conflict**: Status bukan draft atau template sedang dirujuk oleh undangan/paket/favorit.
+
+---
+
+### 14.4. Import & Bongkar JSON Template WordPress (Elementor + UiChemy)
+
+- **Method**: `POST`
+- **Path**: `/api/v1/templates/:id/import-json`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("designer", "admin")`)
+- **Otorisasi**:
+  - `designer`: Hanya dapat mengimpor JSON ke template miliknya sendiri yang berstatus `"draft"` atau `"revision"`.
+  - `admin`: Dapat mengimpor JSON ke template mana pun.
+- **Content-Type**: Mendukung `multipart/form-data` (part file bernama `file`) **maupun** `application/json` (raw JSON body hasil export Elementor/UiChemy).
+- **Batas Ukuran**: Maksimal 10 MB.
+- **Perilaku Ekstraksi & Rendering (`rendered_html`)**:
+  - Setiap widget `uichemy-composer` di dalam `content` dibongkar berurutan menjadi `template_sections` (`name`, `type`, `sort_order`, `settings`).
+  - `page_custom_code_head`, `site_custom_code_head`, `page_custom_code_footer`, dan `raw_deps_page` dideduplikasi (disimpan pada section pertama `sort_order = 1`).
+  - Field yang bisa diedit oleh Partner dibongkar ke `template_fields` baik dari properti `slot_*` (`slot_N`, `slot_N_image`, `slot_N_link`) maupun melalui fallback HTML parser pada `raw_html` (untuk section tanpa `slot_*` seperti Mempelai dan Countdown `data-target`).
+  - Warna HEX utama pada variabel CSS `:root` diekstrak ke `extracted_colors` dan otomatis mengisi `templates.color` jika kolom tersebut masih kosong.
+  - Saat template atau undangan dibaca melalui `GET /api/v1/templates/:id`, `GET /api/v1/invitations/:id/content`, `GET /api/v1/invitations/:id/preview`, maupun `GET /api/v1/public/invitations/:slug`, setiap section menyertakan `settings.rendered_html` yang sudah berisi nilai efektif terbaru milik Partner.
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Template JSON imported and unpacked successfully",
+  "data": {
+    "template_id": 10,
+    "sections_count": 7,
+    "fields_count": 43,
+    "extracted_colors": ["#ffffff", "#222b4b", "#cfd0d3", "#353d53", "#bed0e6"],
+    "color": "#ffffff,#222b4b,#cfd0d3,#353d53,#bed0e6",
+    "sections": [
+      {
+        "id": 101,
+        "name": "Felicia & Jonathan",
+        "type": "hero",
+        "sort_order": 1,
+        "is_required": true,
+        "is_editable": true,
+        "settings": {
+          "element_id": "7645e1dd",
+          "widget_type": "uichemy-composer",
+          "raw_html": "<section class=\"ucx-hero\">...</section>",
+          "rendered_html": "<section class=\"ucx-hero\">...</section>",
+          "raw_css": "...",
+          "raw_js": "...",
+          "page_custom_code_head": "...",
+          "site_custom_code_head": "...",
+          "page_custom_code_footer": "..."
+        },
+        "fields": [
+          {
+            "id": 501,
+            "field_key": "slot_0",
+            "label": "Felicia & Jonathan - THE WEDDING OF",
+            "field_type": "text",
+            "default_value": "THE WEDDING OF",
+            "is_required": false,
+            "is_editable": true,
+            "sort_order": 1,
+            "validation_rules": null
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+---
+
+### 14.5. Export JSON Template WordPress (Elementor + UiChemy)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/templates/:id/export-json`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("designer", "admin")`)
+- **Otorisasi**: Designer (hanya template miliknya) dan Admin.
+- **Output**: Mengembalikan dokumen JSON dengan struktur asli Elementor (`{"content": [...], "page_settings": [], "version": "0.4", "title": "...", "type": "page"}`) yang siap diunduh atau diimpor kembali ke WordPress.
+
+---
+
+### 14.6. Get Existing Template Styles / Themes (Creatable Combobox)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/templates/styles`
+- **Autentikasi**: Tidak ada (publik).
+- **Query Parameter Opsional**:
+  - `q`: Pencarian substring nama tema/style (*case-insensitive*, maks 100 karakter).
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Template styles retrieved successfully",
+  "data": {
+    "styles": [
+      "Classic Javanese",
+      "Minimalist",
+      "Modern Elegance",
+      "Rustic Floral"
+    ]
+  }
+}
+```
+
+---
+
+### 14.7. Aturan Lifecycle Undangan Partner (PRD v7.0)
+
+1. **Edit Konten Pasca-Publish (`PATCH /api/v1/invitations/:id/content`)**:
+   - Partner dapat mengedit konten teks/foto/link pada undangan berstatus `'draft'` maupun `'published'` (selama belum `'expired'`, yakni `status != 'expired'` dan `expired_at > CURRENT_TIMESTAMP`) tanpa memotong kuota `partner_packages` lagi.
+   - Sedangkan perubahan jadwal/lokasi acara utama (`PATCH /api/v1/invitations/:id`) tetap dikunci setelah undangan berstatus `'published'`.
+2. **Masa Aktif 1 Bulan Kalender Saat Publish (`POST /api/v1/invitations/:invitation_id/publish`)**:
+   - Saat undangan di-publish, `expired_at` otomatis di-set ke `CURRENT_TIMESTAMP + INTERVAL '1 month'` dan dikembalikan di `data.invitation.expired_at`.
+3. **Response Khusus Undangan Expired pada Endpoint Publik (`GET /api/v1/public/invitations/:slug`)**:
+   - Apabila undangan berstatus `'expired'` atau `expired_at <= CURRENT_TIMESTAMP`, backend mengembalikan **`410 Gone`** (bukan `404 Not Found`) dengan `Cache-Control: no-store`:
+     ```json
+     {
+       "success": false,
+       "message": "Masa aktif undangan telah berakhir",
+       "errors": {
+         "status": "invitation_expired"
+       },
+       "data": {
+         "invitation": {
+           "title": "Pernikahan Budi & Ani",
+           "slug": "pernikahan-budi-ani",
+           "status": "expired",
+           "published_at": "2026-11-28T10:00:00Z",
+           "expired_at": "2026-12-28T10:00:00Z"
+         }
+       }
+     }
+     ```
+
+---
+
+## 15. Invitation Media (Google Drive Partner)
+
+Modul Invitation Media memfasilitasi partner untuk mengunggah gambar galeri (`image/jpeg`, `image/png`) dan musik latar (`audio/mpeg`) langsung ke akun Google Drive milik partner sendiri (folder `InviteU`), serta mencatat metadatanya ke tabel `storage_files` dan `invitation_media`.
+
+### 15.1. Upload Invitation Media
+
+- **Method**: `POST`
+- **Path**: `/api/v1/invitations/:id/media`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Otorisasi**: Hanya partner pemilik undangan yang memiliki entitlement aktif add-on `google-drive-connect` pada undangan tersebut.
+- **Content-Type**: `multipart/form-data`
+- **Batas Ukuran Request**: Maksimal 10 MB + 64 KB overhead multipart (`http.MaxBytesReader`).
+
+#### Request Multipart Fields
+
+| Field | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `file` | binary (file part) | Ya | File media yang diunggah (maksimal 1 file per request, tidak boleh 0 byte, maksimal 10 MB). Hanya mendukung JPEG, PNG, dan MP3 berdasarkan deteksi *magic bytes*. |
+| `template_section_id` | integer (form field) | Tidak | ID section pada template undangan (`> 0` dan wajib milik `template_id` dari undangan tersebut). Jika kosong/tidak dikirim, disimpan sebagai `NULL`. |
+| `sort_order` | integer (form field) | Tidak | Urutan tampil media (`>= 0`, default `0`). |
+
+#### Response 201 Created
+
+```json
+{
+  "success": true,
+  "message": "Invitation media uploaded successfully",
+  "data": {
+    "media": {
+      "id": 1,
+      "invitation_id": 12,
+      "invitation_version_id": 15,
+      "template_section_id": 6,
+      "storage_file_id": 42,
+      "file_id": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+      "file_type": "image",
+      "mime_type": "image/jpeg",
+      "original_name": "prewedding-photo.jpg",
+      "size": 245760,
+      "sort_order": 0,
+      "created_at": "2026-11-11T05:00:00Z",
+      "updated_at": "2026-11-11T05:00:00Z"
+    }
+  }
+}
+```
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | `errors` Key | Nilai Kode Error (`errors.<key>`) | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `400 Bad Request` | `id` | `"invalid_invitation_id"` | Path parameter `:id` bukan integer positif (`<= 0` atau bukan angka). |
+| `400 Bad Request` | `file` | `"file_required"` | Request bukan `multipart/form-data`, part `file` tidak disertakan, tidak dapat dibaca, atau berukuran 0 byte. |
+| `400 Bad Request` | `file` | `"multiple_files_not_allowed"` | Request mengirim lebih dari satu part `file`. |
+| `400 Bad Request` | `file` | `"file_too_large"` | Ukuran file melebihi 10 MB (10.485.760 byte) atau ukuran body multipart melebihi batas. |
+| `400 Bad Request` | `file` | `"unsupported_file_type"` | *Magic bytes* (512 byte pertama) bukan `image/jpeg`, `image/png`, atau `audio/mpeg` (ID3 / raw MPEG Layer III frame sync). |
+| `400 Bad Request` | `file` | `"invalid_image"` | File ber-header JPEG/PNG rusak atau gagal di-decode oleh `image.DecodeConfig`. |
+| `400 Bad Request` | `file` | `"image_dimensions_too_large"` | Dimensi lebar atau tinggi gambar melebihi `6000 x 6000` piksel. |
+| `400 Bad Request` | `template_section_id` | `"invalid_template_section_id"` | `template_section_id` bukan integer positif, terlalu panjang, atau bukan bagian dari `template_id` undangan. |
+| `400 Bad Request` | `sort_order` | `"invalid_sort_order"` | `sort_order` bukan integer, bernilai negatif (`< 0`), atau terlalu panjang. |
+| `401 Unauthorized` | - | - | Token JWT tidak disertakan atau tidak valid. |
+| `403 Forbidden` | - | - | Role pengguna bukan `partner`. |
+| `403 Forbidden` | `addon` | `"addon_required"` | Undangan target tidak memiliki entitlement aktif untuk add-on `google-drive-connect` (`status = 'active'` dan belum melewati `expires_at`). |
+| `404 Not Found` | - | - | Undangan tidak ditemukan atau milik partner lain (`"message": "Invitation not found"`). |
+| `409 Conflict` | `status` | `"invitation_is_not_draft"` | Undangan tidak berstatus `'draft'`, tidak memiliki versi `'draft'`, atau versi berpindah status saat upload berlangsung. |
+| `409 Conflict` | `drive` | `"drive_not_connected"` | Partner belum menghubungkan akun Google Drive (belum ada baris di `user_drive_credentials`). |
+| `409 Conflict` | `drive` | `"drive_revoked"` | Kredensial Google Drive berstatus `'revoked'` di database, atau Google mengembalikan `invalid_grant` saat pertukaran token (status di DB otomatis diperbarui menjadi `'revoked'`). |
+| `409 Conflict` | `media` | `"gallery_limit_reached"` | Jumlah media bertipe `image` pada versi draft telah mencapai batas `gallery_limit` dari paket aktif partner. |
+| `409 Conflict` | `media` | `"audio_limit_reached"` | Versi draft undangan sudah memiliki 1 file media bertipe `audio` (maksimal 1 MP3 per versi). |
+| `500 Internal Server Error` | `drive` | `"drive_upload_failed"` | Kegagalan komunikasi atau respons error dari Google Drive API selain `invalid_grant` (status `500` digunakan karena kontrak belum mendefinisikan `502 Bad Gateway`). |
+| `500 Internal Server Error` | - | - | Kesalahan konfigurasi server, dekripsi token, atau kegagalan transaksi database. |
+
+#### Aturan Bisnis & Catatan Arsitektur
+
+1. **Hanya Undangan Draft**:
+   - Upload media hanya diizinkan pada undangan berstatus `'draft'` dan ditautkan ke `invitation_version_id` dari versi `'draft'` terbaru (`ORDER BY version_number DESC LIMIT 1`).
+2. **Gate Add-on per Undangan**:
+   - Berbeda dengan endpoint connect Drive yang memeriksa kepemilikan add-on di level partner, upload media mewajibkan entitlement aktif `addons.slug = 'google-drive-connect'` (`status = 'active'` dan `expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP`) spesifik pada `invitation_id` yang dituju di setiap request upload.
+3. **Batas Ukuran, Format, dan Resolusi**:
+   - Ukuran file maksimal **10 MB** baik untuk gambar (`image/jpeg`, `image/png`) maupun audio (`audio/mpeg`).
+   - Validasi tipe menggunakan *magic bytes* (`http.DetectContentType` serta pemeriksaan header MPEG Audio Layer III frame sync untuk MP3 tanpa tag ID3), bukan ekstensi nama file dari klien.
+   - Gambar wajib lolos `image.DecodeConfig` dengan dimensi `1 <= width <= 6000` dan `1 <= height <= 6000` piksel.
+4. **Batas Audio (1 MP3 per Versi)**:
+   - Setiap `invitation_version_id` hanya boleh memiliki maksimal **1** file dengan `file_type = 'audio'`.
+5. **Batas Galeri (`gallery_limit` Fail-Open)**:
+   - Kuota gambar (`file_type = 'image'`) dihitung per `invitation_version_id` terhadap `MAX(pl.limit_value)` dari tabel `package_limits` (`resource_key = 'gallery_limit'`) pada paket aktif partner.
+   - Bersifat **fail-open**: apabila paket aktif partner tidak memiliki baris `gallery_limit` di `package_limits`, jumlah upload gambar tidak dibatasi.
+6. **Manajemen Folder `"InviteU"` & File Privat**:
+   - Pada upload pertama (saat `user_drive_credentials.drive_folder_id` bernilai `NULL`), backend secara *lazy* membuat folder bernama `"InviteU"` di Google Drive partner dan menyimpan ID-nya secara aman (`WHERE drive_folder_id IS NULL`). Jika folder dihapus oleh partner di Drive (HTTP 404 saat upload), backend otomatis membuat folder baru satu kali dan memperbarui `drive_folder_id`.
+   - File disimpan sebagai **file privat** di Google Drive partner (tidak membuat permission publik `anyone/reader` pada slice ini). Nama file di Drive diseragamkan dengan pola `inv-<invitation_id>-v<version_id>-<unix_utc>-<8hex>.<ext>`, sedangkan nama asli dari klien disimpan di `storage_files.original_name` setelah disanitasi.
+7. **Serialisasi Transaksi & Compensating Delete**:
+   - Upload ke Google Drive dilakukan di luar transaksi database agar koneksi DB tidak tertahan selama I/O jaringan.
+   - Setelah upload ke Drive berhasil, backend membuka transaksi singkat dan mengunci baris `invitations` (`FOR UPDATE`) diikuti `invitation_versions` (`FOR UPDATE`) dengan urutan yang identik seperti `PublishInvitation` dan `UpdateInvitationContent` guna mencegah *deadlock* dan memastikan upload serta publish terserialisasi.
+   - Apabila re-check status draft, re-check kuota media, atau `INSERT` ke `storage_files` / `invitation_media` gagal di dalam transaksi, backend memanggil `DeleteFile` ke Google Drive (*compensating action*) agar tidak menyisakan file yatim (*orphan file*).
+
+---
+
+### 15.2. Get Invitation Media List
+
+- **Method**: `GET`
+- **Path**: `/api/v1/invitations/:id/media`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Otorisasi**: Hanya partner pemilik undangan (tidak di-gate add-on `google-drive-connect` dan tidak memerlukan koneksi Google Drive aktif).
+- **Resolusi Working Version**: Mengikuti aturan yang sama dengan `GET /api/v1/invitations/:id/content` (versi `'draft'` terbaru; bila tidak ada, fallback ke `published_version_id`; bila masih tidak ada, fallback ke versi `'published'` terbaru).
+- **Filter & Urutan**: Hanya menyertakan media dengan `storage_files.deleted_at IS NULL`, diurutkan berdasarkan `sort_order ASC, id ASC`, dibatasi maksimal `500` item (`maxListedMediaPerRequest = 500`).
+
+#### Query Parameters
+
+| Parameter | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `file_type` | string | Tidak | Filter tipe media: `"image"` atau `"audio"`. Nilai selain itu mengembalikan `400 Bad Request` (`errors.file_type = "invalid_file_type"`). |
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Invitation media retrieved successfully",
+  "data": {
+    "invitation_id": 12,
+    "version": {
+      "id": 15,
+      "version_number": 1,
+      "status": "draft"
+    },
+    "media": [
+      {
+        "id": 1,
+        "invitation_id": 12,
+        "invitation_version_id": 15,
+        "template_section_id": 6,
+        "storage_file_id": 42,
+        "file_id": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+        "file_type": "image",
+        "mime_type": "image/jpeg",
+        "original_name": "prewedding-photo.jpg",
+        "size": 245760,
+        "sort_order": 0,
+        "created_at": "2026-11-11T05:00:00Z",
+        "updated_at": "2026-11-11T05:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+*Catatan*: Bila belum ada media pada working version, `"media"` dikembalikan sebagai array kosong `[]` (bukan `null`).
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | `errors` Key | Nilai Kode Error (`errors.<key>`) | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `400 Bad Request` | `id` | `"invalid_invitation_id"` | Path parameter `:id` bukan integer positif (`<= 0` atau bukan angka). |
+| `400 Bad Request` | `file_type` | `"invalid_file_type"` | Query parameter `file_type` diisi selain `"image"` atau `"audio"`. |
+| `401 Unauthorized` | - | - | Token JWT tidak disertakan atau tidak valid. |
+| `403 Forbidden` | - | - | Role pengguna bukan `partner`. |
+| `404 Not Found` | - | - | Undangan tidak ditemukan atau milik partner lain (`"message": "Invitation not found"`). |
+| `500 Internal Server Error` | - | - | Kesalahan database internal. |
+
+---
+
+### 15.3. Delete Invitation Media
+
+- **Method**: `DELETE`
+- **Path**: `/api/v1/invitations/:id/media/:media_id`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Otorisasi**: Hanya partner pemilik undangan (tidak di-gate add-on `google-drive-connect`).
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Invitation media deleted successfully"
+}
+```
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | `errors` Key | Nilai Kode Error (`errors.<key>`) | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `400 Bad Request` | `id` | `"invalid_invitation_id"` | Path parameter `:id` bukan integer positif (`<= 0` atau bukan angka). |
+| `400 Bad Request` | `media_id` | `"invalid_media_id"` | Path parameter `:media_id` bukan integer positif (`<= 0` atau bukan angka). |
+| `401 Unauthorized` | - | - | Token JWT tidak disertakan atau tidak valid. |
+| `403 Forbidden` | - | - | Role pengguna bukan `partner`. |
+| `404 Not Found` | - | - | Undangan tidak ditemukan / milik partner lain (`"message": "Invitation not found"`), atau `media_id` tidak ditemukan / sudah dihapus / milik undangan lain / milik versi lama non-draft (`"message": "Media not found"`). |
+| `409 Conflict` | `status` | `"invitation_is_not_draft"` | Undangan tidak berstatus `'draft'` (`'published'` / `'expired'`) atau tidak memiliki versi `'draft'`. |
+| `500 Internal Server Error` | - | - | Kesalahan transaksi database internal. |
+
+#### Aturan Penghapusan, Pengaman Referensi, & Best-Effort Drive Delete
+
+1. **Urutan Kunci Transaksi**:
+   - Di dalam transaksi database, handler mengunci baris `invitations` (`FOR UPDATE`) terlebih dahulu, lalu mengunci baris `invitation_versions` berstatus `'draft'` terbaru (`FOR UPDATE`) dengan urutan yang sama persis seperti `UploadInvitationMedia` dan `PublishInvitation`.
+2. **Hard-Delete `invitation_media` & Pengaman Referensi `storage_files`**:
+   - Baris `invitation_media` dihapus permanen (`DELETE FROM invitation_media WHERE id = $1 AND invitation_version_id = $2 RETURNING storage_file_id`).
+   - Sebelum menandai `storage_files.deleted_at` dan memanggil Google Drive, backend memeriksa apakah `storage_file_id` masih dirujuk oleh baris lain di `invitation_media`, `guest_media`, `template_assets`, atau `templates.thumbnail_file_id`.
+   - Jika masih dirujuk, `storage_files.deleted_at` dibiarkan `NULL` dan file di Google Drive **tidak** dihapus.
+   - Jika sudah tidak dirujuk lagi, `storage_files` di-*soft-delete* (`deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP`). Penghapusan ini langsung membebaskan kuota gambar (`gallery_limit`) maupun slot audio (1 MP3 per versi).
+3. **Best-Effort Google Drive Delete Setelah Commit**:
+   - Setelah transaksi DB di-commit, bila `provider = 'google_drive'`, file tidak lagi dirujuk, dan `user_drive_credentials.status = 'connected'`, backend memanggil `DeleteFile` ke Google Drive dengan `context.WithTimeout(context.Background(), 5*time.Second)` (walaupun add-on `google-drive-connect` sudah expired).
+   - Kegagalan di Google Drive (termasuk `invalid_grant` yang mengubah status kredensial menjadi `'revoked'`, error jaringan/5xx, atau ketiadaan kredensial) dicatat di log server sebagai *orphan file* tanpa mencetak token, dan response HTTP ke klien **tetap `200 OK`**.
+
+---
+
+### 15.4. Stream Owner Invitation Media Content (Preview Partner)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/invitations/:id/media/:media_id/content`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Otorisasi**: Hanya partner pemilik undangan (tidak di-gate masa aktif add-on `google-drive-connect`).
+- **Resolusi Working Version**: Mengambil media dari *working version* undangan (versi `'draft'` terbaru; bila tidak ada, fallback ke `published_version_id`; bila masih tidak ada, fallback ke versi `'published'` terbaru) dalam 1 query SQL.
+
+#### Path & Request Headers
+
+| Parameter / Header | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `:id` | integer (path) | Ya | ID undangan (`> 0`). |
+| `:media_id` | integer (path) | Ya | ID media (`invitation_media.id > 0`). |
+| `Range` | string (header) | Tidak | Dukungan *partial content* sesuai RFC 9110: `bytes=start-end`, `bytes=start-`, atau `bytes=-suffix`. Multi-range (mengandung koma) diabaikan dan dilayani penuh dengan `200 OK`. |
+
+#### Response Sukses (`200 OK` / `206 Partial Content`)
+
+- **Body**: Stream biner file langsung dari Google Drive (`io.Copy`, tanpa membaca seluruh file ke memori server).
+- **Response Headers**:
+  - `Content-Type`: Diambil dari `storage_files.mime_type` dengan whitelist (`image/jpeg`, `image/png`, `audio/mpeg`; selain itu `application/octet-stream`), **bukan** dari header Google Drive.
+  - `X-Content-Type-Options: nosniff`
+  - `Accept-Ranges: bytes`
+  - `Content-Disposition: inline; filename="..."` (nama file disanitasi dan diformat dengan `mime.FormatMediaType` agar karakter non-ASCII aman).
+  - `Cache-Control: private, no-store`
+  - `Content-Length`: Ukuran byte stream yang dikirim (bila tersedia).
+  - `Content-Range`: `bytes start-end/total` (khusus pada `206 Partial Content`).
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | `errors` Key | Nilai Kode Error (`errors.<key>`) | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `400 Bad Request` | `id` | `"invalid_invitation_id"` | Path parameter `:id` bukan integer positif (`<= 0` atau bukan angka). |
+| `400 Bad Request` | `media_id` | `"invalid_media_id"` | Path parameter `:media_id` bukan integer positif (`<= 0` atau bukan angka). |
+| `401 Unauthorized` | - | - | Token JWT tidak disertakan atau tidak valid. |
+| `403 Forbidden` | - | - | Role pengguna bukan `partner`. |
+| `404 Not Found` | - | - | Undangan tidak ditemukan atau milik partner lain (`"message": "Invitation not found"`), atau media tidak ditemukan / bukan milik working version / sudah di-*soft-delete* / tidak ada di Google Drive (`"message": "Media not found"`). |
+| `409 Conflict` | `drive` | `"drive_not_connected"` | Partner belum menghubungkan akun Google Drive. |
+| `409 Conflict` | `drive` | `"drive_revoked"` | Kredensial Google Drive berstatus `'revoked'` di database, atau Google mengembalikan `invalid_grant` saat pertukaran token (status di DB otomatis diperbarui menjadi `'revoked'`). |
+| `416 Range Not Satisfiable` | - | - | Header `Range` memiliki format tidak valid atau `start >= size` (disertai header `Content-Range: bytes */<size>`). |
+| `500 Internal Server Error` | - | - | Kegagalan komunikasi dengan Google Drive API (`"message": "Could not retrieve media"`) atau kesalahan database internal sebelum streaming dimulai. |
+
+---
+
+### 15.5. Stream Public Invitation Media (Tamu Publik)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/public/invitations/:slug/media/:media_id`
+- **Autentikasi**: Publik (tanpa login).
+- **Otorisasi & Isolasi Versi**: Hanya melayani media yang terikat pada versi yang sedang dipublikasikan (`invitations.published_version_id = invitation_versions.id` dengan `invitations.status = 'published'`, `invitation_versions.status = 'published'`, dan `invitations.expired_at IS NULL OR invitations.expired_at > CURRENT_TIMESTAMP`) serta `storage_files.deleted_at IS NULL`. Media dari versi `'draft'` tidak pernah terekspos ke rute publik.
+
+#### Path & Request Headers
+
+| Parameter / Header | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `:slug` | string (path) | Ya | Slug unik undangan yang telah dipublikasikan (`1..255` karakter). |
+| `:media_id` | integer (path) | Ya | ID media (`invitation_media.id > 0`). |
+| `If-None-Match` | string (header) | Tidak | Validasi cache terhadap `ETag`. Bila cocok dan request tidak membawa header `Range`, server membalas `304 Not Modified` tanpa memanggil Google Drive API. |
+| `Range` | string (header) | Tidak | Single byte-range (`bytes=start-end`, `bytes=start-`, `bytes=-suffix`) diteruskan ke Google Drive (`206 Partial Content`). Multi-range diabaikan dan dilayani penuh (`200 OK`). |
+
+#### Response Sukses (`200 OK` / `206 Partial Content` / `304 Not Modified`)
+
+- **Body**: Stream biner file langsung dari Google Drive (`200`/`206`), atau kosong (`304`).
+- **Response Headers**:
+  - `Content-Type`: Whitelist dari `storage_files.mime_type` (`image/jpeg`, `image/png`, `audio/mpeg`; selain itu `application/octet-stream`).
+  - `X-Content-Type-Options: nosniff`
+  - `Accept-Ranges: bytes`
+  - `Content-Disposition: inline; filename="..."` (via `mime.FormatMediaType`).
+  - `Cache-Control: public, max-age=300` (5 menit).
+  - `ETag`: `"m-<media_id>-<storage_file_id>-<size>-<updated_at_nano>"` (deterministik tanpa mengekspos `file_id` Google Drive).
+  - `Content-Length` & `Content-Range` (untuk `206 Partial Content`).
+
+#### Tabel Kegagalan (Error Responses)
+
+| HTTP Status | Body / Pesan | Header Tambahan | Penyebab |
+| :--- | :--- | :--- | :--- |
+| `404 Not Found` (Seragam) | `{"success": false, "message": "Media not found"}` | `Cache-Control: no-store` | `:slug` atau `:media_id` tidak valid, undangan tidak ditemukan, berstatus `'draft'`, sudah `'expired'`, media milik undangan lain, media dari versi `'draft'`, media sudah *soft-deleted*, kredensial Google Drive partner tidak ada / `'revoked'` / `invalid_grant`, atau file tidak ditemukan di Google Drive (`404`). |
+| `416 Range Not Satisfiable` | `{"success": false, "message": "Requested range not satisfiable"}` | `Cache-Control: no-store`, `Content-Range: bytes */<size>` | Format header `Range` rusak atau `start >= size`. |
+| `500 Internal Server Error` | `{"success": false, "message": "Could not retrieve media"}` | `Cache-Control: no-store` | Kegagalan komunikasi dengan Google Drive API (5xx/timeout) atau kesalahan database sebelum header stream dikirim. |
+
+#### Catatan Arsitektur, Keamanan, & Operasional Streaming
+1. **HTTP Client Khusus Streaming (Tanpa Total Timeout)**:
+   - Pemanggilan `GoogleStorage.OpenFile` menggunakan client HTTP streaming yang tidak membatasi total waktu pembacaan body (`http.Client.Timeout = 0`), melainkan membatasi waktu tunggu header (`ResponseHeaderTimeout = 15s`) dan mengikat siklus hidup stream pada context request klien. Hal ini mencegah terputusnya pemutaran audio/video berukuran besar pada koneksi tamu yang lambat.
+2. **Kerahasiaan ID Drive & Pencegahan Open Proxy**:
+   - Klien hanya mengirimkan integer `:media_id`. `storage_files.file_id` (ID Google Drive) hanya diambil dari hasil join database dan tidak pernah disertakan pada header (`ETag`, `Content-Disposition`) maupun body error.
+3. **CORS & Rate Limiting**:
+   - Apabila frontend memanggil endpoint streaming lintas origin (misalnya melalui elemen `<audio>`/`<img>` dengan `crossorigin` atau `fetch` dengan header `Range`), reverse proxy / CORS perlu mengizinkan header request `Range` dan `If-None-Match` serta mengekspos header response `Accept-Ranges`, `Content-Range`, `Content-Length`, dan `ETag`.
+   - Endpoint publik ini belum memiliki middleware rate limiter di aplikasi Go; pembatasan laju (*rate limiting*) terhadap scraping/penyalahgunaan bandwidth sebaiknya diterapkan di level reverse proxy / API Gateway / CDN (bersama pemanfaatan `Cache-Control: public, max-age=300` dan `ETag`).
+
+---
+
+## 16. Admin Reports (Sales & Revenue)
+
+### 16.1. Get Sales & Revenue Report
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/reports/sales-revenue`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("admin")`)
+- **Otorisasi**: Hanya `admin` (murni baca dan agregasi dari `payments` dan `order_items`, tidak menulis ke tabel mana pun).
+
+#### Query Parameters
+
+| Parameter | Tipe | Wajib | Default | Keterangan |
+| :--- | :--- | :--- | :--- | :--- |
+| `from` | string (`YYYY-MM-DD`) | Tidak | 29 hari sebelum hari ini | Tanggal awal rentang laporan (inklusif mulai pukul `00:00:00`), dikirim ke SQL sebagai string. Jika `from` dikirim, `to` juga wajib dikirim. |
+| `to` | string (`YYYY-MM-DD`) | Tidak | Hari ini | Tanggal akhir rentang laporan (inklusif hingga akhir hari `< to + 1 day`). Maksimal panjang rentang 366 hari. |
+| `group_by` | string | Tidak | `"week"` | Pengelompokan periode: `"day"`, `"week"`, atau `"month"`. Untuk `"week"`, bucket berdurasi 7 hari dimulai dari `from`, dan bucket terakhir dipotong pada tanggal `to`. |
+| `type` | string | Tidak | `"all"` | Filter jenis pendapatan: `"all"`, `"package"` (`item_type = 'package'`), atau `"addon"` (`item_type = 'addon'`, mencakup seluruh add-on). |
+| `q` | string | Tidak | `""` | Pencarian opsional pada nama package/add-on (`order_items.item_name`). Maksimum 100 karakter (lebih dari 100 karakter menghasilkan `400 Bad Request`). Pencocokan bersifat sebagian (*substring*), tidak peka huruf besar-kecil (*case-insensitive* `ILIKE`), serta karakter `%`, `_`, dan `\` di-escape sehingga diperlakukan sebagai karakter literal (bukan wildcard SQL). Nilai kosong atau hanya spasi memberikan hasil yang sama dengan tanpa parameter `q`. |
+
+#### Response 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Sales and revenue report retrieved successfully",
+  "data": {
+    "summary": {
+      "successful_transactions": 1248,
+      "total_amount": 148600000,
+      "package_revenue": 120700000,
+      "addon_revenue": 27900000,
+      "average_amount": 119071,
+      "previous_period": {
+        "transactions_change_percent": 8.1,
+        "amount_change_percent": 12.4
+      }
+    },
+    "periods": [
+      {
+        "label": "15 - 21 Okt",
+        "start": "2026-10-15",
+        "end": "2026-10-21",
+        "transactions": 168,
+        "package_revenue": 17400000,
+        "addon_revenue": 3600000,
+        "total": 21000000,
+        "average": 125000
+      }
+    ],
+    "best_period": {
+      "start": "2026-11-05",
+      "end": "2026-11-11",
+      "total": 27500000
+    }
+  }
+}
+```
+
+#### Aturan Perhitungan & Catatan Arsitektur
+1. **Sumber Angka & Status**:
+   - Hanya menghitung transaksi dengan `payments.status = 'paid'` dan `payments.paid_at IS NOT NULL`.
+   - Seluruh angka pendapatan dihitung dari `order_items.subtotal` yang dibulatkan ke integer Rupiah (`int64`), dengan `total = package_revenue + addon_revenue` dan jumlah transaksi `COUNT(DISTINCT payments.id)`.
+2. **Perilaku Filter Pencarian `q` terhadap `summary`, `previous_period`, `periods`, dan `best_period`**:
+   - Bila parameter `q` diberikan (tidak kosong setelah trim), filter `order_items.item_name ILIKE $q ESCAPE '\'` diterapkan secara **konsisten di seluruh bagian laporan**:
+     - **`summary`**: Hanya menghitung `successful_transactions`, `package_revenue`, `addon_revenue`, `total_amount`, dan `average_amount` dari item yang namanya cocok dengan `q` pada rentang `[from, to]`.
+     - **`previous_period`**: Perhitungan `transactions_change_percent` dan `amount_change_percent` juga hanya membandingkan item yang cocok dengan `q` pada rentang `[from, to]` terhadap item yang cocok dengan `q` pada periode sebelumnya (`[from - N days, from - 1 day]`).
+     - **`periods` & `best_period`**: Angka `transactions`, `package_revenue`, `addon_revenue`, `total`, dan `average` di setiap bucket periode (serta pemilihan `best_period`) hanya menjumlahkan item yang namanya cocok dengan `q`. Bucket tanggal yang tidak memiliki transaksi yang cocok tetap dikembalikan dengan nilai `0`.
+3. **Perbandingan Periode Sebelumnya (`previous_period`)**:
+   - Membandingkan rentang `[from, to]` (berdurasi $N$ hari) terhadap rentang $N$ hari tepat sebelumnya (`[from - N days, from - 1 day]`).
+   - Bila nilai pada periode sebelumnya adalah `0`, `transactions_change_percent` / `amount_change_percent` bernilai `null`.
+4. **Periode Terbaik (`best_period`)**:
+   - Diambil dari bucket pada `periods` dengan nilai `total` tertinggi (`total > 0`). Bila seluruh bucket bernilai `0`, `best_period` bernilai `null`.
+
+---
+
+## 17. Guest Media / Video Greeting & Export CSV RSVP (PRD v7.0)
+
+Modul ini menangani fitur **Add-on Video Greeting (`video-greeting`)** yang menyimpan kiriman video/audio ucapan dari Tamu langsung ke Google Drive milik Partner, serta **Export CSV RSVP** untuk Partner.
+
+### 17.1. Upload Video/Audio Ucapan Tamu (Publik)
+
+- **Method**: `POST`
+- **Path**: `/api/v1/public/invitations/:slug/guest-media` *(alias: `/api/v1/public/invitations/:slug/video-greetings`)*
+- **Autentikasi**: Tidak ada (publik).
+- **Content-Type**: `multipart/form-data`
+- **Aturan Bisnis (PRD v7.0 Bab 6)**:
+  - Undangan harus berstatus `'published'` dan belum expired (mengembalikan **`410 Gone`** bila sudah expired).
+  - **Gate Add-on Ketat**: Undangan wajib memiliki entitlement aktif di `invitation_addon_entitlements` untuk add-on `addons.slug = 'video-greeting'` (`403 Forbidden`, `errors.addon = "video_greeting_addon_required"` bila belum aktif).
+  - **Google Drive Partner**: Akun Partner pemilik undangan wajib sudah terhubung ke Google Drive (`user_drive_credentials.status = 'connected'`); bila belum atau revoked mengembalikan **`503 Service Unavailable`**. Partner yang membeli add-on `video-greeting` juga diizinkan mengakses `GET /api/v1/users/me/drive/connect`.
+  - **Batas Kuota**: Maksimal **50 media** per undangan (`409 Conflict`, `errors.quota = "guest_media_quota_exceeded"`).
+  - **Batas File & Durasi**: Maksimal **15 MB**, format tervalidasi *magic bytes* **MP4 (`video/mp4`), MOV (`video/quicktime`), WebM (`video/webm`), dan MP3 (`audio/mpeg`)**, serta durasi opsional maksimal **20 detik**.
+
+#### Request Multipart Fields
+
+| Field | Tipe | Wajib | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `name` | string | Ya | Nama tamu pengirim ucapan (1–255 karakter; alias `guest_name`). |
+| `file` | binary (file part) | Ya | File video (`.mp4`, `.mov`, `.webm`) atau audio (`.mp3`), maks 15 MB. |
+| `duration` | number | Tidak | Durasi media dalam detik (`> 0` dan `<= 20`). |
+| `phone` | string | Tidak | Nomor telepon tamu (maks 50 karakter). |
+| `email` | string | Tidak | Email tamu (maks 255 karakter). |
+| `rsvp_id` | integer | Tidak | Opsional ID RSVP tamu pada undangan yang sama untuk menautkan ucapan ke data RSVP-nya. |
+
+### 17.2. List & Stream Video Greeting Publik
+
+- **List**: `GET /api/v1/public/invitations/:slug/guest-media` *(alias: `/video-greetings`)* — mendukung `?page=`, `?limit=`, `?media_type=video|audio`.
+- **Stream**: `GET /api/v1/public/invitations/:slug/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — men-stream file langsung dari Google Drive Partner dengan `Content-Disposition: inline`.
+- Flag `data.invitation.video_greeting_enabled` (`true`/`false`) juga disertakan pada `GET /api/v1/public/invitations/:slug`.
+
+### 17.3. Dashboard Partner: List, Stream/Download, & Moderasi Video Greeting
+
+- **List**: `GET /api/v1/invitations/:id/guest-media` *(alias: `/video-greetings`)* — Bearer Token Partner; mendukung `?page=`, `?limit=`, `?media_type=video|audio`, `?search=`.
+- **Stream / Download**: `GET /api/v1/invitations/:id/guest-media/:media_id/stream` *(alias: `/video-greetings/:media_id/stream`)* — tambahkan `?download=true` untuk mengunduh file (`Content-Disposition: attachment`).
+- **Retensi 14 Hari Pasca-Expired (PRD v7.0 Bab 6)**: Apabila `CURRENT_TIMESTAMP > invitations.expired_at + INTERVAL '14 days'`, endpoint List & Stream Partner mengembalikan **`410 Gone`** (`errors.retention = "guest_media_retention_expired"`).
+- **Hapus / Moderasi**: `DELETE /api/v1/invitations/:id/guest-media/:media_id` *(alias: `/video-greetings/:media_id`)* — menghapus baris `guest_media`, menandai `storage_files.deleted_at`, dan menghapus file secara *best-effort* dari Google Drive Partner.
+
+### 17.4. Export CSV Daftar RSVP Partner (PRD v7.0 Bab 7.2)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/invitations/:id/rsvps/export`
+- **Autentikasi**: Bearer Token (`AuthRequired` + `RequireRole("partner")`)
+- **Query Parameter Opsional**:
+  - `attendance_status`: `"attending"` atau `"not_attending"`
+  - `search`: Pencarian nama tamu (*case-insensitive*)
+- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="rsvp-<slug>.csv"`) dengan kolom `ID,Nama Tamu,Status Kehadiran,Jumlah Tamu,Ucapan/Pesan,Waktu Submit` dan sanitasi formula injection Excel.
+
+---
+
+## 18. Admin Workspace: Dashboard Summary, Transaction Monitoring, Export CSV, & Tier Entitlement (PRD v7.0)
+
+Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentikasi dengan Bearer Token role **`admin`**.
+
+### 18.1. Admin Dashboard Summary (Finansial & Operasional)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/dashboard/summary`
+- **Query Parameter Opsional**:
+  - `start_date`: Tanggal awal (`YYYY-MM-DD`, default 30 hari terakhir UTC).
+  - `end_date`: Tanggal akhir (`YYYY-MM-DD`, default hari ini UTC).
+  - `group_by`: Pengelompokan grafik tren — `"day"` (default), `"week"`, atau `"month"`.
+  - `item_type` *(alias `type`)*: Filter omzet — `"all"` (default), `"package"`, atau `"addon"`.
+- **Output `data`**:
+  - `period`: Rentang periode aktif & periode pembanding sebelumnya.
+  - `financial`: `successful_transactions`, `total_revenue`, `package_revenue`, `addon_revenue`, `average_order_value`, `previous_period` (beserta `%` pertumbuhan transaksi & omzet), `best_period`, `trend[]`, dan `tier_breakdown[]` (`tier` 1/2/3, `transactions_count`, `total_revenue`).
+  - `operational`: `pending_template_approvals`, `total_templates`, `published_templates`, `total_partners`, `active_partners`, `inactive_partners`, `total_invitations`, `published_invitations`, `expired_invitations`, `draft_invitations`, `video_greeting_adoptions`, `pending_orders`.
+
+### 18.2. Admin Transaction Monitoring (Daftar & Detail Lintas Partner)
+
+- **List**: `GET /api/v1/admin/transactions`
+  - Query parameter opsional: `page` (default `1`), `limit` (default `20`, maks `100`), `status` (`pending|paid|failed|expired|cancelled|refunded`), `item_type` (`package|addon`), `start_date`, `end_date`, `search` *(alias `q` — cari berdasarkan order number, nama/email partner, nomor invoice, atau nama item)*.
+  - Mengembalikan `summary` (`total_matching`, `paid_count`, `pending_count`, `failed_or_expired_count`, `total_paid_amount`), daftar `transactions[]` (lengkap dengan data `partner`, `payment`, dan `items[]`), serta `pagination`.
+- **Detail**: `GET /api/v1/admin/transactions/:id`
+  - Mengembalikan detail lengkap satu transaksi/order lintas partner (`404 Not Found` bila tidak ada).
+
+### 18.3. Export Laporan Transaksi ke CSV / Excel
+
+- **Method**: `GET`
+- **Path**: `/api/v1/admin/transactions/export`
+- **Query Parameter Opsional**: Sama dengan `GET /api/v1/admin/transactions` (`status`, `item_type`, `start_date`, `end_date`, `search`/`q`).
+- **Output**: File CSV ber-UTF-8 BOM (`Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="transactions-report-<YYYYMMDD>.csv"`) yang langsung terbaca rapi di Microsoft Excel/Google Sheets dengan proteksi formula injection.
+
+### 18.4. Aturan Tier Paket, Lock Anti-Downgrade, & Upgrade Tier Otomatis (PRD v7.0 Bab 4.2)
+
+- **Order Paket (`POST /api/v1/orders`)**:
+  - Menyimpan snapshot tier (`allowed_template_tiers_snapshot`) dari `package_template_tiers` ke `order_items`.
+  - **Lock Anti-Downgrade**: Apabila Partner masih memiliki paket aktif dengan sisa kuota (`invitation_used < invitation_quota`) dan mencoba membeli paket dengan tier tertinggi lebih rendah, request ditolak dengan **`409 Conflict`** (`errors.package = "package_downgrade_not_allowed"`).
+- **Webhook Midtrans (`POST /api/v1/payments/midtrans/notification`)**:
+  - Mengisi kolom `partner_packages.allowed_template_tiers` saat mengaktifkan paket baru (kompatibel dengan migrasi `000053`).
+  - **Upgrade Tier Otomatis**: Bila Partner membeli paket tier lebih tinggi sementara masih ada sisa kuota pada paket aktif sebelumnya, `allowed_template_tiers` paket aktif lama otomatis diperluas mencakup tier baru.
+- **Validasi Akses Template (`POST /api/v1/invitations` & `POST /api/v1/invitations/:invitation_id/publish`)**:
+  - Apabila `templates.tier` tidak termasuk dalam `allowed_template_tiers` paket aktif Partner yang masih memiliki kuota, backend menolak dengan **`403 Forbidden`** (`errors.template = "template_tier_not_allowed"`).
+
+
+
+
 
 
 

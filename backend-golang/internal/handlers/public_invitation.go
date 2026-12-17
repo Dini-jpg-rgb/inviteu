@@ -15,9 +15,10 @@ import (
 )
 
 type PublicInvitationDetail struct {
-	Title       string     `json:"title"`
-	Slug        string     `json:"slug"`
-	PublishedAt *time.Time `json:"published_at"`
+	Title                string     `json:"title"`
+	Slug                 string     `json:"slug"`
+	PublishedAt          *time.Time `json:"published_at"`
+	VideoGreetingEnabled bool       `json:"video_greeting_enabled"`
 }
 
 type PublicTemplateDetail struct {
@@ -69,6 +70,26 @@ func sendPublicInvitationNotFound(c *gin.Context) {
 	})
 }
 
+func sendPublicInvitationExpired(c *gin.Context, title string, slug string, publishedAt *time.Time, expiredAt *time.Time) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusGone, gin.H{
+		"success": false,
+		"message": "Masa aktif undangan telah berakhir",
+		"errors": gin.H{
+			"status": "invitation_expired",
+		},
+		"data": gin.H{
+			"invitation": gin.H{
+				"title":        title,
+				"slug":         slug,
+				"status":       "expired",
+				"published_at": publishedAt,
+				"expired_at":   expiredAt,
+			},
+		},
+	})
+}
+
 // GetPublicInvitation retrieves the published invitation content by slug without authentication.
 func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -99,7 +120,10 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 		var (
 			invitationID       int64
 			title              string
+			invStatus          string
 			publishedAt        *time.Time
+			expiredAt          *time.Time
+			isTimeExpired      bool
 			publishedVersionID *int64
 			templateID         int64
 			templateName       string
@@ -108,17 +132,20 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		err = tx.QueryRow(ctx, `
 			SELECT
-				i.id, i.title, i.published_at, i.published_version_id,
+				i.id, i.title, i.status, i.published_at, i.expired_at,
+				(i.expired_at IS NOT NULL AND i.expired_at <= CURRENT_TIMESTAMP) AS is_time_expired,
+				i.published_version_id,
 				t.id, t.name, t.slug
 			FROM invitations i
 			INNER JOIN templates t ON t.id = i.template_id
 			WHERE i.slug = $1
-			  AND i.status = 'published'
-			  AND (i.expired_at IS NULL OR i.expired_at > CURRENT_TIMESTAMP)
 		`, slug).Scan(
 			&invitationID,
 			&title,
+			&invStatus,
 			&publishedAt,
+			&expiredAt,
+			&isTimeExpired,
 			&publishedVersionID,
 			&templateID,
 			&templateName,
@@ -135,6 +162,16 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 				"success": false,
 				"message": "Internal server error",
 			})
+			return
+		}
+
+		if invStatus == "expired" || (invStatus == "published" && isTimeExpired) {
+			sendPublicInvitationExpired(c, title, slug, publishedAt, expiredAt)
+			return
+		}
+
+		if invStatus != "published" {
+			sendPublicInvitationNotFound(c)
 			return
 		}
 
@@ -334,15 +371,37 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		fieldRows.Close()
 
+		for i := range sections {
+			fieldMap := make(map[string]string, len(sections[i].Fields))
+			for _, f := range sections[i].Fields {
+				if f.Value != nil {
+					fieldMap[f.FieldKey] = *f.Value
+				}
+			}
+			sections[i].Settings = RenderSectionSettingsWithFields(sections[i].Settings, fieldMap)
+		}
+
+		videoGreetingEnabled, err := hasActiveVideoGreetingAddon(ctx, tx, invitationID)
+		if err != nil {
+			log.Printf("GetPublicInvitation: check video-greeting addon for invitation %d: %v", invitationID, err)
+			c.Header("Cache-Control", "no-store")
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Internal server error",
+			})
+			return
+		}
+
 		c.Header("Cache-Control", "public, max-age=60")
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "Invitation retrieved successfully",
 			"data": PublicInvitationData{
 				Invitation: PublicInvitationDetail{
-					Title:       title,
-					Slug:        slug,
-					PublishedAt: publishedAt,
+					Title:                title,
+					Slug:                 slug,
+					PublishedAt:          publishedAt,
+					VideoGreetingEnabled: videoGreetingEnabled,
 				},
 				Template: PublicTemplateDetail{
 					Name: templateName,

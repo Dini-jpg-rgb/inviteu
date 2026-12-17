@@ -2,8 +2,28 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { PartnerTemplateItem } from "../data";
 import { usePartner } from "@/context/PartnerContext";
+import { LocalDesignerTemplate } from "@/app/(designer)/designer/DesignerTemplatesContext";
+import {
+  loadTemplatesFromIndexedDB,
+  loadTemplatesFromLocalStorageCache,
+} from "@/lib/designer-storage";
+
+const UnifiedTemplatePreview = dynamic(
+  () =>
+    import("@/components/designer/preview/UnifiedTemplatePreview").then(
+      (m) => m.UnifiedTemplatePreview
+    ),
+  { ssr: false }
+);
+import {
+  INITIAL_PACKAGE_ITEMS,
+  PACKAGES_STORAGE_KEY,
+  PackageItemData,
+  getPackagesFromStorage,
+} from "../../../(admin)/admin/packages/data";
 import { MogranLauraInvitation } from "@/app/(designer)/designer/templates/components/MogranLauraInvitation";
 import { BaliTropicalInvitation } from "@/app/(designer)/designer/templates/components/BaliTropicalInvitation";
 import { EmeraldGoldBasicInvitation } from "@/app/(designer)/designer/templates/components/EmeraldGoldBasicInvitation";
@@ -110,11 +130,76 @@ export function TemplatePreviewModal({
   onClose,
   closeHref = "/templates",
 }: TemplatePreviewModalProps) {
-  const { activePackage } = usePartner();
+  const { activePackage, lang } = usePartner();
+  const isEn = lang === "EN";
+  const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
+    INITIAL_PACKAGE_ITEMS
+  );
+  const [designerPreviewTemplate, setDesignerPreviewTemplate] =
+    useState<LocalDesignerTemplate | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const matchTarget = (list: LocalDesignerTemplate[] | null) => {
+      if (!list || list.length === 0) return null;
+      return (
+        list.find(
+          (item) =>
+            (template.designerTemplateId !== undefined &&
+              item.id === template.designerTemplateId) ||
+            (template.designerSlug && item.slug === template.designerSlug)
+        ) || null
+      );
+    };
+
+    if (template.designerTemplateId || template.designerSlug) {
+      const fast = matchTarget(loadTemplatesFromLocalStorageCache());
+      if (fast && active) setDesignerPreviewTemplate(fast);
+      loadTemplatesFromIndexedDB().then((idbList) => {
+        if (!active) return;
+        const rich = matchTarget(idbList);
+        if (rich) setDesignerPreviewTemplate(rich);
+      });
+    } else {
+      setDesignerPreviewTemplate(null);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [template.designerTemplateId, template.designerSlug, template.id]);
+
+  useEffect(() => {
+    const syncPackages = () => {
+      setAdminPackages(getPackagesFromStorage());
+    };
+    syncPackages();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
+        syncPackages();
+      }
+    };
+    window.addEventListener("inviteu_admin_packages_updated", syncPackages);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("inviteu_admin_packages_updated", syncPackages);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  const tplPkgId =
+    template.tier === "pro" || template.tier === "premium"
+      ? "pro"
+      : template.tier === "medium"
+      ? "medium"
+      : "basic";
+  const matchedAdminPkg = adminPackages.find((p) => p.id === tplPkgId);
+  const isTemplatePkgDeactivated = matchedAdminPkg?.status === "Nonaktif";
+
   const userTier = (activePackage || "").toLowerCase();
   const tplLevel = TIER_LEVELS[template.tier || "basic"] || 1;
   const userLevel = userTier ? TIER_LEVELS[userTier] || 0 : 0;
-  const canUseTemplate = userLevel >= tplLevel;
+  const canUseTemplate = !isTemplatePkgDeactivated && userLevel >= tplLevel;
   const colorPalette = getTemplateColorPalette(template);
   const templateWidgets = getTemplateWidgets(template);
   const isEmerald = template.themeSlug === "emerald-gold-basic";
@@ -239,18 +324,16 @@ export function TemplatePreviewModal({
       onClick={() => onClose?.()}
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
     >
-      {/* Modal Dialog Container (Matches Photo 2) */}
+      {/* Modal Dialog Container */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[920px] bg-white rounded-[22px] border border-[#e3d7c8] shadow-2xl overflow-hidden flex flex-col my-auto animate-fadeIn"
+        className="relative w-full max-w-[920px] bg-white rounded-[4px] border border-[#e3d7c8] shadow-2xl overflow-hidden flex flex-col my-auto animate-fadeIn"
       >
-        {/* ============================================================== */}
-        {/* 1. MODAL HEADER                                                */}
-        {/* ============================================================== */}
+        {/* 1. MODAL HEADER */}
         <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[#ece3d8] flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg sm:text-[20px] font-bold text-[#2a170e] leading-tight">
-              Preview Template
+              {isEn ? "Template Preview" : "Preview Template"}
             </h2>
             <p className="text-xs text-zinc-500 font-normal mt-0.5">
               {template.name}
@@ -261,28 +344,26 @@ export function TemplatePreviewModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Preview"
-              className="w-8 h-8 rounded-full bg-[#f3ece2] hover:bg-[#e5dacb] text-[#361e0f] text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              aria-label={isEn ? "Close Preview" : "Tutup Preview"}
+              className="w-8 h-8 rounded-[4px] bg-[#f3ece2] hover:bg-[#e5dacb] text-[#361e0f] text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               ✕
             </button>
           ) : (
             <Link
               href={closeHref}
-              aria-label="Tutup Preview"
-              className="w-8 h-8 rounded-full bg-[#f3ece2] hover:bg-[#e5dacb] text-[#361e0f] text-xs font-semibold flex items-center justify-center transition-colors shrink-0"
+              aria-label={isEn ? "Close Preview" : "Tutup Preview"}
+              className="w-8 h-8 rounded-[4px] bg-[#f3ece2] hover:bg-[#e5dacb] text-[#361e0f] text-xs font-semibold flex items-center justify-center transition-colors shrink-0"
             >
               ✕
             </Link>
           )}
         </div>
 
-        {/* ============================================================== */}
-        {/* 2. MODAL BODY (Two Columns: Left Phone Canvas + Right Info)    */}
-        {/* ============================================================== */}
+        {/* 2. MODAL BODY */}
         <div className="px-6 sm:px-7 py-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start max-h-[calc(92vh-130px)] overflow-y-auto">
           {/* LEFT: Beige Box with Phone Mockup (7 cols) */}
-          <div className="md:col-span-7 bg-[#f3eee5] rounded-[16px] border border-[#e8dfd2] py-6 px-4 flex items-center justify-center">
+          <div className="md:col-span-7 bg-[#f3eee5] rounded-[4px] border border-[#e8dfd2] py-6 px-4 flex items-center justify-center">
             {/* Phone Frame with Side Hardware Buttons (Matches Photo 2) */}
             <div className="relative">
               {/* Left Volume Buttons */}
@@ -318,7 +399,21 @@ export function TemplatePreviewModal({
                           transformOrigin: "top left",
                         }}
                       >
-                        {isSoftMoca ? (
+                        {designerPreviewTemplate ? (
+                          <UnifiedTemplatePreview
+                            template={designerPreviewTemplate}
+                            device="mobile"
+                            simulationData={designerPreviewTemplate.defaultSimulationData}
+                            photoOverrides={designerPreviewTemplate.photoOverrides}
+                            mapOverrides={designerPreviewTemplate.mapOverrides}
+                            videoGreetingMode="disabled"
+                            audioUrl={
+                              designerPreviewTemplate.audioUrl ||
+                              designerPreviewTemplate.backgroundMusic?.url
+                            }
+                            className="w-full min-h-full bg-white p-0"
+                          />
+                        ) : isSoftMoca ? (
                           <SoftMocaInvitation />
                         ) : isEleganBrown ? (
                           <EleganBrownInvitation />
@@ -357,29 +452,24 @@ export function TemplatePreviewModal({
             </div>
           </div>
 
-          {/* RIGHT: Theme Info Card + Footer Close (5 cols, Matches Target Design) */}
+          {/* RIGHT: Theme Info Card + Footer Close */}
           <div className="md:col-span-5 flex flex-col justify-between h-full">
-            {/* Warm Ivory Info Card */}
-            <div className="rounded-[16px] bg-[#fdfaf5] border border-[#e8dfd2] p-5 flex flex-col">
-              {/* Tier Label */}
+            <div className="rounded-[4px] bg-[#fdfaf5] border border-[#e8dfd2] p-5 flex flex-col">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#9a8b7c]">
                 TIER {tierNumber}
               </p>
 
-              {/* Template Title */}
               <h3 className="text-[20px] font-bold text-[#2a170e] leading-snug mt-1">
                 {template.name}
               </h3>
 
-              {/* Theme-matched Description */}
               <p className="text-[12.5px] leading-relaxed text-[#5e5147] font-normal mt-2">
                 {template.description}
               </p>
 
-              {/* Color Palette */}
               <div className="mt-4">
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8d7d6e] mb-2">
-                  PALET WARNA
+                  {isEn ? "COLOR PALETTE" : "PALET WARNA"}
                 </p>
                 <div className="flex items-center gap-2">
                   {colorPalette.map((hex, idx) => (
@@ -393,80 +483,97 @@ export function TemplatePreviewModal({
                 </div>
               </div>
 
-              {/* Widgets in Template */}
               <div className="mt-4">
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8d7d6e] mb-2">
-                  WIDGET DI TEMPLATE INI
+                  {isEn ? "WIDGETS IN THIS TEMPLATE" : "WIDGET DI TEMPLATE INI"}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {templateWidgets.map((widget) => (
                     <span
                       key={widget}
-                      className="bg-[#f2ebe0] text-[#594636] text-[11px] font-medium px-2.5 py-1 rounded-full"
+                      className="bg-[#f2ebe0] text-[#594636] text-[11px] font-medium px-2.5 py-1 rounded-[4px]"
                     >
                       {widget}
                     </span>
                   ))}
                 </div>
                 <div className="mt-2">
-                  <span className="inline-block border border-dashed border-[#c9bba9] bg-white text-[#6e5f52] text-[11px] font-medium px-3 py-1 rounded-full">
-                    Video Greeting (add-on berbayar)
+                  <span className="inline-block border border-dashed border-[#c9bba9] bg-white text-[#6e5f52] text-[11px] font-medium px-3 py-1 rounded-[4px]">
+                    {isEn
+                      ? "Video Greeting (paid add-on)"
+                      : "Video Greeting (add-on berbayar)"}
                   </span>
                 </div>
               </div>
 
-              {/* Primary CTA Button */}
               <div className="mt-5">
-                {canUseTemplate ? (
+                {isTemplatePkgDeactivated ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-2.5 px-4 rounded-[4px] bg-[#e4dcd1] text-xs font-bold text-[#8d8277] text-center block cursor-not-allowed"
+                  >
+                    {isEn ? "Package currently inactive" : "Package sedang nonaktif"}
+                  </button>
+                ) : canUseTemplate ? (
                   <Link
                     href={`/templates/builder?theme=${template.themeSlug}`}
-                    className="w-full py-2.5 px-4 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
+                    className="w-full py-2.5 px-4 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
                   >
-                    Gunakan Template
+                    {isEn ? "Use Template" : "Gunakan Template"}
                   </Link>
                 ) : (
                   <Link
-                    href="/packages"
-                    className="w-full py-2.5 px-4 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
+                    href={`/packages?template=${encodeURIComponent(template.slug)}`}
+                    className="w-full py-2.5 px-4 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
                   >
-                    Beli package
+                    {isEn ? "Buy package" : "Beli package"}
                   </Link>
                 )}
               </div>
 
-              {/* Package Status Notice */}
               <p className="text-[11px] leading-relaxed text-[#7c6e62] font-normal mt-3">
-                {canUseTemplate
-                  ? `Template ini termasuk dalam package ${tierLabel} aktif Anda dan siap langsung diedit di Page Builder.`
+                {isTemplatePkgDeactivated
+                  ? isEn
+                    ? `The ${matchedAdminPkg?.name || tierLabel} package is currently deactivated by Admin, so templates exclusive to this package cannot be used for now.`
+                    : `Package ${matchedAdminPkg?.name || tierLabel} sedang dinonaktifkan oleh Admin, sehingga template khusus package ini sementara tidak dapat digunakan.`
+                  : canUseTemplate
+                  ? isEn
+                    ? `This template is included in your active ${tierLabel} package and is ready to edit in the Page Builder.`
+                    : `Template ini termasuk dalam package ${tierLabel} aktif Anda dan siap langsung diedit di Page Builder.`
                   : !userTier
-                  ? "Kamu belum punya package aktif. Preview tetap bisa dilihat, tapi template baru bisa dipakai setelah membeli package."
+                  ? isEn
+                    ? "You don't have an active package yet. You can still preview, but templates can only be used after purchasing a package."
+                    : "Kamu belum punya package aktif. Preview tetap bisa dilihat, tapi template baru bisa dipakai setelah membeli package."
+                  : isEn
+                  ? `Your active package does not cover Tier ${tierNumber} (${tierLabel}) templates yet. Purchase an eligible package to unlock this template.`
                   : `Package aktif Anda belum mencakup template Tier ${tierNumber} (${tierLabel}). Preview tetap bisa dilihat, tapi template baru bisa dipakai setelah membeli package.`}
               </p>
 
-              {/* Footer Sample Data Note */}
               <div className="border-t border-[#ece3d8] pt-3 mt-4">
                 <p className="text-[11px] text-[#8d7d6e] font-normal">
-                  Preview memakai data contoh.
+                  {isEn
+                    ? "Preview uses sample data."
+                    : "Preview memakai data contoh."}
                 </p>
               </div>
             </div>
 
-            {/* Bottom Footer Action: [Tutup] */}
             <div className="flex items-center justify-end pt-5 mt-auto">
               {onClose ? (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-7 py-2 rounded-[10px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-[#2a170e] transition-colors cursor-pointer"
+                  className="px-7 py-2 rounded-[4px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-[#2a170e] transition-colors cursor-pointer"
                 >
-                  Tutup
+                  {isEn ? "Close" : "Tutup"}
                 </button>
               ) : (
                 <Link
                   href={closeHref}
-                  className="px-7 py-2 rounded-[10px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-[#2a170e] transition-colors"
+                  className="px-7 py-2 rounded-[4px] border border-[#c8beb1] hover:border-[#361e0f] bg-white hover:bg-zinc-50 text-xs font-semibold text-[#2a170e] transition-colors"
                 >
-                  Tutup
+                  {isEn ? "Close" : "Tutup"}
                 </Link>
               )}
             </div>

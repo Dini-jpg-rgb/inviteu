@@ -24,16 +24,16 @@ export default function CreateInvitationPage() {
         title: title.trim(),
         eventDate: eventDate.trim(),
         status,
-        rsvpCount: status === "Published" ? 12 : 0,
+        rsvpCount: 0,
         rsvpSummary: {
-          hadir: status === "Published" ? 12 : 0,
+          hadir: 0,
           tidakHadir: 0,
           belumMerespons: 0,
         },
       });
 
       setIsSubmitting(false);
-      router.push("/dashboard");
+      router.push("/invitations");
     }, 400);
   };
 

@@ -48,6 +48,14 @@ type CreateEventRequest struct {
 type InvitationTemplateSummary struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	Slug string `json:"slug,omitempty"`
+	Tier *int16 `json:"tier,omitempty"`
+}
+
+type InvitationListRSVPSummary struct {
+	AttendingCount    int64 `json:"attending_count"`
+	NotAttendingCount int64 `json:"not_attending_count"`
+	TotalResponses    int64 `json:"total_responses"`
 }
 
 type InvitationTemplateDetail struct {
@@ -83,14 +91,18 @@ type CreateInvitationResponse struct {
 }
 
 type InvitationListItemResponse struct {
-	ID        int64                     `json:"id"`
-	Title     string                    `json:"title"`
-	Slug      string                    `json:"slug"`
-	Status    string                    `json:"status"`
-	Template  InvitationTemplateSummary `json:"template"`
-	Event     InvitationEventResponse   `json:"event"`
-	CreatedAt time.Time                 `json:"created_at"`
-	UpdatedAt time.Time                 `json:"updated_at"`
+	ID                        int64                     `json:"id"`
+	Title                     string                    `json:"title"`
+	Slug                      string                    `json:"slug"`
+	Status                    string                    `json:"status"`
+	PublishedAt               *time.Time                `json:"published_at,omitempty"`
+	ExpiredAt                 *time.Time                `json:"expired_at,omitempty"`
+	VideoGreetingActive       bool                      `json:"video_greeting_active"`
+	RSVPSummary               InvitationListRSVPSummary `json:"rsvp_summary"`
+	Template                  InvitationTemplateSummary `json:"template"`
+	Event                     InvitationEventResponse   `json:"event"`
+	CreatedAt                 time.Time                 `json:"created_at"`
+	UpdatedAt                 time.Time                 `json:"updated_at"`
 }
 
 type InvitationDetailResponse struct {
@@ -448,12 +460,25 @@ func CreateInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var templateName string
-		err = pool.QueryRow(
-			ctx,
-			`SELECT name FROM templates WHERE id = $1 AND status = 'publish'`,
-			req.TemplateID,
-		).Scan(&templateName)
+		tierCaps := detectTierSchemaCapabilities(ctx, pool)
+
+		var (
+			templateName string
+			templateTier *int16
+		)
+		if tierCaps.hasTemplateTierCol {
+			err = pool.QueryRow(
+				ctx,
+				`SELECT name, tier FROM templates WHERE id = $1 AND status = 'publish'`,
+				req.TemplateID,
+			).Scan(&templateName, &templateTier)
+		} else {
+			err = pool.QueryRow(
+				ctx,
+				`SELECT name FROM templates WHERE id = $1 AND status = 'publish'`,
+				req.TemplateID,
+			).Scan(&templateName)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{
 				"success": false,
@@ -468,6 +493,57 @@ func CreateInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 				"message": "Could not verify template",
 			})
 			return
+		}
+
+		// PRD v7.0 Bab 4.2: Verify Partner's active package allows the selected template tier
+		if templateTier != nil && (tierCaps.hasPartnerPackageTiers || tierCaps.hasPackageTiersTable) {
+			var tierAllowed bool
+			if tierCaps.hasPartnerPackageTiers {
+				err = pool.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1
+						FROM partner_packages pp
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+						  AND $2 = ANY(pp.allowed_template_tiers)
+					)
+				`, userID, *templateTier).Scan(&tierAllowed)
+			} else {
+				err = pool.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1
+						FROM partner_packages pp
+						INNER JOIN package_template_tiers ptt ON ptt.package_id = pp.package_id
+						WHERE pp.user_id = $1
+						  AND pp.status = 'active'
+						  AND (pp.started_at IS NULL OR pp.started_at <= CURRENT_TIMESTAMP)
+						  AND (pp.expired_at IS NULL OR pp.expired_at > CURRENT_TIMESTAMP)
+						  AND pp.invitation_used < pp.invitation_quota
+						  AND ptt.template_tier = $2
+					)
+				`, userID, *templateTier).Scan(&tierAllowed)
+			}
+			if err != nil {
+				log.Printf("CreateInvitation: verify template tier %d for user %d: %v", *templateTier, userID, err)
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Could not verify template tier entitlement",
+				})
+				return
+			}
+			if !tierAllowed {
+				c.JSON(http.StatusForbidden, gin.H{
+					"success": false,
+					"message": "Your active package does not include access to this template tier",
+					"errors": gin.H{
+						"template": "template_tier_not_allowed",
+					},
+				})
+				return
+			}
 		}
 
 		executeTransaction := func(slugCandidate string) (*CreateInvitationResponse, error) {
@@ -719,9 +795,21 @@ func GetInvitations(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		rows, err := pool.Query(ctx, `
-			SELECT i.id, i.title, i.slug, i.status, i.created_at, i.updated_at,
-			       t.id, t.name,
-			       e.id, e.name, e.date::text, e.start_time::text, e.end_time::text, e.location
+			SELECT i.id, i.title, i.slug, i.status, i.published_at, i.expired_at, i.created_at, i.updated_at,
+			       t.id, t.name, t.slug, t.tier,
+			       e.id, e.name, e.date::text, e.start_time::text, e.end_time::text, e.location,
+			       EXISTS (
+			           SELECT 1
+			           FROM invitation_addon_entitlements iae
+			           JOIN addons a ON a.id = iae.addon_id
+			           WHERE iae.invitation_id = i.id
+			             AND iae.status = 'active'
+			             AND (iae.expires_at IS NULL OR iae.expires_at > CURRENT_TIMESTAMP)
+			             AND (LOWER(a.slug) LIKE '%video%' OR LOWER(a.name) LIKE '%video%')
+			       ) AS video_greeting_active,
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id AND r.attendance_status = 'attending'), 0),
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id AND r.attendance_status = 'not_attending'), 0),
+			       COALESCE((SELECT COUNT(*) FROM rsvps r JOIN guests g ON g.id = r.guest_id WHERE g.invitation_id = i.id), 0)
 			FROM invitations i
 			INNER JOIN templates t ON t.id = i.template_id
 			LEFT JOIN LATERAL (
@@ -762,16 +850,24 @@ func GetInvitations(pool *pgxpool.Pool) gin.HandlerFunc {
 				&inv.Title,
 				&inv.Slug,
 				&inv.Status,
+				&inv.PublishedAt,
+				&inv.ExpiredAt,
 				&inv.CreatedAt,
 				&inv.UpdatedAt,
 				&inv.Template.ID,
 				&inv.Template.Name,
+				&inv.Template.Slug,
+				&inv.Template.Tier,
 				&eventID,
 				&eventName,
 				&eventDateStr,
 				&eventStartTimeStr,
 				&eventEndTimeStr,
 				&eventLocation,
+				&inv.VideoGreetingActive,
+				&inv.RSVPSummary.AttendingCount,
+				&inv.RSVPSummary.NotAttendingCount,
+				&inv.RSVPSummary.TotalResponses,
 			); err != nil {
 				log.Printf("GetInvitations: scan: %v", err)
 				c.JSON(http.StatusInternalServerError, gin.H{

@@ -13,6 +13,8 @@ export interface PartnerTemplateItem {
   description: string;
   tier?: "basic" | "medium" | "pro" | "premium";
   tierBadge?: string;
+  designerTemplateId?: number;
+  designerSlug?: string;
 }
 
 export const PARTNER_TEMPLATES: PartnerTemplateItem[] = [

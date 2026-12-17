@@ -30,11 +30,17 @@ func GetMe(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var user registeredUser
+		type meUser struct {
+			registeredUser
+			AuthProvider string `json:"auth_provider"`
+		}
+
+		var user meUser
 
 		err := pool.QueryRow(
 			c.Request.Context(),
-			`SELECT id, name, email, phone, role, status
+			`SELECT id, name, email, phone, role, status,
+			        CASE WHEN NULLIF(google_id, '') IS NOT NULL THEN 'google' ELSE 'password' END AS auth_provider
 			 FROM users
 			 WHERE id = $1`,
 			userID,
@@ -45,6 +51,7 @@ func GetMe(pool *pgxpool.Pool) gin.HandlerFunc {
 			&user.Phone,
 			&user.Role,
 			&user.Status,
+			&user.AuthProvider,
 		)
 
 		if err != nil {

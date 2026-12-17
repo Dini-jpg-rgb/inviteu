@@ -8199,15 +8199,15 @@ CraftSoftPastelContainer.craft = {
 export const CraftSoftPastelCoverSection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.cover || props;
-  const tagline = data.tagline ?? props.tagline ?? "THE WEDDING OF";
+  const tagline = data.theWeddingOf ?? data.tagline ?? props.theWeddingOf ?? props.tagline ?? "THE WEDDING OF";
   const coupleTitle = data.coupleTitle ?? props.coupleTitle ?? "Nara & Dimas";
-  const weddingDate = data.weddingDate ?? props.weddingDate ?? "Sabtu, 20 Maret 2027";
+  const weddingDate = data.eventDate ?? data.weddingDate ?? props.eventDate ?? props.weddingDate ?? "Sabtu, 20 Maret 2027";
   const locationText =
-    data.locationText ?? props.locationText ?? "Taman Bunga Cibodas, Cianjur";
+    data.venue ?? data.locationText ?? props.venue ?? props.locationText ?? "Taman Bunga Cibodas, Cianjur";
   const guestLabel =
-    data.guestLabel ?? props.guestLabel ?? "Kepada Yth. Bapak/Ibu/Saudara/i";
-  const guestPlaceholder = data.guestPlaceholder ?? props.guestPlaceholder ?? "Nama Tamu";
-  const buttonText = data.buttonText ?? props.buttonText ?? "Buka Undangan";
+    data.inviteeBadge ?? data.guestLabel ?? props.inviteeBadge ?? props.guestLabel ?? "Kepada Yth. Bapak/Ibu/Saudara/i";
+  const guestPlaceholder = data.inviteeName ?? data.guestPlaceholder ?? props.inviteeName ?? props.guestPlaceholder ?? "Nama Tamu";
+  const buttonText = data.openButtonText ?? data.buttonText ?? props.openButtonText ?? props.buttonText ?? "Buka Undangan";
   const heroImage = data.heroImage ?? props.heroImage ?? "";
 
   const {
@@ -8384,9 +8384,11 @@ CraftSoftPastelCoverSection.craft = {
 export const CraftSoftPastelOpeningSection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.opening || props;
-  const title = data.title ?? props.title ?? "Kami Mengundang";
+  const title = data.salamTitle ?? data.title ?? props.salamTitle ?? props.title ?? "Kami Mengundang";
   const message =
+    data.salamBody ??
     data.message ??
+    props.salamBody ??
     props.message ??
     "Dengan memohon rahmat dan ridho Tuhan Yang Maha Esa, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dan memberikan doa restu pada hari bahagia kami.";
 
@@ -8443,23 +8445,23 @@ CraftSoftPastelOpeningSection.craft = {
 // 11.3 Mempelai Section (46:5958 - 390 x 1116)
 export const CraftSoftPastelCoupleSection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
-  const data = liveCtx?.sectionData?.["bride-groom"] || props;
-  const sectionTitle = data.sectionTitle ?? props.sectionTitle ?? "Mempelai";
-  const brideNick = data.brideNick ?? props.brideNick ?? "Nara";
-  const brideName = data.brideName ?? props.brideName ?? "NARA AYU PRAMESTI";
+  const data = liveCtx?.sectionData?.couple || liveCtx?.sectionData?.["bride-groom"] || props;
+  const sectionTitle = data.title ?? data.sectionTitle ?? props.title ?? props.sectionTitle ?? "Mempelai";
+  const brideName = data.brideFullName ?? data.brideName ?? props.brideFullName ?? props.brideName ?? "NARA AYU PRAMESTI";
+  const brideNick = data.brideNick ?? props.brideNick ?? (String(brideName).trim().split(/\s+/)[0] || "Nara");
   const brideParents =
     data.brideParents ??
     props.brideParents ??
     "Putri kedua Bapak Hartono\n& Ibu Wulandari";
-  const bridePhoto = data.bridePhoto ?? props.bridePhoto ?? "";
+  const bridePhoto = data.brideImage ?? data.bridePhoto ?? props.brideImage ?? props.bridePhoto ?? "";
 
-  const groomNick = data.groomNick ?? props.groomNick ?? "Dimas";
-  const groomName = data.groomName ?? props.groomName ?? "DIMAS ADI PRATAMA";
+  const groomName = data.groomFullName ?? data.groomName ?? props.groomFullName ?? props.groomName ?? "DIMAS ADI PRATAMA";
+  const groomNick = data.groomNick ?? props.groomNick ?? (String(groomName).trim().split(/\s+/)[0] || "Dimas");
   const groomParents =
     data.groomParents ??
     props.groomParents ??
     "Putra pertama Bapak Slamet Widodo\n& Ibu Sri Rahayu";
-  const groomPhoto = data.groomPhoto ?? props.groomPhoto ?? "";
+  const groomPhoto = data.groomImage ?? data.groomPhoto ?? props.groomImage ?? props.groomPhoto ?? "";
 
   const {
     connectors: { connect, drag },
@@ -8608,7 +8610,7 @@ CraftSoftPastelCoupleSection.craft = {
 // 11.4 Acara Section (46:5976 - 390 x 733)
 export const CraftSoftPastelEventDetailsSection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
-  const data = liveCtx?.sectionData?.["event-details"] || props;
+  const data = liveCtx?.sectionData?.eventDetails || liveCtx?.sectionData?.["event-details"] || props;
   const title = data.title ?? props.title ?? "Rangkaian Acara";
   const akadTitle = data.akadTitle ?? props.akadTitle ?? "Akad Nikah";
   const akadDate = data.akadDate ?? props.akadDate ?? "Sabtu, 20 Maret 2027";
@@ -9211,15 +9213,17 @@ CraftSoftPastelWishesSection.craft = {
 // 11.10 Kirim Hadiah Section (46:6075 - 390 x 450)
 export const CraftSoftPastelGiftSection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
-  const data = liveCtx?.sectionData?.["digital-gift"] || props;
+  const data = liveCtx?.sectionData?.gift || liveCtx?.sectionData?.["digital-gift"] || props;
   const title = data.title ?? props.title ?? "Kirim Hadiah";
   const subtitle =
+    data.introText ??
     data.subtitle ??
+    props.introText ??
     props.subtitle ??
     "Kehadiran Bapak/Ibu/Saudara/i sudah menjadi hadiah terindah. Bila berkenan berbagi kebahagiaan, dapat melalui:";
-  const bank1Name = data.bank1Name ?? props.bank1Name ?? "BCA";
-  const bank1Holder = data.bank1Holder ?? props.bank1Holder ?? "Dimas Adi Pratama";
-  const bank1Account = data.bank1Account ?? props.bank1Account ?? "1234 5678 90";
+  const bank1Name = data.bankName ?? data.bank1Name ?? props.bankName ?? props.bank1Name ?? "BCA";
+  const bank1Holder = data.accountHolder ?? data.bank1Holder ?? props.accountHolder ?? props.bank1Holder ?? "Dimas Adi Pratama";
+  const bank1Account = data.accountNumber ?? data.bank1Account ?? props.accountNumber ?? props.bank1Account ?? "1234 5678 90";
 
   const {
     connectors: { connect, drag },
@@ -10944,8 +10948,13 @@ export const CraftRusticGardenCoverSection: UserComponent<any> = (props) => {
     data.theWeddingOf ??
     props.theWeddingOf ??
     "Dengan penuh sukacita, kami mengundang\nAnda ke hari bahagia kami";
-  const brideName = data.brideName ?? props.brideName ?? "Nara";
-  const groomName = data.groomName ?? props.groomName ?? "Dimas";
+  const coupleTitleRaw = data.coupleTitle ?? props.coupleTitle;
+  const splitNames =
+    typeof coupleTitleRaw === "string" && coupleTitleRaw.includes("&")
+      ? coupleTitleRaw.split("&").map((s) => s.trim())
+      : null;
+  const brideName = splitNames ? splitNames[0] : (data.brideName ?? props.brideName ?? "Nara");
+  const groomName = splitNames ? (splitNames[1] ?? "") : (data.groomName ?? props.groomName ?? "Dimas");
   const inviteSubtext =
     data.inviteSubtext ??
     props.inviteSubtext ??
@@ -15351,8 +15360,13 @@ export const CraftVinaCoverSection: UserComponent<any> = (props) => {
   const data = liveCtx?.sectionData?.cover || props;
   const theWeddingOf =
     data.theWeddingOf ?? props.theWeddingOf ?? "The wedding of";
-  const groomName = data.groomName ?? props.groomName ?? "Fadli";
-  const brideName = data.brideName ?? props.brideName ?? "Vina";
+  const coupleTitleRaw = data.coupleTitle ?? props.coupleTitle;
+  const splitNames =
+    typeof coupleTitleRaw === "string" && coupleTitleRaw.includes("&")
+      ? coupleTitleRaw.split("&").map((s) => s.trim())
+      : null;
+  const groomName = splitNames ? splitNames[0] : (data.groomName ?? props.groomName ?? "Fadli");
+  const brideName = splitNames ? (splitNames[1] ?? "") : (data.brideName ?? props.brideName ?? "Vina");
   const eventDate =
     data.eventDate ?? props.eventDate ?? "Sabtu, 14 Agustus 2027";
   const inviteeBadge =
