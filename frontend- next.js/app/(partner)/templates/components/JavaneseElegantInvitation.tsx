@@ -548,7 +548,7 @@ export function JavaneseElegantInvitation({
               <Image
                 src={heroImage}
                 alt="Foto Pasangan"
-                fill
+                fill sizes="(max-width: 768px) 100vw, 430px"
                 priority
                 className="object-cover"
               />

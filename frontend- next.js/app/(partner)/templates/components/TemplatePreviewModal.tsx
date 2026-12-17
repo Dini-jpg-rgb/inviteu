@@ -39,6 +39,12 @@ import { VinaInvitation } from "./VinaInvitation";
 import { NavyElegantInvitation } from "./NavyElegantInvitation";
 import { EleganBrownInvitation } from "./EleganBrownInvitation";
 import { SoftMocaInvitation } from "./SoftMocaInvitation";
+import {
+  ProTemplateInvitation,
+  PRO_TEMPLATE_META,
+  isProTemplateSlug,
+  type ProTemplateSlug,
+} from "./ProTemplateRenderer";
 
 export interface TemplatePreviewModalProps {
   template: PartnerTemplateItem;
@@ -55,6 +61,9 @@ const TIER_LEVELS: Record<string, number> = {
 
 function getTemplateColorPalette(template: PartnerTemplateItem): string[] {
   const slug = template.themeSlug.toLowerCase();
+  if (isProTemplateSlug(slug)) {
+    return [...PRO_TEMPLATE_META[slug].palette];
+  }
   if (slug === "soft-moca" || slug === "soft_moca") {
     return ["#f6f3f0", "#8d7666", "#5c4e41"];
   }
@@ -231,9 +240,16 @@ export function TemplatePreviewModal({
   const isSoftMoca =
     template.themeSlug === "soft-moca" ||
     template.themeSlug === "soft_moca";
+  const isProTemplate = isProTemplateSlug(template.themeSlug);
 
   const designWidth =
-    isNavyElegant || isEleganBrown || isSoftMoca ? 585 : isVina ? 440 : 390;
+    isNavyElegant || isEleganBrown || isSoftMoca
+      ? 585
+      : isVina
+      ? 440
+      : isProTemplate
+      ? 430
+      : 390;
   const screenRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.64);
@@ -250,20 +266,24 @@ export function TemplatePreviewModal({
       const sw = screenEl.clientWidth || 252;
       const nextScale = sw / designWidth;
       setScale(nextScale);
-      const rawHeight = contentEl.scrollHeight;
+      const rawHeight = contentEl.offsetHeight;
       if (rawHeight > 0) {
-        setScaledHeight(Math.ceil(rawHeight * nextScale));
+        setScaledHeight(Math.floor(rawHeight * nextScale));
       }
     };
 
     updateScale();
+    const rafId = requestAnimationFrame(updateScale);
 
     const ro = new ResizeObserver(updateScale);
     ro.observe(screenEl);
     ro.observe(contentEl);
 
-    return () => ro.disconnect();
-  }, [designWidth, template.slug]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [designWidth, template.slug, designerPreviewTemplate]);
 
   const categoryLabel =
     template.category.toLowerCase() === "wedding"
@@ -386,6 +406,7 @@ export function TemplatePreviewModal({
                   <div className="flex-1 overflow-y-auto overflow-x-hidden relative no-scrollbar">
                     <div
                       style={{
+                        position: "relative",
                         width: "100%",
                         height: scaledHeight ? `${scaledHeight}px` : "auto",
                         overflow: "hidden",
@@ -394,6 +415,9 @@ export function TemplatePreviewModal({
                       <div
                         ref={contentRef}
                         style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
                           width: `${designWidth}px`,
                           transform: `scale(${scale})`,
                           transformOrigin: "top left",
@@ -413,6 +437,8 @@ export function TemplatePreviewModal({
                             }
                             className="w-full min-h-full bg-white p-0"
                           />
+                        ) : isProTemplate ? (
+                          <ProTemplateInvitation themeSlug={template.themeSlug as ProTemplateSlug} />
                         ) : isSoftMoca ? (
                           <SoftMocaInvitation />
                         ) : isEleganBrown ? (
