@@ -159,7 +159,7 @@ export function VinaInvitation({
   const initials = `${groomName.charAt(0).toUpperCase()}&${brideName.charAt(0).toUpperCase()}`;
 
   return (
-    <div className="w-full min-h-screen bg-[#e9dfd0] flex justify-center items-start overflow-x-hidden select-none">
+    <div className="w-full bg-[#e9dfd0] flex justify-center items-start overflow-hidden select-none">
       <VinaMotionStyles />
 
       {/* Mobile Viewport Container (Exact 440px Figma Width) */}
