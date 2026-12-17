@@ -24,9 +24,37 @@ const BACKGROUND_PHOTOS = [
 interface DeaJunaCoupleProps {
   tagline?: string;
   title?: string;
+  subtitle?: string;
+  groom?: {
+    nickname?: string;
+    fullName?: string;
+    parents?: string;
+    instagram?: string;
+    photoUrl?: string;
+  };
+  bride?: {
+    nickname?: string;
+    fullName?: string;
+    parents?: string;
+    instagram?: string;
+    photoUrl?: string;
+  };
 }
 
-export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) => {
+export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({
+  tagline = 'MATIUS 19 : 6',
+  subtitle = '“Demikianlah mereka bukan lagi dua, melainkan satu. Karena itu, apa yang telah dipersatukan Allah, tidak boleh diceraikan manusia.”',
+  groom,
+  bride,
+}) => {
+  const brideNickname = bride?.nickname ?? 'Felicya';
+  const brideFullName = bride?.fullName ?? 'Felicya Angelista, S.E.';
+  const brideParents = bride?.parents ?? 'Bapak Michael Pattimahu & Ibu Novita Ratumbusyang';
+  const brideInstagram = bride?.instagram ?? '@felicyangelista_';
+  const groomNickname = groom?.nickname ?? 'Hito';
+  const groomFullName = groom?.fullName ?? 'Immanuel Caesar Hito, S.E.';
+  const groomParents = groom?.parents ?? 'Bapak Pratikto Honggo Prasetyo & Ibu Happy Mustikasari';
+  const groomInstagram = groom?.instagram ?? '@hitocaesar';
   const [currentBgIndex, setCurrentBgIndex] = useState(0);
   const [hoveredBride, setHoveredBride] = useState(false);
   const [hoveredGroom, setHoveredGroom] = useState(false);
@@ -104,14 +132,14 @@ export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) 
 
           {/* Scripture Verse */}
           <p className="font-serif italic text-sm sm:text-[15px] text-[#fbf6ef] leading-[1.85] max-w-[340px] drop-shadow-[0_3px_14px_rgba(0,0,0,0.95)] mb-3 px-2">
-            “Demikianlah mereka bukan lagi dua, melainkan satu. Karena itu, apa yang telah dipersatukan Allah, tidak boleh diceraikan manusia.”
+            {subtitle}
           </p>
 
           {/* Citation */}
           <div className="flex items-center justify-center gap-2.5">
             <div className="h-[1px] w-8 bg-[#c6a36a]/80" />
             <span className="font-sans font-bold text-xs tracking-[0.25em] text-[#e3cfa0] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-              MATIUS 19 : 6
+              {tagline}
             </span>
             <div className="h-[1px] w-8 bg-[#c6a36a]/80" />
           </div>
@@ -155,7 +183,7 @@ export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) 
               <div className="absolute inset-1.5 rounded-t-full rounded-b-xl border border-[#c6a36a]/40 pointer-events-none z-20" />
               
               <img
-                src="/assets/dea-juna/feli-profile.png"
+                src={bride?.photoUrl || "/assets/dea-juna/feli-profile.png"}
                 alt="Felicya Angelista - Mempelai Wanita"
                 className={`w-full h-full object-cover object-[8%_top] transition-transform duration-700 ease-out ${
                   hoveredBride ? 'scale-112' : 'scale-105'
@@ -182,27 +210,29 @@ export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) 
 
           {/* Name & Details */}
           <h3 className="font-serif text-3xl font-normal text-[#f6e7c6] tracking-wide mb-1 drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
-            Felicya
+            {brideNickname}
           </h3>
 
           <p className="font-sans font-medium text-sm text-[#fbf6ef] mb-2 tracking-wide">
-            Felicya Angelista, S.E.
+            {brideFullName}
           </p>
           <div className="w-10 h-[1px] bg-[#c6a36a]/70 mx-auto my-1.5" />
           <p className="font-sans text-xs text-[#c6a36a] mb-1 font-normal tracking-wide">Putri tercinta dari:</p>
           <p className="font-sans text-xs text-white/90 font-medium leading-relaxed max-w-[260px]">
-            Bapak Michael Pattimahu &amp; Ibu Novita Ratumbusyang
+            {brideParents}
           </p>
 
-          <a
-            href="https://instagram.com/felicyangelista_"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-full border border-[#c6a36a]/50 bg-[#8e1220]/40 text-[#f6e7c6] text-xs font-medium hover:bg-[#8e1220] hover:text-white transition-all cursor-pointer backdrop-blur-xs shadow-sm"
-          >
-            <Instagram className="w-3.5 h-3.5 text-[#c6a36a]" />
-            <span>@felicyangelista_</span>
-          </a>
+          {brideInstagram && (
+            <a
+              href={`https://instagram.com/${brideInstagram.replace('@', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-full border border-[#c6a36a]/50 bg-[#8e1220]/40 text-[#f6e7c6] text-xs font-medium hover:bg-[#8e1220] hover:text-white transition-all cursor-pointer backdrop-blur-xs shadow-sm"
+            >
+              <Instagram className="w-3.5 h-3.5 text-[#c6a36a]" />
+              <span>{brideInstagram}</span>
+            </a>
+          )}
         </div>
 
         {/* Romantic Floral Flourish Divider */}
@@ -237,7 +267,7 @@ export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) 
               <div className="absolute inset-1.5 rounded-t-full rounded-b-xl border border-[#c6a36a]/40 pointer-events-none z-20" />
               
               <img
-                src="/assets/dea-juna/hito-profile.png"
+                src={groom?.photoUrl || "/assets/dea-juna/hito-profile.png"}
                 alt="Immanuel Caesar Hito - Mempelai Pria"
                 className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out ${
                   hoveredGroom ? 'scale-108' : 'scale-100'
@@ -264,27 +294,29 @@ export const DeaJunaCouple: React.FC<DeaJunaCoupleProps> = ({ tagline, title }) 
 
           {/* Name & Details */}
           <h3 className="font-serif text-3xl font-normal text-[#f6e7c6] tracking-wide mb-1 drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
-            Hito
+            {groomNickname}
           </h3>
 
           <p className="font-sans font-medium text-sm text-[#fbf6ef] mb-2 tracking-wide">
-            Immanuel Caesar Hito, S.E.
+            {groomFullName}
           </p>
           <div className="w-10 h-[1px] bg-[#c6a36a]/70 mx-auto my-1.5" />
           <p className="font-sans text-xs text-[#c6a36a] mb-1 font-normal tracking-wide">Putra tercinta dari:</p>
           <p className="font-sans text-xs text-white/90 font-medium leading-relaxed max-w-[260px]">
-            Bapak Pratikto Honggo Prasetyo &amp; Ibu Happy Mustikasari
+            {groomParents}
           </p>
 
-          <a
-            href="https://instagram.com/hitocaesar"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-full border border-[#c6a36a]/50 bg-[#8e1220]/40 text-[#f6e7c6] text-xs font-medium hover:bg-[#8e1220] hover:text-white transition-all cursor-pointer backdrop-blur-xs shadow-sm"
-          >
-            <Instagram className="w-3.5 h-3.5 text-[#c6a36a]" />
-            <span>@hitocaesar</span>
-          </a>
+          {groomInstagram && (
+            <a
+              href={`https://instagram.com/${groomInstagram.replace('@', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-full border border-[#c6a36a]/50 bg-[#8e1220]/40 text-[#f6e7c6] text-xs font-medium hover:bg-[#8e1220] hover:text-white transition-all cursor-pointer backdrop-blur-xs shadow-sm"
+            >
+              <Instagram className="w-3.5 h-3.5 text-[#c6a36a]" />
+              <span>{groomInstagram}</span>
+            </a>
+          )}
         </div>
       </div>
     </section>

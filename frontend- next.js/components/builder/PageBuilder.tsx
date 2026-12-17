@@ -2961,6 +2961,208 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   };
 
   const galleryAddInputRef = useRef<HTMLInputElement>(null);
+  const sectionBgInputRef = useRef<HTMLInputElement>(null);
+  const bridePhotoInputRef = useRef<HTMLInputElement>(null);
+  const groomPhotoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadCouplePhoto = async (role: "bride" | "groom", files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    if (!file.type.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (dataUrl) {
+        setSectionData((prev: any) => ({
+          ...prev,
+          couple: {
+            ...(prev.couple || {}),
+            ...(role === "bride"
+              ? { brideImage: dataUrl, bridePhoto: dataUrl }
+              : { groomImage: dataUrl, groomPhoto: dataUrl }),
+          },
+        }));
+        triggerToast(role === "bride" ? "Foto mempelai wanita diperbarui" : "Foto mempelai pria diperbarui");
+      }
+    } catch {
+      triggerToast("Gagal memproses foto mempelai");
+    }
+  };
+
+  const hasSectionBackgroundEditor = (() => {
+    if (isProTemplate) {
+      if (
+        activeSection === "cover" ||
+        activeSection === "opening" ||
+        activeSection === "bride-groom" ||
+        activeSection === "countdown" ||
+        activeSection === "gallery" ||
+        activeSection === "digital-gift" ||
+        activeSection === "closing"
+      ) {
+        return true;
+      }
+      if (activeSection === "event-details" && themeParam !== "pro-crimson-floral") {
+        return true;
+      }
+      if (
+        (activeSection === "story" || activeSection === "rsvp" || activeSection === "voice-note") &&
+        themeParam !== "pro-crimson-floral" &&
+        themeParam !== "pro-balinese-coastal"
+      ) {
+        return true;
+      }
+      return false;
+    }
+    // Basic & Medium templates: only sections that actually have an image background
+    if (
+      activeSection === "cover" &&
+      (isEleganBrown ||
+        isSoftMoca ||
+        isNavyElegant ||
+        isNavya ||
+        isBali ||
+        isEmerald ||
+        isJavanese ||
+        isRoyalGold ||
+        isLavicia ||
+        isSoftPastelFloral ||
+        isEnvelopeBurgundy)
+    ) {
+      return true;
+    }
+    if (activeSection === "opening" && isEleganBrown) {
+      return true;
+    }
+    if (activeSection === "digital-gift" && isEleganBrown) {
+      return true;
+    }
+    if (activeSection === "closing" && (isNavyElegant || isSoftMoca || isLavicia)) {
+      return true;
+    }
+    if (isNavya) return true;
+    if (
+      activeSection === "opening" &&
+      !isJavanese &&
+      !isRoyalGold &&
+      !isLavicia &&
+      !isSoftPastelFloral &&
+      !isEnvelopeBurgundy &&
+      !isRusticGarden &&
+      !isRetro &&
+      !isNavya &&
+      !isVina &&
+      !isNavyElegant &&
+      !isEleganBrown &&
+      !isSoftMoca &&
+      !isBali &&
+      !isEmerald
+    ) {
+      return true;
+    }
+    return false;
+  })();
+
+  const currentSectionBg: string =
+    sectionData.sectionBackgrounds?.[activeSection] ??
+    (!isProTemplate && activeSection === "cover" ? sectionData.cover?.heroImage ?? "" : "");
+
+  const currentSectionBgType: "image" | "video" =
+    sectionData.sectionBackgroundTypes?.[activeSection] ??
+    (currentSectionBg.startsWith("data:video/") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(currentSectionBg)
+      ? "video"
+      : "image");
+
+  const updateSectionBackground = (url: string, mediaType?: "image" | "video") => {
+    const inferredType: "image" | "video" =
+      mediaType ??
+      (isProTemplate && (url.startsWith("data:video/") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url))
+        ? "video"
+        : "image");
+
+    setSectionData((prev: any) => {
+      const nextBgs = { ...(prev.sectionBackgrounds || {}) };
+      const nextTypes = { ...(prev.sectionBackgroundTypes || {}) };
+      if (url) {
+        nextBgs[activeSection] = url;
+        nextTypes[activeSection] = inferredType;
+      } else {
+        delete nextBgs[activeSection];
+        delete nextTypes[activeSection];
+      }
+      const next: any = {
+        ...prev,
+        sectionBackgrounds: nextBgs,
+        sectionBackgroundTypes: nextTypes,
+      };
+      if (!isProTemplate && activeSection === "cover") {
+        next.cover = {
+          ...(prev.cover || {}),
+          heroImage: url || initialTemplateDefaultsRef.current?.sectionData?.cover?.heroImage || "",
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleUploadSectionBg = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+
+    if (file.type.startsWith("video/")) {
+      if (!isProTemplate) {
+        triggerToast("Template Basic & Medium hanya mendukung gambar");
+        return;
+      }
+      const blobUrl = URL.createObjectURL(file);
+      updateSectionBackground(blobUrl, "video");
+      triggerToast("Video background berhasil diperbarui");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (dataUrl) {
+        updateSectionBackground(dataUrl, "image");
+        triggerToast("Gambar background berhasil diperbarui");
+      }
+    } catch {
+      triggerToast("Gagal memproses gambar background");
+    }
+  };
+
+  // Apply custom section background images to Basic/Medium templates that use CSS backgroundImage
+  useEffect(() => {
+    if (isProTemplate) return;
+    const bgs: Record<string, string> = sectionData.sectionBackgrounds || {};
+    sectionsList.forEach((sec) => {
+      if (sec.key === "cover") return; // Cover already binds to cover.heroImage
+      const el = document.getElementById(`section-${sec.key}`);
+      if (!el) return;
+      const target =
+        (el.querySelector("[style*='background-image']") as HTMLElement | null) ||
+        (el.firstElementChild as HTMLElement | null);
+      if (!target) return;
+      const customUrl = bgs[sec.key];
+      if (customUrl && customUrl.trim()) {
+        if (target.dataset.origBgImg === undefined) {
+          target.dataset.origBgImg = target.style.backgroundImage || "";
+          target.dataset.origBgSize = target.style.backgroundSize || "";
+          target.dataset.origBgPos = target.style.backgroundPosition || "";
+        }
+        target.style.backgroundImage = `url("${customUrl}")`;
+        target.style.backgroundSize = "cover";
+        target.style.backgroundPosition = "center";
+      } else if (target.dataset.origBgImg !== undefined) {
+        target.style.backgroundImage = target.dataset.origBgImg;
+        target.style.backgroundSize = target.dataset.origBgSize || "";
+        target.style.backgroundPosition = target.dataset.origBgPos || "";
+        delete target.dataset.origBgImg;
+        delete target.dataset.origBgSize;
+        delete target.dataset.origBgPos;
+      }
+    });
+  }, [sectionData.sectionBackgrounds, isProTemplate, sectionsList]);
 
   const compressImageToDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -5636,6 +5838,94 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
             {/* Dynamic Form based on activeSection & template theme */}
             <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+              {/* Universal Background Uploader for sections with image/video backgrounds */}
+              {hasSectionBackgroundEditor && (
+                <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-amber-950">
+                      {isProTemplate ? "Background Section (Gambar / Video)" : "Gambar Background Section"}
+                    </label>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        sectionData.sectionBackgrounds?.[activeSection]
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100/80 text-amber-800"
+                      }`}
+                    >
+                      {sectionData.sectionBackgrounds?.[activeSection] ? "Custom" : "Bawaan"}
+                    </span>
+                  </div>
+
+                  {currentSectionBg && (
+                    <div className="relative w-full h-24 rounded-lg overflow-hidden border border-amber-200 bg-zinc-900">
+                      {isProTemplate && currentSectionBgType === "video" ? (
+                        <video
+                          src={currentSectionBg}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={currentSectionBg}
+                          alt="Preview Background"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  <input
+                    ref={sectionBgInputRef}
+                    type="file"
+                    accept={isProTemplate ? "image/*,video/mp4,video/webm,video/quicktime" : "image/*"}
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadSectionBg(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => sectionBgInputRef.current?.click()}
+                      className="flex-1 inline-flex items-center justify-center py-2 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer shadow-xs"
+                    >
+                      {isProTemplate ? "Ganti Gambar / Video" : "Ganti Gambar Background"}
+                    </button>
+                    {sectionData.sectionBackgrounds?.[activeSection] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateSectionBackground("");
+                          triggerToast("Background dikembalikan ke bawaan template");
+                        }}
+                        className="py-2 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                        title="Kembalikan ke background bawaan template"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder={
+                      isProTemplate
+                        ? "Atau tempel URL gambar / video (.mp4)..."
+                        : "Atau tempel URL gambar background..."
+                    }
+                    value={sectionData.sectionBackgrounds?.[activeSection] ?? ""}
+                    onChange={(e) => updateSectionBackground(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-[11px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                  />
+                </div>
+              )}
+
               {/* ========================================================= */}
               {/* 1. EVENT DETAILS FORM                                      */}
               {/* ========================================================= */}
@@ -7298,6 +7588,24 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             />
                           </div>
                         )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Subjudul / Deskripsi Singkat
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={sectionData.couple?.subtitle ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, subtitle: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* Mempelai Wanita */}
@@ -7305,6 +7613,78 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-bold text-zinc-800">
                           Mempelai Wanita
                         </label>
+                        {!isVina && (
+                          <div className="space-y-2">
+                            <label className="block text-[11px] font-medium text-zinc-600">
+                              Foto Mempelai Wanita
+                            </label>
+                            {(sectionData.couple?.brideImage || sectionData.couple?.bridePhoto) && (
+                              <div className="w-full h-24 rounded-lg overflow-hidden border border-zinc-200 bg-zinc-100">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={sectionData.couple?.brideImage || sectionData.couple?.bridePhoto}
+                                  alt="Foto Mempelai Wanita"
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              </div>
+                            )}
+                            <input
+                              ref={bridePhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleUploadCouplePhoto("bride", e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => bridePhotoInputRef.current?.click()}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Ganti Foto Wanita
+                              </button>
+                              {(sectionData.couple?.brideImage || sectionData.couple?.bridePhoto) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      couple: {
+                                        ...prev.couple,
+                                        brideImage: initialTemplateDefaultsRef.current?.sectionData?.couple?.brideImage ?? "",
+                                        bridePhoto: initialTemplateDefaultsRef.current?.sectionData?.couple?.bridePhoto ?? "",
+                                      },
+                                    }))
+                                  }
+                                  className="py-1.5 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Nama Panggilan
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.brideNickname ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, brideNickname: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                             Nama Lengkap
@@ -7337,6 +7717,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
                           />
                         </div>
+                        {isProTemplate && (
+                          <>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Alamat / Asal
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.brideAddress ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, brideAddress: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Instagram
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.brideInstagram ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, brideInstagram: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Mempelai Pria */}
@@ -7344,6 +7760,78 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-bold text-zinc-800">
                           Mempelai Pria
                         </label>
+                        {!isVina && (
+                          <div className="space-y-2">
+                            <label className="block text-[11px] font-medium text-zinc-600">
+                              Foto Mempelai Pria
+                            </label>
+                            {(sectionData.couple?.groomImage || sectionData.couple?.groomPhoto) && (
+                              <div className="w-full h-24 rounded-lg overflow-hidden border border-zinc-200 bg-zinc-100">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={sectionData.couple?.groomImage || sectionData.couple?.groomPhoto}
+                                  alt="Foto Mempelai Pria"
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              </div>
+                            )}
+                            <input
+                              ref={groomPhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleUploadCouplePhoto("groom", e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => groomPhotoInputRef.current?.click()}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Ganti Foto Pria
+                              </button>
+                              {(sectionData.couple?.groomImage || sectionData.couple?.groomPhoto) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      couple: {
+                                        ...prev.couple,
+                                        groomImage: initialTemplateDefaultsRef.current?.sectionData?.couple?.groomImage ?? "",
+                                        groomPhoto: initialTemplateDefaultsRef.current?.sectionData?.couple?.groomPhoto ?? "",
+                                      },
+                                    }))
+                                  }
+                                  className="py-1.5 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Nama Panggilan
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.groomNickname ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, groomNickname: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                             Nama Lengkap
@@ -7376,6 +7864,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
                           />
                         </div>
+                        {isProTemplate && (
+                          <>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Alamat / Asal
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.groomAddress ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, groomAddress: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Instagram
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.groomInstagram ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, groomInstagram: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
                     </>
                   ) : isEmerald ? (
@@ -8015,69 +8539,219 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                       </div>
 
                       {/* 3 Story Tabs Content */}
-                      <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-3">
+                      <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-4">
                         <label className="block text-xs font-bold text-zinc-800">
-                          Konten Tab Cerita
+                          {isProTemplate ? "Rangkaian Bab Cerita" : "Konten Tab Cerita"}
                         </label>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            1. Cerita: Bertemu
+                        {/* Chapter 1 */}
+                        <div className="space-y-2 pb-3 border-b border-zinc-100">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 1" : "1. Cerita: Bertemu"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyBertemu ??
-                              "Kami dipertemukan dalam sebuah kajian di kampus. Dari obrolan sederhana, tumbuh rasa saling percaya hingga kami memantapkan niat untuk menyempurnakan separuh agama."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyBertemu: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyBertemu ??
+                                "Kami dipertemukan dalam sebuah kajian di kampus. Dari obrolan sederhana, tumbuh rasa saling percaya hingga kami memantapkan niat untuk menyempurnakan separuh agama."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyBertemu: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            2. Cerita: Dekat
+                        {/* Chapter 2 */}
+                        <div className="space-y-2 pb-3 border-b border-zinc-100">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 2" : "2. Cerita: Dekat"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyDekat ??
-                              "Seiring berjalannya waktu dan restu kedua keluarga, kedekatan kami semakin bertumbuh dalam komitmen untuk saling melengkapi dan membimbing menuju ridha-Nya."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyDekat: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyDekat ??
+                                "Seiring berjalannya waktu dan restu kedua keluarga, kedekatan kami semakin bertumbuh dalam komitmen untuk saling melengkapi dan membimbing menuju ridha-Nya."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyDekat: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            3. Cerita: Melamar
+                        {/* Chapter 3 */}
+                        <div className="space-y-2">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 3" : "3. Cerita: Melamar"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyMelamar ??
-                              "Dengan memohon doa restu orang tua dan bimbingan Allah SWT, niat suci kami diikat dalam prosesi lamaran hangat yang menjadi awal langkah menuju pelaminan."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyMelamar: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyMelamar ??
+                                "Dengan memohon doa restu orang tua dan bimbingan Allah SWT, niat suci kami diikat dalam prosesi lamaran hangat yang menjadi awal langkah menuju pelaminan."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyMelamar: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
                       </div>
                     </>

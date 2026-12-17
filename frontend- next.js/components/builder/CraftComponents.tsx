@@ -220,7 +220,7 @@ export const CraftOpeningSection: UserComponent<CraftOpeningProps> = (props) => 
         <div
           className="w-full h-full bg-cover bg-center"
           style={{
-            backgroundImage: "url('/templates/wedding/couple-main.jpg')",
+            backgroundImage: `url('${liveCtx?.sectionData?.sectionBackgrounds?.opening || "/templates/wedding/couple-main.jpg"}')`,
           }}
         />
         <div className="absolute inset-0 bg-black/15 pointer-events-none" />
@@ -8104,7 +8104,7 @@ export const CraftLaviciaClosingSection: UserComponent<any> = (props) => {
         <div className="relative w-[292px] h-[310px] mt-[16px]">
           <div className="absolute left-[49px] top-0 w-[193.562px] h-[258.083px] rounded-t-[200px] border border-[#2d312b] overflow-hidden shadow-[0px_4px_4px_rgba(0,0,0,0.25)] bg-[#e8e6df]">
             <img
-              src="/templates/lavicia/closing-couple.jpg"
+              src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/lavicia/closing-couple.jpg"}
               alt={coupleName}
               className="w-full h-full object-cover object-top"
             />
@@ -13889,7 +13889,7 @@ export const CraftNavyaCoverSection: UserComponent<any> = (props) => {
           <img
             alt=""
             className="absolute h-full left-[-8.59%] max-w-none top-0 w-[117.19%]"
-            src="/templates/navya/bg-cover.png"
+            src={data.heroImage || props.heroImage || "/templates/navya/bg-cover.png"}
           />
         </div>
         <div
@@ -16449,7 +16449,7 @@ export const CraftNavyElegantCoverSection: UserComponent<any> = (props) => {
           <img
             alt={coupleTitle}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/navy_elegant/hero-photo.png"
+            src={data.heroImage || props.heroImage || "/templates/navy_elegant/hero-photo.png"}
           />
         </div>
       </div>
@@ -17175,7 +17175,7 @@ export const CraftNavyElegantClosingSection: UserComponent<any> = (props) => {
           <img
             alt={coupleName}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/navy_elegant/closing-photo.png"
+            src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/navy_elegant/closing-photo.png"}
           />
         </div>
       </div>
@@ -17282,7 +17282,7 @@ export const CraftEleganBrownCoverSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-          src="/templates/elegan_brown/cover-hero.png"
+          src={data.heroImage || props.heroImage || "/templates/elegan_brown/cover-hero.png"}
         />
       </div>
       <div
@@ -17391,7 +17391,7 @@ export const CraftEleganBrownOpeningSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-          src="/templates/elegan_brown/opening-photo.png"
+          src={liveCtx?.sectionData?.sectionBackgrounds?.opening || "/templates/elegan_brown/opening-photo.png"}
         />
       </div>
       <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/20 to-black/55 pointer-events-none" />
@@ -18048,7 +18048,7 @@ export const CraftEleganBrownGiftSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute h-[397.52%] left-0 max-w-none top-[-156.52%] w-full object-cover"
-          src="/templates/elegan_brown/closing-banner.png"
+          src={liveCtx?.sectionData?.sectionBackgrounds?.["digital-gift"] || "/templates/elegan_brown/closing-banner.png"}
         />
       </div>
     </div>
@@ -18207,7 +18207,7 @@ export const CraftSoftMocaCoverSection: UserComponent<any> = (props) => {
           <img
             alt={coupleTitle}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/hero-photo.png"
+            src={data.heroImage || props.heroImage || "/templates/soft_moca/hero-photo.png"}
           />
         </div>
       </div>
@@ -18414,7 +18414,7 @@ export const CraftSoftMocaCoupleSection: UserComponent<any> = (props) => {
             <img
               alt={brideFullName}
               className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-              src="/templates/soft_moca/bride-photo.png"
+              src={data.brideImage || props.brideImage || "/templates/soft_moca/bride-photo.png"}
             />
           </div>
         </div>
@@ -18451,7 +18451,7 @@ export const CraftSoftMocaCoupleSection: UserComponent<any> = (props) => {
             <img
               alt={groomFullName}
               className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-              src="/templates/soft_moca/groom-photo.png"
+              src={data.groomImage || props.groomImage || "/templates/soft_moca/groom-photo.png"}
             />
           </div>
         </div>
@@ -18927,7 +18927,7 @@ export const CraftSoftMocaClosingSection: UserComponent<any> = (props) => {
           <img
             alt="Terima Kasih"
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/closing-photo.png"
+            src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/soft_moca/closing-photo.png"}
           />
         </div>
       </div>

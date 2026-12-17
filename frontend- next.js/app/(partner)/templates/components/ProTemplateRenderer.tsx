@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import "../pro/pro-animations.css";
 
 // 1. Crimson Floral Velvet (Dea & Juna / Felicya & Hito)
@@ -158,7 +158,74 @@ import { DEFAULT_SAKURA_DATA } from "../pro/templates/sakura-kyoto/types";
 import { DEFAULT_BATAK_DATA } from "../pro/templates/batak-ulos/types";
 import { DEFAULT_CHINESE_DATA } from "../pro/templates/chinese-imperial/types";
 
+const DEFAULT_CRIMSON_DATA = {
+  editionLabel: "The Wedding of",
+  groom: {
+    nickname: "Hito",
+    fullName: "Immanuel Caesar Hito, S.E.",
+    parents: "Bapak Pratikto Honggo Prasetyo & Ibu Happy Mustikasari",
+    address: "Jakarta Selatan",
+    instagram: "@hitocaesar",
+    photoUrl: "/assets/dea-juna/hito-profile.png",
+  },
+  bride: {
+    nickname: "Felicya",
+    fullName: "Felicya Angelista, S.E.",
+    parents: "Bapak Michael Pattimahu & Ibu Novita Ratumbusyang",
+    address: "Jakarta Selatan",
+    instagram: "@felicyangelista_",
+    photoUrl: "/assets/dea-juna/feli-profile.png",
+  },
+  event: {
+    dateDisplay: "Sabtu, 12 Desember 2026",
+    isoDate: "2026-12-12T08:00:00+07:00",
+    blessingTime: "09.00 WITA – Selesai",
+    receptionTime: "12.00 – 16.00 WITA",
+    venueName: "Gereja Katedral Denpasar (Gedung Utama)",
+    resepsiVenueName: "Gedung Serbaguna Katedral Denpasar",
+    address: "Jl. Tukad Musi No. 1, Renon, Denpasar Selatan, Bali",
+  },
+  story: [
+    {
+      phase: "Babak I · The First Sight",
+      date: "17 Maret 2013",
+      title: "Pertemuan Pertama",
+      story:
+        "Pertama kali bertegur sapa di sebuah lokasi syuting iklan. Berawal dari tatapan mata dan obrolan hangat sederhana yang menumbuhkan rasa nyaman di lubuk hati terdalam.",
+      photoUrl: "/assets/dea-juna/gallery-3.png",
+    },
+    {
+      phase: "Babak II · The Proposal",
+      date: "02 November 2019",
+      title: "Momen Lamaran",
+      story:
+        "Tepat di hari ulang tahun Felicya, setelah 6 tahun saling setia mendampingi, Hito berlutut melamar sang kekasih hati menuju ikatan suci pernikahan.",
+      photoUrl: "/assets/dea-juna/gallery-2.png",
+    },
+    {
+      phase: "Babak III · The Holy Matrimony",
+      date: "12 Desember 2026",
+      title: "Janji Suci Seumur Hidup",
+      story:
+        "Puncak dari 13 tahun perjalanan cinta yang kami rawat bersama. Di hadapan altar kudus Tuhan Yesus Kristus dan keluarga tercinta, kami mengikat janji suci seumur hidup.",
+      photoUrl: "/assets/dea-juna/gallery-1.png",
+    },
+  ],
+  gallery: [
+    { url: "/assets/dea-juna/gallery-1.png", src: "/assets/dea-juna/gallery-1.png" },
+    { url: "/assets/dea-juna/gallery-2.png", src: "/assets/dea-juna/gallery-2.png" },
+    { url: "/assets/dea-juna/gallery-3.png", src: "/assets/dea-juna/gallery-3.png" },
+    { url: "/assets/dea-juna/gallery-4.png", src: "/assets/dea-juna/gallery-4.png" },
+    { url: "/assets/dea-juna/gallery-5.png", src: "/assets/dea-juna/gallery-5.png" },
+  ],
+  giftAccounts: [
+    { bank: "BCA", accountNumber: "1234 5678 9012", accountHolder: "Felicya Angelista" },
+    { bank: "MANDIRI", accountNumber: "8765 4321 0987", accountHolder: "Immanuel Caesar Hito" },
+  ],
+};
+
 const DEFAULT_PRO_DATA: Partial<Record<ProTemplateSlug, any>> = {
+  "pro-crimson-floral": DEFAULT_CRIMSON_DATA,
   "pro-balinese-coastal": DEFAULT_PARTHA_STAR_DATA,
   "pro-vogue-editorial": DEFAULT_VOGUE_DATA,
   "pro-pearl-luxury": DEFAULT_PEARL_DATA,
@@ -301,6 +368,39 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
     closingTitle: string;
     closingMessage: string;
   }>> = {
+    "pro-crimson-floral": {
+      coverTheWeddingOf: "The Wedding of",
+      coverDate: "Sabtu, 12 Desember 2026",
+      coverBadge: "Kepada Yth. Bapak/Ibu/Saudara/i",
+      openingTagline: "dalam Kasih Tuhan",
+      openingTitle: "Salam Sejahtera",
+      openingBody:
+        "Dengan penuh rasa syukur atas kasih dan karunia Tuhan Yesus Kristus, kami bermaksud menyelenggarakan Pemberkatan Pernikahan putra-putri kami:",
+      coupleTagline: "MATIUS 19 : 6",
+      coupleTitle: "Mempelai Bahagia",
+      countdownTagline: "Menuju Hari Bahagia",
+      countdownTitle: "Save The Date",
+      eventTagline: "Jadwal Rangkaian Acara",
+      eventTitle: "Pemberkatan & Resepsi",
+      akadTitle: "Pemberkatan Nikah",
+      resepsiTitle: "Resepsi Pernikahan",
+      storyTagline: "Kisah Kasih Kami",
+      storyHeading: "Our Love Story",
+      galleryTagline: "Momen Bahagia Kami",
+      galleryTitle: "Galeri Foto & Video",
+      rsvpTagline: "Konfirmasi & Ucapan",
+      rsvpTitle: "Buku Tamu & RSVP",
+      rsvpDeadline: "Konfirmasikan kehadiran Anda dan kirimkan doa restu bagi kedua mempelai.",
+      voiceTagline: "Pesan Suara & Video",
+      voiceTitle: "Pesan Personal",
+      voiceDesc: "Kirimkan doa dan ucapan terbaik melalui rekaman suara atau video singkat.",
+      giftTagline: "Tanda Kasih",
+      giftTitle: "Hadiah Pernikahan",
+      giftIntro: "Doa restu Anda merupakan karunia terindah bagi kami. Namun jika Anda bermaksud memberikan tanda kasih, dapat melalui:",
+      closingTitle: "Terima Kasih",
+      closingMessage:
+        "Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir untuk memberikan doa restu bagi kami berdua.",
+    },
     "pro-balinese-coastal": {
       coverTheWeddingOf: "THE WEDDING OF",
       coverDate: "18 07 2027",
@@ -432,7 +532,7 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
   return {
     cover: {
       theWeddingOf: td?.coverTheWeddingOf || base.editionLabel || "THE WEDDING OF",
-      coupleTitle: coupleTitle || meta.couple,
+      coupleTitle: themeSlug === "pro-crimson-floral" ? meta.couple : (coupleTitle || meta.couple),
       eventDate: td?.coverDate || base.event?.dateDisplay || "",
       venue: base.event?.venueName || "",
       inviteeBadge: td?.coverBadge || "Kepada Yth. Bapak/Ibu/Saudara/i",
@@ -450,11 +550,23 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
     couple: {
       tagline: td?.coupleTagline || "THE BRIDE & GROOM",
       title: td?.coupleTitle || "Sang Mempelai",
+      subtitle:
+        themeSlug === "pro-balinese-coastal"
+          ? "Dua jiwa yang dipersatukan oleh semesta, berlayar bersama mengarungi samudera kasih nan abadi."
+          : themeSlug === "pro-crimson-floral"
+          ? "“Demikianlah mereka bukan lagi dua, melainkan satu. Karena itu, apa yang telah dipersatukan Allah, tidak boleh diceraikan manusia.”"
+          : "",
+      groomNickname: base.groom?.nickname || "",
       groomFullName: base.groom?.fullName || "",
       groomParents: base.groom?.parents || "",
+      groomAddress: base.groom?.address || "",
+      groomInstagram: base.groom?.instagram || "",
       groomImage: base.groom?.photoUrl || "",
+      brideNickname: base.bride?.nickname || "",
       brideFullName: base.bride?.fullName || "",
       brideParents: base.bride?.parents || "",
+      brideAddress: base.bride?.address || "",
+      brideInstagram: base.bride?.instagram || "",
       brideImage: base.bride?.photoUrl || "",
     },
     countdown: {
@@ -473,14 +585,32 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
       resepsiTitle: td?.resepsiTitle || "Resepsi Pernikahan",
       resepsiDate: base.event?.dateDisplay || "",
       resepsiTime: base.event?.receptionTime || "",
-      resepsiVenue: base.event?.venueName || "",
+      resepsiVenue: base.event?.resepsiVenueName || base.event?.venueName || "",
       resepsiAddress: base.event?.address || "",
     },
     story: {
       tagline: td?.storyTagline || "OUR JOURNEY",
       heading: td?.storyHeading || "Kisah Kasih Kami",
+      story1Phase:
+        themeSlug === "pro-balinese-coastal"
+          ? `${base.story?.[0]?.phase || "BAB I"} • THE FIRST SIGHT`
+          : base.story?.[0]?.phase || "Bab 1",
+      story1Date: base.story?.[0]?.date || "",
+      story1Title: base.story?.[0]?.title || "",
       storyBertemu: base.story?.[0]?.story || "",
+      story2Phase:
+        themeSlug === "pro-balinese-coastal"
+          ? `${base.story?.[1]?.phase || "BAB II"} • SAILING TOGETHER`
+          : base.story?.[1]?.phase || "Bab 2",
+      story2Date: base.story?.[1]?.date || "",
+      story2Title: base.story?.[1]?.title || "",
       storyDekat: base.story?.[1]?.story || "",
+      story3Phase:
+        themeSlug === "pro-balinese-coastal"
+          ? `${base.story?.[2]?.phase || "BAB III"} • ENGAGEMENT & PROMISE`
+          : base.story?.[2]?.phase || "Bab 3",
+      story3Date: base.story?.[2]?.date || "",
+      story3Title: base.story?.[2]?.title || "",
       storyMelamar: base.story?.[2]?.story || "",
     },
     gallery: {
@@ -518,6 +648,8 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
       giftAddress:
         themeSlug === "pro-balinese-coastal"
           ? "Villa Segara Lestari, Jl. Pantai Balangan Gang Lotus No. 12, Jimbaran, Kuta Selatan, Badung - Bali 80361 (u.p. Partha & Star / 081234567890)"
+          : themeSlug === "pro-crimson-floral"
+          ? "Jl. Melati No. 10, RT 02/RW 05, Kebayoran Baru, Jakarta Selatan 12110 (Penerima: Felicya & Hito - 081234567890)"
           : base.event?.address || "",
     },
     closing: {
@@ -525,13 +657,21 @@ export function getInitialProSectionData(themeSlug: ProTemplateSlug) {
       message:
         td?.closingMessage ||
         "Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
-      coupleName: coupleTitle || meta.couple,
-      familyTitle: "Beserta Keluarga Besar",
+      coupleName: themeSlug === "pro-crimson-floral" ? "Felicya & Hito" : (coupleTitle || meta.couple),
+      familyTitle:
+        themeSlug === "pro-crimson-floral"
+          ? "Sampai jumpa di hari bahagia kami."
+          : "Beserta Keluarga Besar",
       familyNames:
         themeSlug === "pro-balinese-coastal"
           ? "Keluarga I Ketut Wijaya & Keluarga I Wayan Pratista"
+          : themeSlug === "pro-crimson-floral"
+          ? "12 . 12 . 2026"
           : "Keluarga Besar Kedua Mempelai",
-      footerSubtitle: `${meta.name.toUpperCase()} · PRO TEMPLATE`,
+      footerSubtitle:
+        themeSlug === "pro-crimson-floral"
+          ? "Crimson Floral · Pro Template"
+          : `${meta.name.toUpperCase()} · PRO TEMPLATE`,
       footerCredit: "Dibuat dengan penuh cinta oleh INVITEU",
     },
   };
@@ -599,14 +739,35 @@ function mergeProWeddingData(themeSlug: ProTemplateSlug, liveSectionData?: any) 
   const mergedStory =
     Array.isArray(base.story) && st
       ? base.story.map((item: any, idx: number) => {
-          if (idx === 0 && st.storyBertemu !== undefined) {
-            return { ...item, story: st.storyBertemu };
+          if (idx === 0) {
+            return {
+              ...item,
+              phase: st.story1Phase ?? item.phase,
+              phaseLabel: st.story1Phase,
+              date: st.story1Date ?? item.date,
+              title: st.story1Title ?? item.title,
+              story: st.storyBertemu ?? item.story,
+            };
           }
-          if (idx === 1 && st.storyDekat !== undefined) {
-            return { ...item, story: st.storyDekat };
+          if (idx === 1) {
+            return {
+              ...item,
+              phase: st.story2Phase ?? item.phase,
+              phaseLabel: st.story2Phase,
+              date: st.story2Date ?? item.date,
+              title: st.story2Title ?? item.title,
+              story: st.storyDekat ?? item.story,
+            };
           }
-          if (idx === 2 && st.storyMelamar !== undefined) {
-            return { ...item, story: st.storyMelamar };
+          if (idx === 2) {
+            return {
+              ...item,
+              phase: st.story3Phase ?? item.phase,
+              phaseLabel: st.story3Phase,
+              date: st.story3Date ?? item.date,
+              title: st.story3Title ?? item.title,
+              story: st.storyMelamar ?? item.story,
+            };
           }
           return item;
         })
@@ -618,15 +779,21 @@ function mergeProWeddingData(themeSlug: ProTemplateSlug, liveSectionData?: any) 
     tagline: opening?.salamBody ?? base.tagline,
     groom: {
       ...base.groom,
-      nickname: splitCouple ? splitCouple[0] : base.groom?.nickname,
+      nickname: couple?.groomNickname ?? (splitCouple ? splitCouple[0] : base.groom?.nickname),
       fullName: couple?.groomFullName ?? base.groom?.fullName,
       parents: couple?.groomParents ?? base.groom?.parents,
+      address: couple?.groomAddress ?? base.groom?.address,
+      instagram: couple?.groomInstagram ?? base.groom?.instagram,
+      photoUrl: couple?.groomImage || base.groom?.photoUrl,
     },
     bride: {
       ...base.bride,
-      nickname: splitCouple ? (splitCouple[1] ?? base.bride?.nickname) : base.bride?.nickname,
+      nickname: couple?.brideNickname ?? (splitCouple ? (splitCouple[1] ?? base.bride?.nickname) : base.bride?.nickname),
       fullName: couple?.brideFullName ?? base.bride?.fullName,
       parents: couple?.brideParents ?? base.bride?.parents,
+      address: couple?.brideAddress ?? base.bride?.address,
+      instagram: couple?.brideInstagram ?? base.bride?.instagram,
+      photoUrl: couple?.brideImage || base.bride?.photoUrl,
     },
     event: {
       ...base.event,
@@ -637,6 +804,7 @@ function mergeProWeddingData(themeSlug: ProTemplateSlug, liveSectionData?: any) 
       blessingTime: ev?.akadTime ?? base.event?.blessingTime,
       receptionTime: ev?.resepsiTime ?? base.event?.receptionTime,
       venueName: ev?.akadVenue ?? ev?.resepsiVenue ?? base.event?.venueName,
+      resepsiVenueName: ev?.resepsiVenue ?? base.event?.resepsiVenueName ?? base.event?.venueName,
       address: ev?.akadAddress ?? ev?.resepsiAddress ?? base.event?.address,
     },
     story: mergedStory,
@@ -928,6 +1096,141 @@ const SECTION_REGISTRY: Record<
   },
 };
 
+function ProSectionBgWrapper({
+  customBg,
+  customBgType,
+  children,
+}: {
+  customBg?: string;
+  customBgType?: "image" | "video";
+  children: React.ReactNode;
+}) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = wrapperRef.current;
+    if (!root) return;
+
+    const cleanup = () => {
+      root.querySelectorAll("[data-custom-section-bg='true']").forEach((el) => el.remove());
+      root.querySelectorAll<HTMLElement>("[data-orig-bg-hidden='true']").forEach((el) => {
+        el.style.display = el.dataset.origDisplay ?? "";
+        delete el.dataset.origBgHidden;
+        delete el.dataset.origDisplay;
+      });
+      root.querySelectorAll<HTMLElement>("[data-orig-bg-opacity]").forEach((el) => {
+        el.style.opacity = el.dataset.origBgOpacity ?? "";
+        delete el.dataset.origBgOpacity;
+      });
+    };
+
+    cleanup();
+    if (!customBg || !customBg.trim()) return;
+
+    const isVideo =
+      customBgType === "video" ||
+      customBg.startsWith("data:video/") ||
+      /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(customBg);
+
+    const createMediaNode = () => {
+      if (isVideo) {
+        const video = document.createElement("video");
+        video.src = customBg;
+        video.autoplay = true;
+        video.loop = true;
+        video.muted = true;
+        video.defaultMuted = true;
+        video.playsInline = true;
+        video.dataset.customSectionBg = "true";
+        video.style.position = "absolute";
+        video.style.inset = "0";
+        video.style.width = "100%";
+        video.style.height = "100%";
+        video.style.objectFit = "cover";
+        video.style.objectPosition = "center";
+        video.style.pointerEvents = "none";
+        video.play().catch(() => {});
+        return video;
+      }
+      const img = document.createElement("img");
+      img.src = customBg;
+      img.alt = "Custom Section Background";
+      img.dataset.customSectionBg = "true";
+      img.style.position = "absolute";
+      img.style.inset = "0";
+      img.style.width = "100%";
+      img.style.height = "100%";
+      img.style.objectFit = "cover";
+      img.style.objectPosition = "center";
+      img.style.pointerEvents = "none";
+      return img;
+    };
+
+    // Find the section's backdrop layer (absolute inset-0 container holding video or slideshow imgs)
+    const sectionEl = root.querySelector("section, footer") || root.firstElementChild;
+    if (!sectionEl) return;
+
+    const allDivs = Array.from(sectionEl.querySelectorAll<HTMLElement>("div"));
+    const backdropDiv = allDivs.find((div) => {
+      const cls = div.className || "";
+      if (typeof cls !== "string") return false;
+      const isAbsoluteInset = cls.includes("absolute") && cls.includes("inset-0");
+      if (!isAbsoluteInset) return false;
+      const hasMedia = div.querySelector("video, img") !== null;
+      const isBackdropZ = cls.includes("z-0") || cls.includes("pointer-events-none");
+      return hasMedia && isBackdropZ;
+    });
+
+    if (backdropDiv) {
+      // Hide original video & background images inside the backdrop container, keeping scrim overlays intact
+      const mediaNodes = Array.from(backdropDiv.querySelectorAll<HTMLElement>("video, img"));
+      mediaNodes.forEach((node) => {
+        node.dataset.origDisplay = node.style.display;
+        node.dataset.origBgHidden = "true";
+        node.style.display = "none";
+      });
+
+      // Ensure backdrop container isn't overly faint (e.g. opacity-20 on closing)
+      const computedOpacity = parseFloat(window.getComputedStyle(backdropDiv).opacity || "1");
+      if (computedOpacity < 0.45) {
+        backdropDiv.dataset.origBgOpacity = backdropDiv.style.opacity;
+        backdropDiv.style.opacity = "0.55";
+      }
+
+      backdropDiv.insertBefore(createMediaNode(), backdropDiv.firstChild);
+    } else if (sectionEl instanceof HTMLElement) {
+      // Fallback: inject a backdrop div as the first child of the section
+      const layer = document.createElement("div");
+      layer.dataset.customSectionBg = "true";
+      layer.style.position = "absolute";
+      layer.style.inset = "0";
+      layer.style.zIndex = "0";
+      layer.style.pointerEvents = "none";
+      layer.style.overflow = "hidden";
+
+      const mediaEl = createMediaNode();
+      delete mediaEl.dataset.customSectionBg;
+
+      const scrim = document.createElement("div");
+      scrim.style.position = "absolute";
+      scrim.style.inset = "0";
+      scrim.style.background = "linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0.35), rgba(0,0,0,0.55))";
+
+      layer.appendChild(mediaEl);
+      layer.appendChild(scrim);
+      sectionEl.insertBefore(layer, sectionEl.firstChild);
+    }
+
+    return cleanup;
+  }, [customBg, customBgType]);
+
+  return (
+    <div ref={wrapperRef} className="w-full">
+      {children}
+    </div>
+  );
+}
+
 export function ProTemplateSectionView({
   themeSlug,
   sectionKey,
@@ -946,8 +1249,11 @@ export function ProTemplateSectionView({
 
   const weddingData = mergeProWeddingData(themeSlug, liveSectionData);
   const resolvedGuest = liveSectionData?.cover?.inviteeName ?? guestName;
+  const customBg: string | undefined = liveSectionData?.sectionBackgrounds?.[sectionKey];
+  const customBgType: "image" | "video" | undefined = liveSectionData?.sectionBackgroundTypes?.[sectionKey];
 
-  switch (sectionKey) {
+  const renderSection = () => {
+    switch (sectionKey) {
     case "cover": {
       const CoverComp = parts.Cover;
       return (
@@ -990,6 +1296,7 @@ export function ProTemplateSectionView({
           data={weddingData || undefined}
           tagline={liveSectionData?.couple?.tagline}
           title={liveSectionData?.couple?.title}
+          subtitle={liveSectionData?.couple?.subtitle}
         />
       );
     }
@@ -1101,7 +1408,65 @@ export function ProTemplateSectionView({
     }
     default:
       return null;
-  }
+    }
+  };
+
+  return (
+    <ProSectionBgWrapper customBg={customBg} customBgType={customBgType}>
+      {renderSection()}
+    </ProSectionBgWrapper>
+  );
+}
+
+export function ProCoverCardPreview({
+  themeSlug,
+}: {
+  themeSlug: ProTemplateSlug;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = React.useState(0.28);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setScale(Math.max(w / 430, h / 820));
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const meta = PRO_TEMPLATE_META[themeSlug];
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full h-full overflow-hidden pointer-events-none select-none"
+      style={{ backgroundColor: meta.bgColor }}
+    >
+      <div
+        className="absolute top-0 left-1/2"
+        style={{
+          width: 430,
+          height: 820,
+          transform: `translateX(-50%) scale(${scale})`,
+          transformOrigin: "top center",
+        }}
+      >
+        <ProTemplateSectionView
+          themeSlug={themeSlug}
+          sectionKey="cover"
+          guestName="Tamu Undangan"
+        />
+      </div>
+    </div>
+  );
 }
 
 export function ProTemplateInvitation({

@@ -6,13 +6,24 @@ import { Heart, Gem, Church } from 'lucide-react';
 interface DeaJunaStoryProps {
   tagline?: string;
   heading?: string;
+  story?: Array<{
+    phase?: string;
+    phaseLabel?: string;
+    date?: string;
+    title?: string;
+    story?: string;
+    photoUrl?: string;
+  }>;
 }
 
-export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) => {
-  const stories = [
+export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({
+  tagline = 'Kisah Kasih Kami',
+  heading = 'Our Love Story',
+  story,
+}) => {
+  const defaultStories = [
     {
-      chapter: 'Babak I',
-      subtitle: 'The First Sight',
+      chapter: 'Babak I · The First Sight',
       date: '17 Maret 2013',
       title: 'Pertemuan Pertama',
       desc: 'Pertama kali bertegur sapa di sebuah lokasi syuting iklan. Berawal dari tatapan mata dan obrolan hangat sederhana yang menumbuhkan rasa nyaman di lubuk hati terdalam.',
@@ -20,8 +31,7 @@ export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) 
       icon: Heart,
     },
     {
-      chapter: 'Babak II',
-      subtitle: 'The Proposal',
+      chapter: 'Babak II · The Proposal',
       date: '02 November 2019',
       title: 'Momen Lamaran',
       desc: 'Tepat di hari ulang tahun Felicya, setelah 6 tahun saling setia mendampingi, Hito berlutut melamar sang kekasih hati menuju ikatan suci pernikahan.',
@@ -29,8 +39,7 @@ export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) 
       icon: Gem,
     },
     {
-      chapter: 'Babak III',
-      subtitle: 'The Holy Matrimony',
+      chapter: 'Babak III · The Holy Matrimony',
       date: '12 Desember 2026',
       title: 'Janji Suci Seumur Hidup',
       desc: 'Puncak dari 13 tahun perjalanan cinta yang kami rawat bersama. Di hadapan altar kudus Tuhan Yesus Kristus dan keluarga tercinta, kami mengikat janji suci seumur hidup.',
@@ -38,6 +47,18 @@ export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) 
       icon: Church,
     },
   ];
+
+  const stories = defaultStories.map((def, idx) => {
+    const ov = story?.[idx];
+    return {
+      ...def,
+      chapter: ov?.phaseLabel ?? ov?.phase ?? def.chapter,
+      date: ov?.date ?? def.date,
+      title: ov?.title ?? def.title,
+      desc: ov?.story ?? def.desc,
+      photo: ov?.photoUrl || def.photo,
+    };
+  });
 
   return (
     <section className="relative w-full py-16 px-6 bg-gradient-to-b from-[#fdfbf7] via-[#faf4eb] to-[#f5ede1] text-[#2b050a] rounded-t-[40px] -mt-8 shadow-[0_-18px_45px_rgba(0,0,0,0.05)] border-t-2 border-[#c6a36a]/60 z-20 overflow-hidden">
@@ -69,11 +90,9 @@ export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) 
         {/* Section Heading */}
         <div className="text-center mb-10 flex flex-col items-center">
           <p className="font-sans text-[11px] tracking-[0.3em] text-[#8e1220] font-semibold uppercase mb-1.5">
-            Kisah Kasih Kami
+            {tagline}
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#2b050a] tracking-wide">{heading ?? (<>
-            Our Love Story
-          </>)}</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#2b050a] tracking-wide">{heading}</h2>
           
           {/* Clean Elegant Gold Divider */}
           <div className="flex items-center justify-center gap-2.5 my-3">
@@ -105,7 +124,7 @@ export const DeaJunaStory: React.FC<DeaJunaStoryProps> = ({ tagline, heading }) 
                   {/* Top Chapter Tag & Date Pill */}
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 relative z-10">
                     <span className="font-sans text-[10px] tracking-[0.18em] font-bold text-[#c6a36a] uppercase whitespace-nowrap">
-                      {item.chapter} · {item.subtitle}
+                      {item.chapter}
                     </span>
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#fbf6ef] border border-[#c6a36a]/30 text-[#8e1220] font-sans text-[10px] font-semibold tracking-wider whitespace-nowrap shrink-0">
                       {item.date}

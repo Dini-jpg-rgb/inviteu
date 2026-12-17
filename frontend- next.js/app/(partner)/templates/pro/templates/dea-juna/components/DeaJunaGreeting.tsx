@@ -3,11 +3,13 @@
 import React, { useRef, useEffect } from 'react';
 
 interface DeaJunaGreetingProps {
+  tagline?: string;
   salamTitle?: string;
   salamBody?: string;
 }
 
 export const DeaJunaGreeting: React.FC<DeaJunaGreetingProps> = ({
+  tagline = 'dalam Kasih Tuhan',
   salamTitle = 'Salam Sejahtera',
   salamBody = 'Dengan penuh rasa syukur atas kasih dan karunia Tuhan Yesus Kristus, kami bermaksud menyelenggarakan Pemberkatan Pernikahan putra-putri kami:',
 }) => {
@@ -79,7 +81,7 @@ export const DeaJunaGreeting: React.FC<DeaJunaGreetingProps> = ({
           {/* Greeting Title in Champagne Gold */}
           <h2 className="font-serif text-3xl sm:text-[34px] text-[#f6e7c6] font-normal tracking-wide leading-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] mb-2">
             {salamTitle}<br />
-            <span className="text-2xl sm:text-[26px] italic text-[#e8cca0]">dalam Kasih Tuhan</span>
+            <span className="text-2xl sm:text-[26px] italic text-[#e8cca0]">{tagline}</span>
           </h2>
 
           {/* Gold Diamond Divider */}

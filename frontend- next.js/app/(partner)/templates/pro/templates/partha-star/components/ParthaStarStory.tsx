@@ -83,7 +83,7 @@ export const ParthaStarStory: React.FC<ParthaStarStoryProps> = ({
                     {/* Top Row: Phase + Date Pill */}
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="font-sans text-[10px] sm:text-[11px] font-bold tracking-[0.16em] text-[#a48450] uppercase">
-                        {item.phase} &bull; {subtitle}
+                        {(item as any).phaseLabel ?? `${item.phase} • ${subtitle}`}
                       </span>
                       <span className="font-sans text-[10px] sm:text-[11px] font-semibold text-[#712317] bg-[#fbf5ed] border border-[#eadfc9] px-2.5 py-0.5 rounded-full shrink-0">
                         {item.date}

@@ -8,13 +8,32 @@ interface DeaJunaEventProps {
   title?: string;
   akadTitle?: string;
   resepsiTitle?: string;
+  event?: {
+    dateDisplay?: string;
+    blessingTime?: string;
+    receptionTime?: string;
+    venueName?: string;
+    resepsiVenueName?: string;
+    address?: string;
+  };
 }
 
-export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({ tagline, title, akadTitle, resepsiTitle }) => {
+export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({
+  tagline = 'Jadwal Rangkaian Acara',
+  title = 'Pemberkatan & Resepsi',
+  akadTitle = 'Pemberkatan Nikah',
+  resepsiTitle = 'Resepsi Pernikahan',
+  event,
+}) => {
   const [copied, setCopied] = useState(false);
 
-  const venueAddress = 'Gereja Katedral Denpasar, Jl. Tukad Musi No. 1, Renon, Denpasar Selatan, Bali';
-  const mapsQuery = 'Gereja Katedral Roh Kudus Denpasar Bali';
+  const dateDisplay = event?.dateDisplay ?? 'Sabtu, 12 Desember 2026';
+  const blessingTime = event?.blessingTime ?? '09.00 WITA – Selesai';
+  const receptionTime = event?.receptionTime ?? '12.00 – 16.00 WITA';
+  const akadVenue = event?.venueName ?? 'Gereja Katedral Denpasar (Gedung Utama)';
+  const resepsiVenue = event?.resepsiVenueName ?? 'Gedung Serbaguna Katedral Denpasar';
+  const venueAddress = event?.address ?? 'Jl. Tukad Musi No. 1, Renon, Denpasar Selatan, Bali';
+  const mapsQuery = `${akadVenue} ${venueAddress}`;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`;
 
   const handleCopyAddress = () => {
@@ -53,16 +72,14 @@ export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({ tagline, title, akad
         {/* Section Heading & Unified Date */}
         <div className="text-center mb-7 flex flex-col items-center">
           <p className="font-sans text-[11px] tracking-[0.3em] text-[#8e1220] font-semibold uppercase mb-1.5">
-            Jadwal Rangkaian Acara
+            {tagline}
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#2b050a] tracking-wide">{title ?? (<>
-            Pemberkatan &amp; Resepsi
-          </>)}</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#2b050a] tracking-wide">{title}</h2>
 
           {/* Unified Date Badge (Cukup 1x di atas agar tidak berulang) */}
           <div className="inline-flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full bg-[#fbf6ef] border border-[#c6a36a]/40 text-[#8e1220] font-sans text-xs font-bold tracking-wider uppercase shadow-2xs">
             <Calendar className="w-3.5 h-3.5 text-[#8e1220]" />
-            <span>Sabtu, 12 Desember 2026</span>
+            <span>{dateDisplay}</span>
           </div>
           
           {/* Clean Elegant Gold Divider */}
@@ -92,15 +109,15 @@ export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({ tagline, title, akad
 
             {/* Content: Judul, Jam, dan Ruangan */}
             <div className="flex-1 relative z-10">
-              <h3 className="font-serif text-xl font-bold text-[#8e1220] leading-snug">{akadTitle ?? "Pemberkatan Nikah"}</h3>
+              <h3 className="font-serif text-xl font-bold text-[#8e1220] leading-snug">{akadTitle}</h3>
               
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#2b050a] my-1">
                 <Clock className="w-3.5 h-3.5 text-[#8e1220] shrink-0" />
-                <span>09.00 WITA – Selesai</span>
+                <span>{blessingTime}</span>
               </div>
 
               <p className="text-xs text-[#6e585a] font-medium">
-                Gereja Katedral Denpasar (Gedung Utama)
+                {akadVenue}
               </p>
             </div>
           </div>
@@ -119,15 +136,15 @@ export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({ tagline, title, akad
 
             {/* Content: Judul, Jam, dan Ruangan */}
             <div className="flex-1 relative z-10">
-              <h3 className="font-serif text-xl font-bold text-[#8e1220] leading-snug">{resepsiTitle ?? "Resepsi Pernikahan"}</h3>
+              <h3 className="font-serif text-xl font-bold text-[#8e1220] leading-snug">{resepsiTitle}</h3>
               
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#2b050a] my-1">
                 <Clock className="w-3.5 h-3.5 text-[#8e1220] shrink-0" />
-                <span>12.00 – 16.00 WITA</span>
+                <span>{receptionTime}</span>
               </div>
 
               <p className="text-xs text-[#6e585a] font-medium">
-                Gedung Serbaguna Katedral Denpasar
+                {resepsiVenue}
               </p>
             </div>
           </div>
@@ -146,11 +163,11 @@ export const DeaJunaEvent: React.FC<DeaJunaEventProps> = ({ tagline, title, akad
             <div className="flex items-center justify-center gap-2 mb-1">
               <MapPin className="w-4 h-4 text-[#8e1220] shrink-0" />
               <h4 className="font-serif text-lg font-bold text-[#2b050a] tracking-wide">
-                Kompleks Katedral Roh Kudus Denpasar
+                {akadVenue}
               </h4>
             </div>
             <p className="text-xs text-[#6e585a] leading-relaxed max-w-[300px]">
-              Jl. Tukad Musi No. 1, Renon, Denpasar Selatan, Bali
+              {venueAddress}
             </p>
 
             {/* Single Copy Address Pill Button */}

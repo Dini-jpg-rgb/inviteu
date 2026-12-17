@@ -14,16 +14,28 @@ const BACKGROUND_PHOTOS = [
 interface DeaJunaGalleryProps {
   tagline?: string;
   title?: string;
+  gallery?: Array<{ url?: string; src?: string; alt?: string }>;
 }
 
-export const DeaJunaGallery: React.FC<DeaJunaGalleryProps> = ({ tagline, title }) => {
-  const photos = [
+export const DeaJunaGallery: React.FC<DeaJunaGalleryProps> = ({
+  tagline = 'Momen Bahagia Kami',
+  title = 'Galeri Foto & Video',
+  gallery,
+}) => {
+  const defaultPhotos = [
     { src: '/assets/dea-juna/gallery-1.png', alt: 'Caesar Hito & Felicya - Castle Romance' },
     { src: '/assets/dea-juna/gallery-2.png', alt: 'Caesar Hito & Felicya - Sweet Portrait' },
     { src: '/assets/dea-juna/gallery-3.png', alt: 'Caesar Hito & Felicya - Lake Serenade' },
     { src: '/assets/dea-juna/gallery-4.png', alt: 'Caesar Hito & Felicya - Pure Embrace' },
     { src: '/assets/dea-juna/gallery-5.png', alt: 'Caesar Hito & Felicya - Gentle Whispers' },
   ];
+  const photos =
+    Array.isArray(gallery) && gallery.length > 0
+      ? gallery.map((g, i) => ({
+          src: g.src || g.url || defaultPhotos[i % defaultPhotos.length].src,
+          alt: g.alt || `Galeri #${i + 1}`,
+        }))
+      : defaultPhotos;
 
   // Background slideshow state (Dark Theme like Section 3)
   const [currentBgIdx, setCurrentBgIdx] = useState(0);
@@ -166,11 +178,9 @@ export const DeaJunaGallery: React.FC<DeaJunaGalleryProps> = ({ tagline, title }
         {/* Section Heading */}
         <div className="text-center mb-8 flex flex-col items-center">
           <p className="font-sans text-[11px] tracking-[0.3em] text-[#e3cfa0] font-semibold uppercase mb-1.5 drop-shadow-sm">
-            Momen Bahagia Kami
+            {tagline}
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title ?? (<>
-            Galeri Foto &amp; Video
-          </>)}</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title}</h2>
           
           {/* Clean Elegant Gold Divider */}
           <div className="flex items-center justify-center gap-2.5 my-3">

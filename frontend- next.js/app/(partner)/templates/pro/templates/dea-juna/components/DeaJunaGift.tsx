@@ -15,9 +15,25 @@ interface DeaJunaGiftProps {
   tagline?: string;
   title?: string;
   introText?: string;
+  accounts?: Array<{ bank?: string; bankName?: string; accountNumber?: string; accountHolder?: string; accountName?: string }>;
+  recipientName?: string;
+  recipientPhone?: string;
+  giftAddress?: string;
 }
 
-export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introText }) => {
+export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({
+  tagline = 'Tanda Kasih',
+  title = 'Hadiah Pernikahan',
+  introText = 'Doa restu Anda merupakan karunia terindah bagi kami. Namun jika Anda bermaksud memberikan tanda kasih, dapat melalui:',
+  accounts,
+  giftAddress,
+}) => {
+  const acc1Bank = accounts?.[0]?.bank ?? accounts?.[0]?.bankName ?? 'BCA';
+  const acc1Num = accounts?.[0]?.accountNumber ?? '1234 5678 9012';
+  const acc1Holder = accounts?.[0]?.accountHolder ?? accounts?.[0]?.accountName ?? 'Felicya Angelista';
+  const acc2Bank = accounts?.[1]?.bank ?? accounts?.[1]?.bankName ?? 'MANDIRI';
+  const acc2Num = accounts?.[1]?.accountNumber ?? '8765 4321 0987';
+  const acc2Holder = accounts?.[1]?.accountHolder ?? accounts?.[1]?.accountName ?? 'Immanuel Caesar Hito';
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'transfer' | 'kado'>('transfer');
 
@@ -38,7 +54,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
     }, 2500);
   };
 
-  const addressText = 'Jl. Melati No. 10, RT 02/RW 05, Kebayoran Baru, Jakarta Selatan 12110 (Penerima: Felicya & Hito - 081234567890)';
+  const addressText = giftAddress ?? 'Jl. Melati No. 10, RT 02/RW 05, Kebayoran Baru, Jakarta Selatan 12110 (Penerima: Felicya & Hito - 081234567890)';
 
   return (
     <section className="relative w-full py-16 px-6 text-white rounded-t-[40px] -mt-8 shadow-[0_-18px_45px_rgba(0,0,0,0.7)] border-t-2 border-[#c6a36a]/80 z-20 overflow-hidden">
@@ -97,11 +113,9 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
         {/* Section Heading */}
         <div className="text-center mb-6 flex flex-col items-center">
           <p className="font-sans text-[11px] tracking-[0.3em] text-[#e3cfa0] font-semibold uppercase mb-1.5 drop-shadow-sm">
-            Tanda Kasih
+            {tagline}
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title ?? (<>
-            Hadiah Pernikahan
-          </>)}</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title}</h2>
           
           {/* Clean Elegant Gold Divider */}
           <div className="flex items-center justify-center gap-2.5 my-3">
@@ -111,7 +125,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
           </div>
 
           <p className="font-sans text-xs text-white/85 max-w-[310px] text-center leading-relaxed mt-1">
-            Doa restu Anda merupakan karunia terindah bagi kami. Namun jika Anda bermaksud memberikan tanda kasih, dapat melalui:
+            {introText}
           </p>
         </div>
 
@@ -162,7 +176,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                 <div className="flex items-center justify-between relative z-10">
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-black text-xl tracking-widest text-[#fdfaf5] drop-shadow-sm">
-                      BCA
+                      {acc1Bank}
                     </span>
                     <span className="text-[10px] tracking-widest uppercase font-semibold text-[#c6a36a] border-l border-[#c6a36a]/40 pl-2">
                       Platinum
@@ -186,7 +200,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                 {/* Middle Row: Embossed Account Number */}
                 <div className="relative z-10 my-1">
                   <p className="font-mono text-2xl sm:text-[26px] font-bold tracking-[0.16em] text-[#fdfaf5] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] select-all">
-                    1234 5678 9012
+                    {acc1Num}
                   </p>
                 </div>
 
@@ -197,7 +211,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                       Card Holder
                     </span>
                     <p className="font-sans text-xs tracking-wider uppercase font-bold text-white drop-shadow-xs">
-                      Felicya Angelista
+                      {acc1Holder}
                     </p>
                   </div>
                   <CreditCard className="w-5 h-5 text-[#c6a36a]/80" />
@@ -235,7 +249,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                 <div className="flex items-center justify-between relative z-10">
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-black text-xl tracking-widest text-[#fdfaf5] drop-shadow-sm">
-                      MANDIRI
+                      {acc2Bank}
                     </span>
                     <span className="text-[10px] tracking-widest uppercase font-semibold text-[#c6a36a] border-l border-[#c6a36a]/40 pl-2">
                       Priority
@@ -259,7 +273,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                 {/* Middle Row: Embossed Account Number */}
                 <div className="relative z-10 my-1">
                   <p className="font-mono text-2xl sm:text-[26px] font-bold tracking-[0.16em] text-[#fdfaf5] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] select-all">
-                    8765 4321 0987
+                    {acc2Num}
                   </p>
                 </div>
 
@@ -270,7 +284,7 @@ export const DeaJunaGift: React.FC<DeaJunaGiftProps> = ({ tagline, title, introT
                       Card Holder
                     </span>
                     <p className="font-sans text-xs tracking-wider uppercase font-bold text-white drop-shadow-xs">
-                      Immanuel Caesar Hito
+                      {acc2Holder}
                     </p>
                   </div>
                   <CreditCard className="w-5 h-5 text-[#c6a36a]/80" />

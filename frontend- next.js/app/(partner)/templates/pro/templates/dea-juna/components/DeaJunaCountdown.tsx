@@ -7,6 +7,10 @@ interface DeaJunaCountdownProps {
   targetDate?: string; // default "2026-12-12T08:00:00+07:00"
   tagline?: string;
   title?: string;
+  akadTitle?: string;
+  akadTime?: string;
+  resepsiTitle?: string;
+  resepsiTime?: string;
 }
 
 const BACKGROUND_PHOTOS = [
@@ -33,7 +37,21 @@ const BACKGROUND_PHOTOS = [
 ];
 
 export const DeaJunaCountdown: React.FC<DeaJunaCountdownProps> = ({
-  targetDate = '2026-12-12T08:00:00+07:00', tagline, title }) => {
+  targetDate = '2026-12-12T08:00:00+07:00',
+  tagline = 'Menuju Hari Bahagia',
+  title = 'Save The Date',
+  akadTitle = 'Pemberkatan Nikah',
+  akadTime = '09.00 WITA',
+  resepsiTitle = 'Resepsi Pernikahan',
+  resepsiTime = '12.00 WITA',
+}) => {
+  const parsedDate = new Date(targetDate);
+  const isValidDate = !Number.isNaN(parsedDate.getTime());
+  const dayNames = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+  const monthNames = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+  const displayDay = isValidDate ? dayNames[parsedDate.getDay()] : 'SABTU';
+  const displayDateNum = isValidDate ? String(parsedDate.getDate()) : '12';
+  const displayMonthYear = isValidDate ? `${monthNames[parsedDate.getMonth()]} · ${parsedDate.getFullYear()}` : 'DESEMBER · 2026';
   const [timeLeft, setTimeLeft] = useState<{
     days: number;
     hours: number;
@@ -146,11 +164,9 @@ export const DeaJunaCountdown: React.FC<DeaJunaCountdownProps> = ({
         {/* Section Heading */}
         <div className="text-center mb-6 flex flex-col items-center">
           <p className="font-sans text-[11px] tracking-[0.3em] text-[#e3cfa0] font-semibold uppercase mb-1.5 drop-shadow-sm">
-            Menuju Hari Bahagia
+            {tagline}
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title ?? (<>
-            Save The Date
-          </>)}</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">{title}</h2>
           
           {/* Clean Elegant Gold Divider */}
           <div className="flex items-center justify-center gap-2.5 my-3">
@@ -233,19 +249,19 @@ export const DeaJunaCountdown: React.FC<DeaJunaCountdownProps> = ({
           <div className="absolute inset-2 rounded-[20px] border border-[#c6a36a]/30 pointer-events-none" />
 
           <p className="font-sans text-xs tracking-[0.35em] font-bold text-[#e3cfa0] uppercase mb-1 drop-shadow-xs">
-            SABTU
+            {displayDay}
           </p>
 
           <div className="flex items-center justify-center gap-3 w-full my-1.5">
             <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#c6a36a]/40 to-[#c6a36a]" />
             <span className="font-serif text-6xl sm:text-7xl font-bold text-white leading-none drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)]">
-              12
+              {displayDateNum}
             </span>
             <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#c6a36a]/40 to-[#c6a36a]" />
           </div>
 
           <p className="font-serif text-lg tracking-[0.25em] font-semibold text-white/95 uppercase mb-2 drop-shadow-sm">
-            DESEMBER · 2026
+            {displayMonthYear}
           </p>
 
           {/* Clean Elegant Gold Accent */}
@@ -262,11 +278,11 @@ export const DeaJunaCountdown: React.FC<DeaJunaCountdownProps> = ({
               <div className="flex items-center gap-2 text-[#e3cfa0]">
                 <Clock className="w-3.5 h-3.5 text-[#e3cfa0] shrink-0" />
                 <span className="font-semibold uppercase tracking-wider text-[11px]">
-                  Pemberkatan Nikah
+                  {akadTitle}
                 </span>
               </div>
               <span className="font-bold text-white tracking-wide text-xs">
-                09.00 WITA
+                {akadTime}
               </span>
             </div>
 
@@ -275,11 +291,11 @@ export const DeaJunaCountdown: React.FC<DeaJunaCountdownProps> = ({
               <div className="flex items-center gap-2 text-[#e3cfa0]">
                 <Clock className="w-3.5 h-3.5 text-[#e3cfa0] shrink-0" />
                 <span className="font-semibold uppercase tracking-wider text-[11px]">
-                  Resepsi Pernikahan
+                  {resepsiTitle}
                 </span>
               </div>
               <span className="font-bold text-white tracking-wide text-xs">
-                12.00 WITA
+                {resepsiTime}
               </span>
             </div>
           </div>
