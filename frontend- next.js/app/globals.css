@@ -100,3 +100,80 @@ body {
     margin: 12mm 15mm;
   }
 }
+
+/* ============================================================== */
+/* LANDING PAGE ANIMATIONS (CSS-ONLY, LIGHTWEIGHT)                */
+/* ============================================================== */
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes landing-marquee-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes landing-marquee-down {
+  0% {
+    transform: translate3d(0, -50%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.landing-marquee-track-up {
+  animation: landing-marquee-up 34s linear infinite;
+  will-change: transform;
+}
+
+.landing-marquee-track-up-slow {
+  animation: landing-marquee-up 42s linear infinite;
+  will-change: transform;
+}
+
+.landing-marquee-track-down {
+  animation: landing-marquee-down 38s linear infinite;
+  will-change: transform;
+}
+
+.landing-marquee-group:hover .landing-marquee-track-up,
+.landing-marquee-group:hover .landing-marquee-track-up-slow,
+.landing-marquee-group:hover .landing-marquee-track-down {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee-track-up,
+  .landing-marquee-track-up-slow,
+  .landing-marquee-track-down {
+    animation: none;
+  }
+}
+
+.landing-preview-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 115, 30, 0.55) rgba(36, 20, 11, 0.08);
+}
+
+.landing-preview-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.landing-preview-scroll::-webkit-scrollbar-track {
+  background: rgba(36, 20, 11, 0.06);
+  border-radius: 9999px;
+}
+
+.landing-preview-scroll::-webkit-scrollbar-thumb {
+  background: rgba(184, 115, 30, 0.55);
+  border-radius: 9999px;
+}
+
+.landing-preview-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(184, 115, 30, 0.8);
+}
