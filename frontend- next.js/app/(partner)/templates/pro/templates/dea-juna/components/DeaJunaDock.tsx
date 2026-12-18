@@ -1,0 +1,66 @@
+"use client";
+
+import React from 'react';
+import { Heart, Calendar, BookOpen, Image, MessageSquare, Gift, Disc3 } from 'lucide-react';
+
+interface DeaJunaDockProps {
+  isPlaying: boolean;
+  onToggleMusic: () => void;
+  onBackToCatalog?: () => void;
+}
+
+export const DeaJunaDock: React.FC<DeaJunaDockProps> = ({
+  isPlaying,
+  onToggleMusic,
+}) => {
+  const scrollTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <>
+      {/* Floating Rotating Vinyl Music Button */}
+      <button
+        onClick={onToggleMusic}
+        aria-label={isPlaying ? 'Jeda Musik Latar' : 'Putar Musik Latar'}
+        className="fixed bottom-20 right-4 z-40 w-11 h-11 rounded-full bg-[#8e1220] border-2 border-[#c6a36a] text-white flex items-center justify-center shadow-xl active:scale-90 transition-all cursor-pointer overflow-hidden group"
+      >
+        <Disc3
+          className={`w-6 h-6 text-[#e3cfa0] transition-transform duration-700 ${
+            isPlaying ? 'animate-[spin_4s_linear_infinite]' : 'rotate-0'
+          }`}
+        />
+        <div className="absolute inset-0 rounded-full border border-white/20 pointer-events-none" />
+      </button>
+
+      {/* Floating Bottom Navigation Dock (Centered over mobile frame on desktop) */}
+      <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 lg:left-[calc(100%-215px)] z-40 w-[92%] max-w-[370px] bg-[#1a0205]/92 border border-[#c6a36a]/45 backdrop-blur-md rounded-full px-3 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.6)] flex items-center justify-around">
+        {[
+          { label: 'Mempelai', id: 'section-couple', icon: Heart },
+          { label: 'Acara', id: 'section-event', icon: Calendar },
+          { label: 'Kisah', id: 'section-story', icon: BookOpen },
+          { label: 'Galeri', id: 'section-gallery', icon: Image },
+          { label: 'RSVP', id: 'section-rsvp', icon: MessageSquare },
+          { label: 'Hadiah', id: 'section-gift', icon: Gift },
+        ].map((item, idx) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={idx}
+              onClick={() => scrollTo(item.id)}
+              className="flex flex-col items-center justify-center py-1 px-2 text-[#f6e7c6]/75 hover:text-[#c6a36a] active:scale-95 transition-all cursor-pointer group"
+            >
+              <Icon className="w-4 h-4 transition-transform group-hover:scale-115" />
+              <span className="text-[9px] font-sans font-medium mt-0.5 tracking-wider">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
+  );
+};

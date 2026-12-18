@@ -13,6 +13,7 @@ import {
 } from "@/lib/templates-api";
 import { mapBackendDetailToDesigner } from "@/app/(designer)/designer/DesignerTemplatesContext";
 import { hasElementorRawHtml } from "@/components/designer/preview/preview-utils";
+import { isProTemplateSlug } from "@/app/(partner)/templates/components/ProTemplateRenderer";
 
 const BUILT_IN_CRAFT_SLUGS = new Set([
   "wedding",
@@ -92,7 +93,9 @@ function PartnerTemplateBuilderRouter() {
     .toLowerCase();
 
   const isBuiltInCraftSlug =
-    !effectiveThemeSlug || BUILT_IN_CRAFT_SLUGS.has(effectiveThemeSlug);
+    !effectiveThemeSlug ||
+    BUILT_IN_CRAFT_SLUGS.has(effectiveThemeSlug) ||
+    isProTemplateSlug(effectiveThemeSlug);
 
   // Should we load from PostgreSQL?
   // 1) Explicit templateId query param (or saved invitation's backendTemplateId), OR

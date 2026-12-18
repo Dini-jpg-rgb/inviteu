@@ -38,6 +38,12 @@ import { VinaInvitation } from "./VinaInvitation";
 import { NavyElegantInvitation } from "./NavyElegantInvitation";
 import { EleganBrownInvitation } from "./EleganBrownInvitation";
 import { SoftMocaInvitation } from "./SoftMocaInvitation";
+import {
+  ProTemplateInvitation,
+  PRO_TEMPLATE_META,
+  isProTemplateSlug,
+  type ProTemplateSlug,
+} from "./ProTemplateRenderer";
 
 export interface TemplatePreviewModalProps {
   template: PartnerTemplateItem;
@@ -57,6 +63,9 @@ function getTemplateColorPalette(template: PartnerTemplateItem): string[] {
     return template.colorPalette;
   }
   const slug = template.themeSlug.toLowerCase();
+  if (isProTemplateSlug(slug)) {
+    return [...PRO_TEMPLATE_META[slug].palette];
+  }
   if (slug === "soft-moca" || slug === "soft_moca") {
     return ["#f6f3f0", "#8d7666", "#5c4e41"];
   }
@@ -227,8 +236,10 @@ export function TemplatePreviewModal({
   const isSoftMoca =
     effectiveTemplate.themeSlug === "soft-moca" ||
     effectiveTemplate.themeSlug === "soft_moca";
+  const isProTemplate = isProTemplateSlug(effectiveTemplate.themeSlug);
 
   const hasBuiltInComponent =
+    isProTemplate ||
     isSoftMoca ||
     isEleganBrown ||
     isNavyElegant ||
@@ -290,6 +301,8 @@ export function TemplatePreviewModal({
     ? 585
     : isVina
     ? 440
+    : isProTemplate
+    ? 430
     : 390;
   const screenRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -311,7 +324,7 @@ export function TemplatePreviewModal({
       setScale(nextScale);
       setScreenHeight(sh);
       if (contentEl && !hasDbElementorHtml) {
-        const rawHeight = contentEl.scrollHeight;
+        const rawHeight = contentEl.offsetHeight || contentEl.scrollHeight;
         if (rawHeight > 0) {
           setScaledHeight(Math.ceil(rawHeight * nextScale));
         }
@@ -319,13 +332,17 @@ export function TemplatePreviewModal({
     };
 
     updateScale();
+    const rafId = requestAnimationFrame(updateScale);
 
     const ro = new ResizeObserver(updateScale);
     ro.observe(screenEl);
     if (contentEl) ro.observe(contentEl);
 
-    return () => ro.disconnect();
-  }, [designWidth, effectiveTemplate.slug, hasDbElementorHtml, loadingDetail]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [designWidth, effectiveTemplate.slug, hasDbElementorHtml, loadingDetail, designerPreviewTemplate]);
 
   const tierLabel =
     effectiveTemplate.tier === "basic"
@@ -453,6 +470,9 @@ export function TemplatePreviewModal({
                     <div className="relative w-full h-full overflow-hidden">
                       <div
                         style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
                           width: `${designWidth}px`,
                           height: `${Math.ceil(screenHeight / Math.max(scale, 0.2))}px`,
                           transform: `scale(${scale})`,
@@ -506,6 +526,10 @@ export function TemplatePreviewModal({
                               }
                               autoPlayAudio
                               className="w-full min-h-full bg-white p-0"
+                            />
+                          ) : isProTemplate ? (
+                            <ProTemplateInvitation
+                              themeSlug={effectiveTemplate.themeSlug as ProTemplateSlug}
                             />
                           ) : isSoftMoca ? (
                             <SoftMocaInvitation />

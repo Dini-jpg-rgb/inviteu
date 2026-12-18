@@ -9,6 +9,11 @@ import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import { ApiError } from "@/lib/api-client";
 import {
+  isProTemplateSlug,
+  PRO_TEMPLATE_META,
+  ProCoverCardPreview,
+} from "./components/ProTemplateRenderer";
+import {
   fetchPublicTemplates,
   fetchTemplateStyles,
   mapBackendTemplateToPartnerItem,
@@ -479,19 +484,43 @@ function TemplatesContent() {
                       </div>
                     )}
                     {/* Layer 1: Blurred & Dimmed Background Using the Template's Own Design */}
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
-                      alt=""
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (!img.dataset.fallbackApplied) {
-                          img.dataset.fallbackApplied = "true";
-                          img.src = "/templates/wedding/couple-main.jpg";
-                        }
-                      }}
-                      className="absolute inset-0 w-full h-full object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85] transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
-                    />
+                    {isProTemplateSlug(tpl.slug) ? (
+                      <>
+                        <div
+                          className="absolute inset-0 pointer-events-none select-none"
+                          style={{
+                            background: `linear-gradient(135deg, ${PRO_TEMPLATE_META[tpl.slug].palette[2]} 0%, ${PRO_TEMPLATE_META[tpl.slug].palette[1]} 100%)`,
+                          }}
+                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                          alt=""
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (!img.dataset.fallbackApplied) {
+                              img.dataset.fallbackApplied = "true";
+                              img.src = "/templates/wedding/couple-main.jpg";
+                            }
+                          }}
+                          className="absolute inset-0 w-full h-full object-cover scale-115 blur-[4px] opacity-40 mix-blend-luminosity transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
+                        />
+                      </>
+                    ) : (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                        alt=""
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.fallbackApplied) {
+                            img.dataset.fallbackApplied = "true";
+                            img.src = "/templates/wedding/couple-main.jpg";
+                          }
+                        }}
+                        className="absolute inset-0 w-full h-full object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85] transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
+                      />
+                    )}
                     <div className="absolute inset-0 bg-black/25 pointer-events-none" />
 
                     {/* Layer 2: Centered Smartphone Mockup Displaying Full Crisp Template Cover */}
@@ -507,19 +536,23 @@ function TemplatesContent() {
                       <div className="w-full h-full bg-black rounded-[18px] p-[4px] shadow-[0_10px_24px_rgba(0,0,0,0.45)] flex flex-col">
                         {/* Inner Phone Screen */}
                         <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-white">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
-                            alt={tpl.name}
-                            onError={(e) => {
-                              const img = e.currentTarget;
-                              if (!img.dataset.fallbackApplied) {
-                                img.dataset.fallbackApplied = "true";
-                                img.src = "/templates/wedding/couple-main.jpg";
-                              }
-                            }}
-                            className="w-full h-full object-cover object-top"
-                          />
+                          {isProTemplateSlug(tpl.slug) ? (
+                            <ProCoverCardPreview themeSlug={tpl.slug} />
+                          ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                              alt={tpl.name}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fallbackApplied) {
+                                  img.dataset.fallbackApplied = "true";
+                                  img.src = "/templates/wedding/couple-main.jpg";
+                                }
+                              }}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          )}
                         </div>
                       </div>
                     </div>

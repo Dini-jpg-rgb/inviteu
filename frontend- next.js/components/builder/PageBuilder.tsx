@@ -182,8 +182,16 @@ import {
   CraftSoftMocaGiftSection,
   CraftSoftMocaRsvpSection,
   CraftSoftMocaClosingSection,
+  CraftProTemplateContainer,
+  CraftProTemplateSection,
   BuilderLiveContext,
 } from "./CraftComponents";
+import {
+  isProTemplateSlug,
+  PRO_TEMPLATE_META,
+  getInitialProSectionData,
+  type ProTemplateSlug,
+} from "@/app/(partner)/templates/components/ProTemplateRenderer";
 
 export type SectionKey =
   | "cover"
@@ -536,10 +544,18 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     themeParam === "soft-moca" ||
     themeParam === "soft_moca" ||
     themeParam === "softmoca";
+  const isProTemplate = isProTemplateSlug(themeParam);
+  const proThemeSlug: ProTemplateSlug | null = isProTemplate ? themeParam : null;
 
   // Native Figma width for template canvas inside phone screen
   const builderDesignWidth =
-    isNavyElegant || isEleganBrown || isSoftMoca ? 585 : isVina ? 440 : 390;
+    isNavyElegant || isEleganBrown || isSoftMoca
+      ? 585
+      : isVina
+      ? 440
+      : isProTemplate
+      ? 430
+      : 390;
   const builderScreenRef = useRef<HTMLDivElement>(null);
   const builderContentRef = useRef<HTMLDivElement>(null);
   const [builderScale, setBuilderScale] = useState(0.9);
@@ -567,7 +583,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
   const [dontShowGuideAgain, setDontShowGuideAgain] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
   const [showPublishConfirmModal, setShowPublishConfirmModal] = useState(false);
+  const [showResetConfirmModal, setShowResetConfirmModal] = useState(false);
   const [publishChecked, setPublishChecked] = useState(false);
+  const isRestoringSnapshotRef = useRef(false);
 
   // Sync status, title & saved builder content when reopening a Draft or Published invitation from My Invitations
   useEffect(() => {
@@ -585,6 +603,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
       const raw = localStorage.getItem(`inviteu_builder_draft_${editInvitationIdParam}`);
       if (raw) {
         const parsed = JSON.parse(raw);
+        isRestoringSnapshotRef.current = true;
         if (parsed.sectionData && typeof parsed.sectionData === "object") {
           setSectionData((prev: any) => ({
             ...prev,
@@ -650,9 +669,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
       const sw = screenEl.clientWidth || 351;
       const nextScale = sw / builderDesignWidth;
       setBuilderScale(nextScale);
-      const rawHeight = contentEl.scrollHeight;
+      const rawHeight = contentEl.offsetHeight;
       if (rawHeight > 0) {
-        setBuilderScaledHeight(Math.ceil(rawHeight * nextScale));
+        setBuilderScaledHeight(Math.floor(rawHeight * nextScale));
       }
     };
 
@@ -689,6 +708,22 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Dynamic Reorderable Sections List
   const [sectionsList, setSectionsList] = useState<{ key: SectionKey; label: string }[]>(() => {
+    if (proThemeSlug) {
+      const meta = PRO_TEMPLATE_META[proThemeSlug];
+      return [
+        { key: "cover", label: `Cover (${meta.name})` },
+        { key: "opening", label: "Greeting / Pembuka" },
+        { key: "bride-groom", label: `Mempelai (${meta.couple})` },
+        { key: "countdown", label: "Save The Date (Countdown)" },
+        { key: "event-details", label: "Waktu & Tempat Acara" },
+        { key: "story", label: "Kisah Cinta (Love Story)" },
+        { key: "gallery", label: "Galeri Foto" },
+        { key: "rsvp", label: "Konfirmasi Kehadiran (RSVP)" },
+        { key: "voice-note", label: "Pesan Personal (Video/Suara)" },
+        { key: "digital-gift", label: "Hadiah Digital" },
+        { key: "closing", label: "Penutup (Terima Kasih)" },
+      ];
+    }
     if (isSoftMoca) {
       return [
         { key: "cover", label: "Cover (Soft Moca)" },
@@ -916,7 +951,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Project title & status
   const [projectTitle, setProjectTitle] = useState(() =>
-    isSoftMoca
+    proThemeSlug
+      ? `${PRO_TEMPLATE_META[proThemeSlug].name} - ${PRO_TEMPLATE_META[proThemeSlug].couple}`
+      : isSoftMoca
       ? "Soft Moca - Stephanie & Kevin"
       : isEleganBrown
       ? "Elegan Brown - Luna & Max"
@@ -972,9 +1009,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
       const sw = screenEl.clientWidth || 448;
       const nextScale = sw / builderDesignWidth;
       setPreviewScale(nextScale);
-      const rawHeight = contentEl.scrollHeight;
+      const rawHeight = contentEl.offsetHeight;
       if (rawHeight > 0) {
-        setPreviewScaledHeight(Math.ceil(rawHeight * nextScale));
+        setPreviewScaledHeight(Math.floor(rawHeight * nextScale));
       }
     };
 
@@ -989,6 +1026,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Full form data synchronized across sections
   const [sectionData, setSectionData] = useState<any>(() => {
+    if (proThemeSlug) {
+      return getInitialProSectionData(proThemeSlug);
+    }
     if (isSoftMoca) {
       return {
         cover: {
@@ -2701,7 +2741,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             : "/templates/wedding/couple-main.jpg";
 
         const templateTier: "basic" | "medium" | "pro" =
-          activeTheme === "soft-moca" ||
+          isProTemplate
+            ? "pro"
+            : activeTheme === "soft-moca" ||
           activeTheme === "soft_moca" ||
           activeTheme === "softmoca" ||
           activeTheme === "elegan-brown" ||
@@ -2805,6 +2847,423 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
     });
   };
 
+  // =========================================================================
+  // UNDO HISTORY & RESET TO TEMPLATE DEFAULT
+  // =========================================================================
+  type BuilderSnapshot = {
+    sectionData: any;
+    sectionsList: { key: SectionKey; label: string }[];
+    projectTitle: string;
+  };
+
+  const cloneSnapshot = (snap: BuilderSnapshot): BuilderSnapshot => ({
+    sectionData: JSON.parse(JSON.stringify(snap.sectionData)),
+    sectionsList: snap.sectionsList.map((item) => ({ ...item })),
+    projectTitle: snap.projectTitle,
+  });
+
+  const initialTemplateDefaultsRef = useRef<BuilderSnapshot | null>(null);
+  if (!initialTemplateDefaultsRef.current) {
+    initialTemplateDefaultsRef.current = cloneSnapshot({
+      sectionData,
+      sectionsList,
+      projectTitle,
+    });
+  }
+
+  const lastCommittedSnapshotRef = useRef<BuilderSnapshot>(
+    cloneSnapshot({ sectionData, sectionsList, projectTitle })
+  );
+  const lastCommittedJsonRef = useRef<string>(
+    JSON.stringify({ sectionData, sectionsList, projectTitle })
+  );
+  const undoHistoryRef = useRef<BuilderSnapshot[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+
+  useEffect(() => {
+    const currentObj: BuilderSnapshot = {
+      sectionData,
+      sectionsList,
+      projectTitle,
+    };
+    const currentJson = JSON.stringify(currentObj);
+
+    if (isRestoringSnapshotRef.current) {
+      isRestoringSnapshotRef.current = false;
+      lastCommittedSnapshotRef.current = cloneSnapshot(currentObj);
+      lastCommittedJsonRef.current = currentJson;
+      return;
+    }
+
+    if (currentJson === lastCommittedJsonRef.current) return;
+
+    const timer = setTimeout(() => {
+      if (currentJson !== lastCommittedJsonRef.current) {
+        undoHistoryRef.current = [
+          ...undoHistoryRef.current.slice(-39),
+          cloneSnapshot(lastCommittedSnapshotRef.current),
+        ];
+        lastCommittedSnapshotRef.current = cloneSnapshot(currentObj);
+        lastCommittedJsonRef.current = currentJson;
+        setUndoCount(undoHistoryRef.current.length);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [sectionData, sectionsList, projectTitle]);
+
+  const handleUndo = () => {
+    if (undoHistoryRef.current.length === 0) return;
+    const prevSnapshot = undoHistoryRef.current[undoHistoryRef.current.length - 1];
+    undoHistoryRef.current = undoHistoryRef.current.slice(0, -1);
+    setUndoCount(undoHistoryRef.current.length);
+
+    isRestoringSnapshotRef.current = true;
+    const restored = cloneSnapshot(prevSnapshot);
+    const prevOrder = sectionsList.map((s) => s.key).join("-");
+    const nextOrder = restored.sectionsList.map((s) => s.key).join("-");
+
+    setSectionData(restored.sectionData);
+    setSectionsList(restored.sectionsList);
+    setProjectTitle(restored.projectTitle);
+    if (prevOrder !== nextOrder) {
+      setTimeout(() => setFrameVersion((v) => v + 1), 0);
+    }
+    triggerToast("Perubahan terakhir dibatalkan (Undo)");
+  };
+
+  const handleConfirmReset = () => {
+    const defaults = initialTemplateDefaultsRef.current;
+    if (!defaults) {
+      setShowResetConfirmModal(false);
+      return;
+    }
+    // Save current state to Undo stack so user can still undo an accidental Reset
+    undoHistoryRef.current = [
+      ...undoHistoryRef.current.slice(-39),
+      cloneSnapshot({ sectionData, sectionsList, projectTitle }),
+    ];
+    setUndoCount(undoHistoryRef.current.length);
+
+    isRestoringSnapshotRef.current = true;
+    const fresh = cloneSnapshot(defaults);
+    const prevOrder = sectionsList.map((s) => s.key).join("-");
+    const nextOrder = fresh.sectionsList.map((s) => s.key).join("-");
+
+    setSectionData(fresh.sectionData);
+    setSectionsList(fresh.sectionsList);
+    setProjectTitle(fresh.projectTitle);
+    if (prevOrder !== nextOrder) {
+      setTimeout(() => setFrameVersion((v) => v + 1), 0);
+    }
+    setShowResetConfirmModal(false);
+    triggerToast("Template dikembalikan ke setelan awal");
+  };
+
+  const galleryAddInputRef = useRef<HTMLInputElement>(null);
+  const sectionBgInputRef = useRef<HTMLInputElement>(null);
+  const bridePhotoInputRef = useRef<HTMLInputElement>(null);
+  const groomPhotoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadCouplePhoto = async (role: "bride" | "groom", files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    if (!file.type.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (dataUrl) {
+        setSectionData((prev: any) => ({
+          ...prev,
+          couple: {
+            ...(prev.couple || {}),
+            ...(role === "bride"
+              ? { brideImage: dataUrl, bridePhoto: dataUrl }
+              : { groomImage: dataUrl, groomPhoto: dataUrl }),
+          },
+        }));
+        triggerToast(role === "bride" ? "Foto mempelai wanita diperbarui" : "Foto mempelai pria diperbarui");
+      }
+    } catch {
+      triggerToast("Gagal memproses foto mempelai");
+    }
+  };
+
+  const hasSectionBackgroundEditor = (() => {
+    if (isProTemplate) {
+      if (
+        activeSection === "cover" ||
+        activeSection === "opening" ||
+        activeSection === "bride-groom" ||
+        activeSection === "countdown" ||
+        activeSection === "gallery" ||
+        activeSection === "digital-gift" ||
+        activeSection === "closing"
+      ) {
+        return true;
+      }
+      if (activeSection === "event-details" && themeParam !== "pro-crimson-floral") {
+        return true;
+      }
+      if (
+        (activeSection === "story" || activeSection === "rsvp" || activeSection === "voice-note") &&
+        themeParam !== "pro-crimson-floral" &&
+        themeParam !== "pro-balinese-coastal"
+      ) {
+        return true;
+      }
+      return false;
+    }
+    // Basic & Medium templates: only sections that actually have an image background
+    if (
+      activeSection === "cover" &&
+      (isEleganBrown ||
+        isSoftMoca ||
+        isNavyElegant ||
+        isNavya ||
+        isBali ||
+        isEmerald ||
+        isJavanese ||
+        isRoyalGold ||
+        isLavicia ||
+        isSoftPastelFloral ||
+        isEnvelopeBurgundy)
+    ) {
+      return true;
+    }
+    if (activeSection === "opening" && isEleganBrown) {
+      return true;
+    }
+    if (activeSection === "digital-gift" && isEleganBrown) {
+      return true;
+    }
+    if (activeSection === "closing" && (isNavyElegant || isSoftMoca || isLavicia)) {
+      return true;
+    }
+    if (isNavya) return true;
+    if (
+      activeSection === "opening" &&
+      !isJavanese &&
+      !isRoyalGold &&
+      !isLavicia &&
+      !isSoftPastelFloral &&
+      !isEnvelopeBurgundy &&
+      !isRusticGarden &&
+      !isRetro &&
+      !isNavya &&
+      !isVina &&
+      !isNavyElegant &&
+      !isEleganBrown &&
+      !isSoftMoca &&
+      !isBali &&
+      !isEmerald
+    ) {
+      return true;
+    }
+    return false;
+  })();
+
+  const currentSectionBg: string =
+    sectionData.sectionBackgrounds?.[activeSection] ??
+    (!isProTemplate && activeSection === "cover" ? sectionData.cover?.heroImage ?? "" : "");
+
+  const currentSectionBgType: "image" | "video" =
+    sectionData.sectionBackgroundTypes?.[activeSection] ??
+    (currentSectionBg.startsWith("data:video/") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(currentSectionBg)
+      ? "video"
+      : "image");
+
+  const updateSectionBackground = (url: string, mediaType?: "image" | "video") => {
+    const inferredType: "image" | "video" =
+      mediaType ??
+      (isProTemplate && (url.startsWith("data:video/") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url))
+        ? "video"
+        : "image");
+
+    setSectionData((prev: any) => {
+      const nextBgs = { ...(prev.sectionBackgrounds || {}) };
+      const nextTypes = { ...(prev.sectionBackgroundTypes || {}) };
+      if (url) {
+        nextBgs[activeSection] = url;
+        nextTypes[activeSection] = inferredType;
+      } else {
+        delete nextBgs[activeSection];
+        delete nextTypes[activeSection];
+      }
+      const next: any = {
+        ...prev,
+        sectionBackgrounds: nextBgs,
+        sectionBackgroundTypes: nextTypes,
+      };
+      if (!isProTemplate && activeSection === "cover") {
+        next.cover = {
+          ...(prev.cover || {}),
+          heroImage: url || initialTemplateDefaultsRef.current?.sectionData?.cover?.heroImage || "",
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleUploadSectionBg = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+
+    if (file.type.startsWith("video/")) {
+      if (!isProTemplate) {
+        triggerToast("Template Basic & Medium hanya mendukung gambar");
+        return;
+      }
+      const blobUrl = URL.createObjectURL(file);
+      updateSectionBackground(blobUrl, "video");
+      triggerToast("Video background berhasil diperbarui");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (dataUrl) {
+        updateSectionBackground(dataUrl, "image");
+        triggerToast("Gambar background berhasil diperbarui");
+      }
+    } catch {
+      triggerToast("Gagal memproses gambar background");
+    }
+  };
+
+  // Apply custom section background images to Basic/Medium templates that use CSS backgroundImage
+  useEffect(() => {
+    if (isProTemplate) return;
+    const bgs: Record<string, string> = sectionData.sectionBackgrounds || {};
+    sectionsList.forEach((sec) => {
+      if (sec.key === "cover") return; // Cover already binds to cover.heroImage
+      const el = document.getElementById(`section-${sec.key}`);
+      if (!el) return;
+      const target =
+        (el.querySelector("[style*='background-image']") as HTMLElement | null) ||
+        (el.firstElementChild as HTMLElement | null);
+      if (!target) return;
+      const customUrl = bgs[sec.key];
+      if (customUrl && customUrl.trim()) {
+        if (target.dataset.origBgImg === undefined) {
+          target.dataset.origBgImg = target.style.backgroundImage || "";
+          target.dataset.origBgSize = target.style.backgroundSize || "";
+          target.dataset.origBgPos = target.style.backgroundPosition || "";
+        }
+        target.style.backgroundImage = `url("${customUrl}")`;
+        target.style.backgroundSize = "cover";
+        target.style.backgroundPosition = "center";
+      } else if (target.dataset.origBgImg !== undefined) {
+        target.style.backgroundImage = target.dataset.origBgImg;
+        target.style.backgroundSize = target.dataset.origBgSize || "";
+        target.style.backgroundPosition = target.dataset.origBgPos || "";
+        delete target.dataset.origBgImg;
+        delete target.dataset.origBgSize;
+        delete target.dataset.origBgPos;
+      }
+    });
+  }, [sectionData.sectionBackgrounds, isProTemplate, sectionsList]);
+
+  const compressImageToDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new window.Image();
+        img.onload = () => {
+          const maxDim = 960;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(String(reader.result || ""));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.onerror = () => resolve(String(reader.result || ""));
+        img.src = String(reader.result || "");
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const handleAddGalleryFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const newUrls: string[] = [];
+    for (const file of Array.from(files)) {
+      if (!file.type.startsWith("image/")) continue;
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        if (dataUrl) newUrls.push(dataUrl);
+      } catch {
+        // ignore unreadable file
+      }
+    }
+    if (newUrls.length === 0) return;
+    setSectionData((prev: any) => {
+      const existing: string[] = Array.isArray(prev.gallery?.images)
+        ? [...prev.gallery.images]
+        : [];
+      for (const url of newUrls) {
+        const emptyIdx = existing.findIndex((item) => !item || !item.trim());
+        if (emptyIdx !== -1) {
+          existing[emptyIdx] = url;
+        } else {
+          existing.push(url);
+        }
+      }
+      return {
+        ...prev,
+        gallery: { ...(prev.gallery || {}), images: existing },
+      };
+    });
+  };
+
+  const handleReplaceGalleryFile = async (index: number, file: File | null) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (!dataUrl) return;
+      setSectionData((prev: any) => {
+        const existing: string[] = Array.isArray(prev.gallery?.images)
+          ? [...prev.gallery.images]
+          : [];
+        existing[index] = dataUrl;
+        return {
+          ...prev,
+          gallery: { ...(prev.gallery || {}), images: existing },
+        };
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRemoveGalleryImage = (index: number) => {
+    setSectionData((prev: any) => {
+      const existing: string[] = Array.isArray(prev.gallery?.images)
+        ? [...prev.gallery.images]
+        : [];
+      existing.splice(index, 1);
+      return {
+        ...prev,
+        gallery: { ...(prev.gallery || {}), images: existing },
+      };
+    });
+  };
+
   const toggleWidget = (id: string) => {
     setWidgets((prev) =>
       prev.map((w) => (w.id === id ? { ...w, active: !w.active } : w))
@@ -2869,6 +3328,15 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Render Craft.js section based on key and theme
   const renderCraftSection = (key: SectionKey) => {
+    if (proThemeSlug) {
+      return (
+        <CraftProTemplateSection
+          key={key}
+          themeSlug={proThemeSlug}
+          sectionKey={key}
+        />
+      );
+    }
     if (isSoftMoca) {
       switch (key) {
         case "cover":
@@ -3281,6 +3749,15 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Render Section in Full Preview Modal based on key
   const renderPreviewSection = (key: SectionKey) => {
+    if (proThemeSlug) {
+      return (
+        <CraftProTemplateSection
+          key={key}
+          themeSlug={proThemeSlug}
+          sectionKey={key}
+        />
+      );
+    }
     if (isSoftMoca) {
       switch (key) {
         case "cover":
@@ -4796,6 +5273,8 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           CraftSoftMocaGiftSection,
           CraftSoftMocaRsvpSection,
           CraftSoftMocaClosingSection,
+          CraftProTemplateContainer,
+          CraftProTemplateSection,
         }}
       >
         <CraftSyncController
@@ -4926,6 +5405,26 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
           {/* Action Buttons */}
           <div className="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowResetConfirmModal(true)}
+              title="Reset ke setelan awal template"
+              className="bg-white/10 hover:bg-white/20 text-amber-200 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/10 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              <span>Reset</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsPreviewOpen(true)}
@@ -5062,7 +5561,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
             {/* Bottom info tag */}
             <div className="p-3 border-t border-[#432A20] text-[10px] text-zinc-400 text-center">
-              Craft.js Interactive Builder · {isSoftMoca ? "Soft Moca" : isEleganBrown ? "Elegan Brown" : isNavyElegant ? "Navy Elegant" : isVina ? "Vina" : isNavya ? "Navya" : isRetro ? "Retro" : isRusticGarden ? "Rustic Garden" : isEnvelopeBurgundy ? "Envelope Burgundy" : isSoftPastelFloral ? "Soft Pastel Floral" : isLavicia ? "Lavicia" : isRoyalGold ? "Royal Gold" : isJavanese ? "Javanese Elegant" : isEmerald ? "Emerald Gold Basic" : isBali ? "Bali Tropical Luxury" : "Botanical Sage Green"}
+              Craft.js Interactive Builder · {proThemeSlug ? PRO_TEMPLATE_META[proThemeSlug].name : isSoftMoca ? "Soft Moca" : isEleganBrown ? "Elegan Brown" : isNavyElegant ? "Navy Elegant" : isVina ? "Vina" : isNavya ? "Navya" : isRetro ? "Retro" : isRusticGarden ? "Rustic Garden" : isEnvelopeBurgundy ? "Envelope Burgundy" : isSoftPastelFloral ? "Soft Pastel Floral" : isLavicia ? "Lavicia" : isRoyalGold ? "Royal Gold" : isJavanese ? "Javanese Elegant" : isEmerald ? "Emerald Gold Basic" : isBali ? "Bali Tropical Luxury" : "Botanical Sage Green"}
             </div>
           </aside>
 
@@ -5235,6 +5734,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 >
                   <div
                     style={{
+                      position: "relative",
                       width: "100%",
                       height: builderScaledHeight
                         ? `${builderScaledHeight}px`
@@ -5245,6 +5745,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                     <div
                       ref={builderContentRef}
                       style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
                         width: `${builderDesignWidth}px`,
                         transform: `scale(${builderScale})`,
                         transformOrigin: "top left",
@@ -5256,7 +5759,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <Frame key={`craft-frame-${themeParam}-${frameVersion}`}>
                           <Element
                             is={
-                              isSoftMoca
+                              isProTemplate
+                                ? CraftProTemplateContainer
+                                : isSoftMoca
                                 ? CraftSoftMocaContainer
                                 : isEleganBrown
                                 ? CraftEleganBrownContainer
@@ -5333,12 +5838,100 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
             {/* Dynamic Form based on activeSection & template theme */}
             <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+              {/* Universal Background Uploader for sections with image/video backgrounds */}
+              {hasSectionBackgroundEditor && (
+                <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-amber-950">
+                      {isProTemplate ? "Background Section (Gambar / Video)" : "Gambar Background Section"}
+                    </label>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        sectionData.sectionBackgrounds?.[activeSection]
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100/80 text-amber-800"
+                      }`}
+                    >
+                      {sectionData.sectionBackgrounds?.[activeSection] ? "Custom" : "Bawaan"}
+                    </span>
+                  </div>
+
+                  {currentSectionBg && (
+                    <div className="relative w-full h-24 rounded-lg overflow-hidden border border-amber-200 bg-zinc-900">
+                      {isProTemplate && currentSectionBgType === "video" ? (
+                        <video
+                          src={currentSectionBg}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={currentSectionBg}
+                          alt="Preview Background"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  <input
+                    ref={sectionBgInputRef}
+                    type="file"
+                    accept={isProTemplate ? "image/*,video/mp4,video/webm,video/quicktime" : "image/*"}
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadSectionBg(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => sectionBgInputRef.current?.click()}
+                      className="flex-1 inline-flex items-center justify-center py-2 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer shadow-xs"
+                    >
+                      {isProTemplate ? "Ganti Gambar / Video" : "Ganti Gambar Background"}
+                    </button>
+                    {sectionData.sectionBackgrounds?.[activeSection] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateSectionBackground("");
+                          triggerToast("Background dikembalikan ke bawaan template");
+                        }}
+                        className="py-2 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                        title="Kembalikan ke background bawaan template"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder={
+                      isProTemplate
+                        ? "Atau tempel URL gambar / video (.mp4)..."
+                        : "Atau tempel URL gambar background..."
+                    }
+                    value={sectionData.sectionBackgrounds?.[activeSection] ?? ""}
+                    onChange={(e) => updateSectionBackground(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-[11px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                  />
+                </div>
+              )}
+
               {/* ========================================================= */}
               {/* 1. EVENT DETAILS FORM                                      */}
               {/* ========================================================= */}
               {activeSection === "event-details" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       {!(isNavya) && (
                         <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-3">
@@ -5347,7 +5940,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               ? "Judul Bagian"
                               : "Judul & Tagline Bagian"}
                           </label>
-                          {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                          {(isJavanese || isRetro || isNavyElegant || isSoftMoca || isProTemplate) && (
                             <div>
                               <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                                 Tagline Atas
@@ -5394,6 +5987,8 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             ? "Pemberkatan"
                             : isEleganBrown
                             ? "Detail Acara"
+                            : isProTemplate
+                            ? "Acara 1 (Upacara / Pemberkatan)"
                             : "Akad Nikah"}
                         </label>
                         <div>
@@ -5918,7 +6513,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "location" && sectionData.location && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">Tagline Atas</label>
@@ -6146,7 +6741,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "cover" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       {isJavanese && (
                         <div>
@@ -6560,7 +7155,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "opening" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       {(isJavanese || isVina) && (
                         <div>
@@ -6575,6 +7170,24 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                               setSectionData((prev: any) => ({
                                 ...prev,
                                 opening: { ...prev.opening, bismillah: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                          />
+                        </div>
+                      )}
+                      {isProTemplate && (
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                            Tagline / Label Atas (Badge)
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionData.opening?.tagline ?? ""}
+                            onChange={(e) =>
+                              setSectionData((prev: any) => ({
+                                ...prev,
+                                opening: { ...prev.opening, tagline: e.target.value },
                               }))
                             }
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
@@ -6931,7 +7544,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "bride-groom" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-xl space-y-3">
                         <label className="block text-xs font-bold text-amber-900">
@@ -6939,7 +7552,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             ? "Judul Bagian"
                             : "Judul & Tagline Bagian"}
                         </label>
-                        {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                        {(isJavanese || isRetro || isNavyElegant || isSoftMoca || isProTemplate) && (
                           <div>
                             <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                               Tagline Atas
@@ -6975,6 +7588,24 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             />
                           </div>
                         )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Subjudul / Deskripsi Singkat
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={sectionData.couple?.subtitle ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, subtitle: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* Mempelai Wanita */}
@@ -6982,6 +7613,78 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-bold text-zinc-800">
                           Mempelai Wanita
                         </label>
+                        {!isVina && (
+                          <div className="space-y-2">
+                            <label className="block text-[11px] font-medium text-zinc-600">
+                              Foto Mempelai Wanita
+                            </label>
+                            {(sectionData.couple?.brideImage || sectionData.couple?.bridePhoto) && (
+                              <div className="w-full h-24 rounded-lg overflow-hidden border border-zinc-200 bg-zinc-100">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={sectionData.couple?.brideImage || sectionData.couple?.bridePhoto}
+                                  alt="Foto Mempelai Wanita"
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              </div>
+                            )}
+                            <input
+                              ref={bridePhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleUploadCouplePhoto("bride", e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => bridePhotoInputRef.current?.click()}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Ganti Foto Wanita
+                              </button>
+                              {(sectionData.couple?.brideImage || sectionData.couple?.bridePhoto) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      couple: {
+                                        ...prev.couple,
+                                        brideImage: initialTemplateDefaultsRef.current?.sectionData?.couple?.brideImage ?? "",
+                                        bridePhoto: initialTemplateDefaultsRef.current?.sectionData?.couple?.bridePhoto ?? "",
+                                      },
+                                    }))
+                                  }
+                                  className="py-1.5 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Nama Panggilan
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.brideNickname ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, brideNickname: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                             Nama Lengkap
@@ -7014,6 +7717,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
                           />
                         </div>
+                        {isProTemplate && (
+                          <>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Alamat / Asal
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.brideAddress ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, brideAddress: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Instagram
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.brideInstagram ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, brideInstagram: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Mempelai Pria */}
@@ -7021,6 +7760,78 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                         <label className="block text-xs font-bold text-zinc-800">
                           Mempelai Pria
                         </label>
+                        {!isVina && (
+                          <div className="space-y-2">
+                            <label className="block text-[11px] font-medium text-zinc-600">
+                              Foto Mempelai Pria
+                            </label>
+                            {(sectionData.couple?.groomImage || sectionData.couple?.groomPhoto) && (
+                              <div className="w-full h-24 rounded-lg overflow-hidden border border-zinc-200 bg-zinc-100">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={sectionData.couple?.groomImage || sectionData.couple?.groomPhoto}
+                                  alt="Foto Mempelai Pria"
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              </div>
+                            )}
+                            <input
+                              ref={groomPhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleUploadCouplePhoto("groom", e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => groomPhotoInputRef.current?.click()}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-[#d98a1f] hover:bg-[#c27917] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Ganti Foto Pria
+                              </button>
+                              {(sectionData.couple?.groomImage || sectionData.couple?.groomPhoto) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      couple: {
+                                        ...prev.couple,
+                                        groomImage: initialTemplateDefaultsRef.current?.sectionData?.couple?.groomImage ?? "",
+                                        groomPhoto: initialTemplateDefaultsRef.current?.sectionData?.couple?.groomPhoto ?? "",
+                                      },
+                                    }))
+                                  }
+                                  className="py-1.5 px-2.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {isProTemplate && (
+                          <div>
+                            <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                              Nama Panggilan
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.couple?.groomNickname ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  couple: { ...prev.couple, groomNickname: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">
                             Nama Lengkap
@@ -7053,6 +7864,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
                           />
                         </div>
+                        {isProTemplate && (
+                          <>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Alamat / Asal
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.groomAddress ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, groomAddress: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                                Instagram
+                              </label>
+                              <input
+                                type="text"
+                                value={sectionData.couple?.groomInstagram ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    couple: { ...prev.couple, groomInstagram: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
                     </>
                   ) : isEmerald ? (
@@ -7430,9 +8277,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "countdown" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
-                      {(isJavanese || isRoyalGold || isRetro || isNavyElegant || isSoftMoca) && (
+                      {(isJavanese || isRoyalGold || isRetro || isNavyElegant || isSoftMoca || isProTemplate) && (
                         <div>
                           <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                             Tagline / Label Atas
@@ -7511,7 +8358,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "rundown" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -7656,7 +8503,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "story" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -7692,69 +8539,219 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                       </div>
 
                       {/* 3 Story Tabs Content */}
-                      <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-3">
+                      <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-4">
                         <label className="block text-xs font-bold text-zinc-800">
-                          Konten Tab Cerita
+                          {isProTemplate ? "Rangkaian Bab Cerita" : "Konten Tab Cerita"}
                         </label>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            1. Cerita: Bertemu
+                        {/* Chapter 1 */}
+                        <div className="space-y-2 pb-3 border-b border-zinc-100">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 1" : "1. Cerita: Bertemu"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyBertemu ??
-                              "Kami dipertemukan dalam sebuah kajian di kampus. Dari obrolan sederhana, tumbuh rasa saling percaya hingga kami memantapkan niat untuk menyempurnakan separuh agama."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyBertemu: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story1Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story1Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyBertemu ??
+                                "Kami dipertemukan dalam sebuah kajian di kampus. Dari obrolan sederhana, tumbuh rasa saling percaya hingga kami memantapkan niat untuk menyempurnakan separuh agama."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyBertemu: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            2. Cerita: Dekat
+                        {/* Chapter 2 */}
+                        <div className="space-y-2 pb-3 border-b border-zinc-100">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 2" : "2. Cerita: Dekat"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyDekat ??
-                              "Seiring berjalannya waktu dan restu kedua keluarga, kedekatan kami semakin bertumbuh dalam komitmen untuk saling melengkapi dan membimbing menuju ridha-Nya."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyDekat: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story2Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story2Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyDekat ??
+                                "Seiring berjalannya waktu dan restu kedua keluarga, kedekatan kami semakin bertumbuh dalam komitmen untuk saling melengkapi dan membimbing menuju ridha-Nya."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyDekat: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                            3. Cerita: Melamar
+                        {/* Chapter 3 */}
+                        <div className="space-y-2">
+                          <label className="block text-[11px] font-bold text-amber-800">
+                            {isProTemplate ? "Bab 3" : "3. Cerita: Melamar"}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={
-                              sectionData.story?.storyMelamar ??
-                              "Dengan memohon doa restu orang tua dan bimbingan Allah SWT, niat suci kami diikat dalam prosesi lamaran hangat yang menjadi awal langkah menuju pelaminan."
-                            }
-                            onChange={(e) =>
-                              setSectionData((prev: any) => ({
-                                ...prev,
-                                story: { ...prev.story, storyMelamar: e.target.value },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
-                          />
+                          {isProTemplate && (
+                            <div className="grid grid-cols-1 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Label Bab</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Phase ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Phase: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Tanggal</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Date ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Date: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Judul Cerita</label>
+                                <input
+                                  type="text"
+                                  value={sectionData.story?.story3Title ?? ""}
+                                  onChange={(e) =>
+                                    setSectionData((prev: any) => ({
+                                      ...prev,
+                                      story: { ...prev.story, story3Title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            {isProTemplate && <label className="block text-[10px] font-medium text-zinc-500 mb-0.5">Isi Cerita</label>}
+                            <textarea
+                              rows={3}
+                              value={
+                                sectionData.story?.storyMelamar ??
+                                "Dengan memohon doa restu orang tua dan bimbingan Allah SWT, niat suci kami diikat dalam prosesi lamaran hangat yang menjadi awal langkah menuju pelaminan."
+                              }
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  story: { ...prev.story, storyMelamar: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                            />
+                          </div>
                         </div>
                       </div>
                     </>
@@ -7805,7 +8802,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "gallery" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       {(isJavanese || isRetro || isNavya || isNavyElegant || isSoftMoca) && (
                         <div>
@@ -7862,37 +8859,6 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           />
                         </div>
                       )}
-
-                      {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isRetro) && (
-                      <div className="pt-2 border-t border-zinc-200">
-                        <label className="block text-xs font-bold text-zinc-800 mb-2">
-                          {isJavanese ? "Foto Kubah Lengkung (6 Foto)" : "Daftar Foto Galeri"}
-                        </label>
-                        <div className="space-y-2.5">
-                          {Array.from({ length: 6 }).map((_, idx) => (
-                            <div key={idx} className="flex items-center space-x-2">
-                              <span className="text-[11px] font-semibold text-zinc-500 w-12 shrink-0">
-                                Foto #{idx + 1}
-                              </span>
-                              <input
-                                type="text"
-                                placeholder={`/templates/wedding/gallery-${idx + 1}.jpg atau URL`}
-                                value={sectionData.gallery?.images?.[idx] ?? ""}
-                                onChange={(e) => {
-                                  const currentImages = [...(sectionData.gallery?.images || [])];
-                                  currentImages[idx] = e.target.value;
-                                  setSectionData((prev: any) => ({
-                                    ...prev,
-                                    gallery: { ...prev.gallery, images: currentImages },
-                                  }));
-                                }}
-                                className="flex-1 rounded border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      )}
                     </>
                   ) : (
                     <>
@@ -7930,6 +8896,101 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                       </div>
                     </>
                   )}
+
+                  {/* Universal Gallery Photo Uploader (Available for ALL Templates) */}
+                  <div className="pt-3 border-t border-zinc-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-800">
+                          Foto Galeri
+                        </label>
+                        <p className="text-[10px] text-zinc-500">
+                          {(sectionData.gallery?.images || []).filter((u: string) => u && u.trim()).length} foto ditambahkan
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => galleryAddInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f5a638] hover:bg-[#e59528] text-[#2a170e] text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+                      >
+                        <span>+</span>
+                        <span>Tambah Foto</span>
+                      </button>
+                      <input
+                        ref={galleryAddInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          handleAddGalleryFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
+
+                    {(sectionData.gallery?.images || []).length > 0 ? (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {(sectionData.gallery?.images || []).map((imgUrl: string, idx: number) => (
+                          <div
+                            key={idx}
+                            className="rounded-xl border border-zinc-200 bg-zinc-50 p-1.5 space-y-1.5"
+                          >
+                            <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-zinc-200 flex items-center justify-center">
+                              {imgUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={imgUrl}
+                                  alt={`Foto #${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span className="text-[10px] text-zinc-400">Kosong</span>
+                              )}
+                              <span className="absolute top-1 left-1 bg-black/65 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
+                                #{idx + 1}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <label className="flex-1 text-center py-1 px-1.5 rounded-md border border-zinc-300 bg-white hover:bg-zinc-100 text-[10px] font-semibold text-zinc-700 cursor-pointer transition-colors">
+                                Ganti
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    handleReplaceGalleryFile(idx, e.target.files?.[0] || null);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveGalleryImage(idx)}
+                                className="py-1 px-2 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-[10px] font-semibold text-red-700 cursor-pointer transition-colors"
+                                title="Hapus foto"
+                              >
+                                Hapus
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => galleryAddInputRef.current?.click()}
+                        className="w-full py-5 px-3 rounded-xl border-2 border-dashed border-zinc-300 hover:border-[#f5a638] bg-zinc-50/70 hover:bg-amber-50/40 text-center transition-colors cursor-pointer"
+                      >
+                        <p className="text-xs font-semibold text-zinc-700">
+                          Klik “+ Tambah Foto” untuk unggah gambar
+                        </p>
+                        <p className="text-[10px] text-zinc-400 mt-0.5">
+                          Mendukung pilih beberapa foto sekaligus (JPG, PNG, WEBP)
+                        </p>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -7938,9 +8999,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "rsvp" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
-                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca || isProTemplate) && (
                         <div>
                           <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                             Tagline / Label Atas
@@ -8106,7 +9167,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "voice-note" && sectionData.voiceNote && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -8217,7 +9278,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "wishes" && sectionData.wishes && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       {(isJavanese || isRetro) && (
                         <div>
@@ -8365,9 +9426,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "digital-gift" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
-                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca) && (
+                      {(isJavanese || isRetro || isNavyElegant || isSoftMoca || isProTemplate) && (
                         <div>
                           <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
                             Tagline / Label Atas
@@ -8426,7 +9487,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                       {/* Detail Rekening Penerima */}
                       <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
                         <label className="block text-xs font-bold text-zinc-800">
-                          Rekening Penerima Hadiah
+                          {isProTemplate ? "Rekening Penerima Hadiah #1" : "Rekening Penerima Hadiah"}
                         </label>
                         <div>
                           <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nama Bank</label>
@@ -8471,6 +9532,106 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           />
                         </div>
                       </div>
+
+                      {isProTemplate && (
+                        <>
+                          <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
+                            <label className="block text-xs font-bold text-zinc-800">
+                              Rekening Penerima Hadiah #2
+                            </label>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nama Bank</label>
+                              <input
+                                type="text"
+                                value={sectionData.gift?.bank2Name ?? "Bank Mandiri"}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, bank2Name: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Atas Nama</label>
+                              <input
+                                type="text"
+                                value={sectionData.gift?.bank2Holder ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, bank2Holder: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nomor Rekening</label>
+                              <input
+                                type="text"
+                                value={sectionData.gift?.bank2Account ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, bank2Account: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2.5">
+                            <label className="block text-xs font-bold text-zinc-800">
+                              Kirim Kado Fisik
+                            </label>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Nama Penerima</label>
+                              <input
+                                type="text"
+                                value={sectionData.gift?.recipientName ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, recipientName: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">No. Telepon / WA</label>
+                              <input
+                                type="text"
+                                value={sectionData.gift?.recipientPhone ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, recipientPhone: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-zinc-600 mb-1">Alamat Pengiriman</label>
+                              <textarea
+                                rows={2}
+                                value={sectionData.gift?.giftAddress ?? ""}
+                                onChange={(e) =>
+                                  setSectionData((prev: any) => ({
+                                    ...prev,
+                                    gift: { ...prev.gift, giftAddress: e.target.value },
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059] resize-none"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </>
                   ) : isEmerald ? (
                     <>
@@ -8776,7 +9937,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
               {/* ========================================================= */}
               {activeSection === "closing" && (
                 <div className="space-y-4 animate-fadeIn">
-                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca) ? (
+                  {(isJavanese || isRoyalGold || isLavicia || isSoftPastelFloral || isEnvelopeBurgundy || isRusticGarden || isRetro || isNavya || isVina || isNavyElegant || isEleganBrown || isSoftMoca || isProTemplate) ? (
                     <>
                       <div>
                         <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
@@ -8829,6 +9990,75 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                           className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
                         />
                       </div>
+
+                      {isProTemplate && (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Label Keluarga Besar
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.closing?.familyTitle ?? "Beserta Keluarga Besar"}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  closing: { ...prev.closing, familyTitle: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Nama Keluarga Besar
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.closing?.familyNames ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  closing: { ...prev.closing, familyNames: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Teks Footer Atas
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.closing?.footerSubtitle ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  closing: { ...prev.closing, footerSubtitle: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-zinc-800 mb-1.5">
+                              Teks Footer Bawah
+                            </label>
+                            <input
+                              type="text"
+                              value={sectionData.closing?.footerCredit ?? ""}
+                              onChange={(e) =>
+                                setSectionData((prev: any) => ({
+                                  ...prev,
+                                  closing: { ...prev.closing, footerCredit: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-[#c5a059]"
+                            />
+                          </div>
+                        </>
+                      )}
 
                       {/* Box Informasi Tambahan (Only for templates that render dresscode/notes/contact) */}
                       {(isJavanese || isLavicia || isNavya) && (
@@ -9076,11 +10306,36 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             </div>
 
             {/* Bottom Panel Actions */}
-            <div className="p-4 border-t border-zinc-100 bg-zinc-50 flex items-center justify-between pb-24 xl:pb-4">
+            <div className="p-4 border-t border-zinc-100 bg-zinc-50 flex items-center justify-between gap-2 pb-24 xl:pb-4">
               <span className="text-[11px] text-zinc-500">
                 Tersinkronisasi otomatis
               </span>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={undoCount === 0}
+                  title={
+                    undoCount > 0
+                      ? `Batalkan perubahan terakhir (${undoCount} riwayat)`
+                      : "Belum ada perubahan untuk dibatalkan"
+                  }
+                  className="inline-flex items-center gap-1.5 border border-zinc-300 bg-white hover:bg-zinc-100 disabled:opacity-40 disabled:hover:bg-white disabled:cursor-not-allowed text-zinc-800 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <svg
+                    className="w-3.5 h-3.5 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M9 14 4 9l5-5" />
+                    <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+                  </svg>
+                  <span>Undo</span>
+                </button>
                 {isEditingPublished && (
                   <button
                     type="button"
@@ -9203,6 +10458,7 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
             >
               <div
                 style={{
+                  position: "relative",
                   width: "100%",
                   height: previewScaledHeight ? `${previewScaledHeight}px` : "auto",
                   overflow: "hidden",
@@ -9211,6 +10467,9 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
                 <div
                   ref={previewContentRef}
                   style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
                     width: `${builderDesignWidth}px`,
                     transform: `scale(${previewScale})`,
                     transformOrigin: "top left",
@@ -9564,6 +10823,42 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           </div>
         );
       })()}
+      {/* ================================================================= */}
+      {/* 5. RESET TO DEFAULT CONFIRMATION MODAL                            */}
+      {/* ================================================================= */}
+      {showResetConfirmModal && (
+        <div
+          style={{ fontFamily: "'Poppins', sans-serif" }}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-[18px] max-w-[430px] w-full p-6 shadow-2xl border border-[#ece3d8] animate-fadeIn">
+            <h2 className="text-lg font-bold text-[#2a170e] leading-snug">
+              Reset ke setelan awal template?
+            </h2>
+            <p className="text-xs text-[#6d6055] leading-relaxed mt-2">
+              Semua perubahan teks, foto galeri, dan urutan blok akan dikembalikan ke
+              tampilan awal template seperti belum diubah. Anda masih bisa membatalkannya
+              dengan tombol <span className="font-semibold text-[#2a170e]">Undo</span>.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowResetConfirmModal(false)}
+                className="px-4 py-2 rounded-[10px] border border-[#c8beb1] bg-white hover:bg-zinc-50 text-xs font-semibold text-[#2a170e] transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="px-4 py-2 rounded-[10px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] transition-colors cursor-pointer"
+              >
+                Ya, Reset Template
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

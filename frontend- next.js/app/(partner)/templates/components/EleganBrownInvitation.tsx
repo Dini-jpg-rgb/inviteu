@@ -130,7 +130,7 @@ export function EleganBrownInvitation({
   };
 
   return (
-    <div className="w-full min-h-screen bg-[#e8e1d5] flex justify-center items-start overflow-x-hidden select-none">
+    <div className="w-full bg-white flex justify-center items-start overflow-hidden select-none">
       <EleganBrownMotionStyles />
 
       {/* Native Figma 585px x 8779.5px Canvas */}
