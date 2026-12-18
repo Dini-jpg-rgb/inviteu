@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { PartnerTemplateItem } from "../data";
 import { usePartner } from "@/context/PartnerContext";
 import {
@@ -295,7 +296,8 @@ export function TemplatePreviewModal({
   const colorPalette = getTemplateColorPalette(effectiveTemplate);
   const templateWidgets = getTemplateWidgets(effectiveTemplate);
 
-  const designWidth = hasDbElementorHtml
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "desktop">("mobile");
+  const baseDesignWidth = hasDbElementorHtml
     ? 390
     : isNavyElegant || isEleganBrown || isSoftMoca
     ? 585
@@ -304,6 +306,13 @@ export function TemplatePreviewModal({
     : isProTemplate
     ? 430
     : 390;
+
+  const designWidth =
+    previewDevice === "desktop"
+      ? Math.max(baseDesignWidth, 960)
+      : previewDevice === "tablet"
+      ? Math.max(baseDesignWidth, 720)
+      : baseDesignWidth;
   const screenRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.64);
@@ -407,13 +416,43 @@ export function TemplatePreviewModal({
       >
         {/* 1. MODAL HEADER */}
         <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[#ece3d8] flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg sm:text-[20px] font-bold text-[#2a170e] leading-tight">
-              {isEn ? "Template Preview" : "Preview Template"}
-            </h2>
-            <p className="text-xs text-zinc-500 font-normal mt-0.5">
-              {effectiveTemplate.name}
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="text-lg sm:text-[20px] font-bold text-[#2a170e] leading-tight">
+                {isEn ? "Template Preview" : "Preview Template"}
+              </h2>
+              <p className="text-xs text-zinc-500 font-normal mt-0.5">
+                {effectiveTemplate.name}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center rounded-[5px] border border-[#e3d7c8] bg-[#faf6f0] p-0.5">
+              {(
+                [
+                  { key: "desktop", label: "Desktop", icon: Monitor },
+                  { key: "tablet", label: "Tablet", icon: Tablet },
+                  { key: "mobile", label: "Mobile", icon: Smartphone },
+                ] as const
+              ).map(({ key, label, icon: Icon }) => {
+                const active = previewDevice === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPreviewDevice(key)}
+                    title={label}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#361e0f] text-white shadow-2xs"
+                        : "text-[#6d5d4e] hover:text-[#2a170e]"
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {onClose ? (
@@ -438,26 +477,43 @@ export function TemplatePreviewModal({
 
         {/* 2. MODAL BODY */}
         <div className="px-6 sm:px-7 py-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start max-h-[calc(92vh-130px)] overflow-y-auto">
-          {/* LEFT: Beige Box with Phone Mockup (7 cols) */}
-          <div className="md:col-span-7 bg-[#f3eee5] rounded-[4px] border border-[#e8dfd2] py-6 px-4 flex items-center justify-center">
-            {/* Phone Frame with Side Hardware Buttons (Matches Photo 2) */}
-            <div className="relative">
-              {/* Left Volume Buttons */}
-              <div className="absolute -left-[3px] top-[76px] w-[3px] h-7 bg-black rounded-l-sm" />
-              <div className="absolute -left-[3px] top-[112px] w-[3px] h-11 bg-black rounded-l-sm" />
-              <div className="absolute -left-[3px] top-[164px] w-[3px] h-11 bg-black rounded-l-sm" />
-              {/* Right Power Button */}
-              <div className="absolute -right-[3px] top-[120px] w-[3px] h-14 bg-black rounded-r-sm" />
-
-              {/* Outer Black Bezel */}
+          {/* LEFT: Beige Box with Responsive Device Mockup (7 cols) */}
+          <div className="md:col-span-7 bg-[#f3eee5] rounded-[4px] border border-[#e8dfd2] py-5 px-4 flex items-center justify-center min-h-[540px]">
+            <div className="relative w-full flex items-center justify-center">
+              {/* Outer Device Bezel */}
               <div
-                style={{ aspectRatio: "9 / 18.8" }}
-                className="relative w-[245px] sm:w-[270px] bg-black rounded-[38px] p-[9px] shadow-xl flex flex-col"
+                style={
+                  previewDevice === "mobile"
+                    ? { width: "270px", height: "548px" }
+                    : previewDevice === "tablet"
+                    ? { width: "420px", height: "548px" }
+                    : { width: "100%", height: "520px" }
+                }
+                className={
+                  previewDevice === "mobile"
+                    ? "relative bg-black rounded-[38px] p-[9px] shadow-xl flex flex-col shrink-0"
+                    : previewDevice === "tablet"
+                    ? "relative bg-[#1b1b1b] rounded-[24px] p-[10px] shadow-xl flex flex-col shrink-0 max-w-full"
+                    : "relative bg-[#1f1f1f] rounded-[12px] p-[6px] pt-[24px] shadow-xl flex flex-col w-full"
+                }
               >
-                {/* Inner Screen (Full bleed without top status bar, matching Photo 2) */}
+                {previewDevice === "desktop" && (
+                  <div className="absolute top-[7px] left-3 flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#27c93f]" />
+                  </div>
+                )}
+                {/* Inner Screen */}
                 <div
                   ref={screenRef}
-                  className={`relative w-full h-full rounded-[30px] overflow-hidden flex flex-col ${phoneScreenBg}`}
+                  className={`relative w-full h-full overflow-hidden flex flex-col ${phoneScreenBg} ${
+                    previewDevice === "mobile"
+                      ? "rounded-[30px]"
+                      : previewDevice === "tablet"
+                      ? "rounded-[16px]"
+                      : "rounded-[7px]"
+                  }`}
                 >
                   {loadingDetail ? (
                     <div className="flex-1 flex flex-col items-center justify-center gap-2.5 bg-[#faf7f2] px-4 text-center">
