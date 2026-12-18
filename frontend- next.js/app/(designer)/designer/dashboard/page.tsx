@@ -141,6 +141,10 @@ function MiniTooltip({
 export default function DesignerDashboardPage() {
   const { message } = AntdApp.useApp();
   const { templates, persistImportedTemplateToDb } = useDesignerTemplates();
+  const dbTemplates = useMemo(
+    () => templates.filter((t) => !t.isSampleTemplate),
+    [templates]
+  );
 
   const [period, setPeriod] = useState<PeriodKey>("30d");
   const [chartRange, setChartRange] = useState<ChartRangeKey>("7d");
@@ -198,7 +202,7 @@ export default function DesignerDashboardPage() {
     let tier3 = 0;
     let videoGreetingSupported = 0;
 
-    templates.forEach((t) => {
+    dbTemplates.forEach((t) => {
       const st = normalizeDesignerStatus(t.status);
       if (st === "approved") approved++;
       else if (st === "in_review") inReview++;
@@ -213,7 +217,7 @@ export default function DesignerDashboardPage() {
       if (t.supportVideoGreeting) videoGreetingSupported++;
     });
 
-    const total = templates.length;
+    const total = dbTemplates.length;
     return {
       total,
       approved,
@@ -228,7 +232,7 @@ export default function DesignerDashboardPage() {
       videoGreetingSupported,
       activityInPeriod: total,
     };
-  }, [analytics, templates]);
+  }, [analytics, dbTemplates]);
 
   const statusChartData = useMemo(() => {
     const source = analytics?.status_breakdown || [
@@ -265,16 +269,16 @@ export default function DesignerDashboardPage() {
 
   const rejectedTemplates = useMemo(
     () =>
-      templates.filter(
+      dbTemplates.filter(
         (t) =>
           normalizeDesignerStatus(t.status) === "rejected" ||
           Boolean(t.rejection_note)
       ),
-    [templates]
+    [dbTemplates]
   );
 
   const queueTemplates = useMemo(() => {
-    const prioritized = [...templates].sort((a, b) => {
+    const prioritized = [...dbTemplates].sort((a, b) => {
       const rank = (t: LocalDesignerTemplate) => {
         const s = normalizeDesignerStatus(t.status);
         if (s === "rejected" || Boolean(t.rejection_note)) return 0;
@@ -289,7 +293,7 @@ export default function DesignerDashboardPage() {
       return bTime - aTime;
     });
     return prioritized.slice(0, 5);
-  }, [templates]);
+  }, [dbTemplates]);
 
   const todayFormatted = useMemo(() => {
     return new Date().toLocaleDateString("id-ID", {

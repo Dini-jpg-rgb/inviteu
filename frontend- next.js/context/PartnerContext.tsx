@@ -114,6 +114,7 @@ export interface PartnerInvitation {
   slug?: string;
   template?: string;
   templateSlug?: string;
+  backendTemplateId?: number;
   templateTier?: "basic" | "medium" | "pro";
   cover?: string;
   eventDate: string;
@@ -423,6 +424,7 @@ function mapBackendInvitationToUi(item: BackendInvitationItem): PartnerInvitatio
     slug: item.slug,
     template: item.template?.name || "Template InviteU",
     templateSlug: item.template?.slug,
+    backendTemplateId: item.template?.id,
     templateTier,
     cover: resolveCoverBySlug(item.template?.slug || item.template?.name),
     eventDate: formatShortDateId(item.event?.date) || formatShortDateId(item.created_at),
@@ -1146,6 +1148,7 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
         slug,
         template: inv.template || existingCurrent?.template || "Elegan Brown",
         templateSlug: inv.templateSlug || existingCurrent?.templateSlug || "elegan-brown",
+        backendTemplateId: inv.backendTemplateId ?? existingCurrent?.backendTemplateId,
         templateTier: inv.templateTier || existingCurrent?.templateTier || "basic",
         cover:
           inv.cover || existingCurrent?.cover || "/templates/elegan_brown/thumbnail.png",
@@ -1213,7 +1216,10 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
               if (templatesLoaded.length > 0 && backendTemplatesRef.current.length === 0) {
                 backendTemplatesRef.current = templatesLoaded;
               }
-              const tplId = resolveBackendTemplateId(merged.templateSlug, merged.template);
+              const tplId =
+                merged.backendTemplateId && merged.backendTemplateId > 0
+                  ? merged.backendTemplateId
+                  : resolveBackendTemplateId(merged.templateSlug, merged.template);
               if (tplId) {
                 const created = await createInvitationApi({
                   title: cleanTitle,

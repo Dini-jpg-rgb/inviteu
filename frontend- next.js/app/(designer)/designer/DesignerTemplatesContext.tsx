@@ -165,6 +165,7 @@ export interface LocalDesignerTemplate {
   colorPalette?: BackendTemplateColorPalette;
   sectionsCount?: number;
   backendDetailLoaded?: boolean;
+  isSampleTemplate?: boolean;
 }
 
 export interface PersistImportedTemplateInput {
@@ -383,7 +384,7 @@ function mapPartnerTemplateToDesigner(
     color: item.color || "",
     price: "0",
     themeCategory: item.style || "Elegant",
-    status: initialStatus,
+    status: "approved",
     packageTier: tierLabel,
     themeId: item.themeSlug,
     themeConfig: {
@@ -394,7 +395,7 @@ function mapPartnerTemplateToDesigner(
         background: "#FAF8F5",
       },
     },
-    rejection_note: initialRejectionNote,
+    rejection_note: null,
     primaryColor: item.dotColor || "#3D2516",
     secondaryColor: "#F5A638",
     thumbnail: item.thumbnail,
@@ -408,16 +409,22 @@ function mapPartnerTemplateToDesigner(
       item.dotColor,
       item.thumbnail
     ),
+    backendDetailLoaded: true,
+    isSampleTemplate: true,
   };
 }
 
 let cachedPartnerTemplates: LocalDesignerTemplate[] | null = null;
 
-function getMappedPartnerTemplates(): LocalDesignerTemplate[] {
+export function getSampleDesignerTemplates(): LocalDesignerTemplate[] {
   if (!cachedPartnerTemplates) {
     cachedPartnerTemplates = PARTNER_TEMPLATES.map(mapPartnerTemplateToDesigner);
   }
   return cachedPartnerTemplates;
+}
+
+function getMappedPartnerTemplates(): LocalDesignerTemplate[] {
+  return getSampleDesignerTemplates();
 }
 
 function normalizeLoadedTemplate(template: LocalDesignerTemplate): LocalDesignerTemplate {
@@ -880,16 +887,45 @@ export function mapBackendDetailToDesigner(
   };
 }
 
-// Single source of truth fetch from backend Golang (PostgreSQL) — tanpa data seeder/localStorage!
+// Gabungkan template dari backend Golang (PostgreSQL) + template sample bawaan sementara (tanpa duplikat)
+function mergeDbWithSampleTemplates(
+  dbItems: LocalDesignerTemplate[]
+): LocalDesignerTemplate[] {
+  const seenSlugs = new Set<string>();
+  const seenNames = new Set<string>();
+  const result: LocalDesignerTemplate[] = [];
+
+  for (const item of dbItems) {
+    const s = String(item.slug || "").trim().toLowerCase();
+    const n = String(item.name || "").trim().toLowerCase();
+    if (s) seenSlugs.add(s);
+    if (n) seenNames.add(n);
+    result.push(item);
+  }
+
+  for (const sample of getSampleDesignerTemplates()) {
+    const s = String(sample.slug || sample.partnerSourceId || "").trim().toLowerCase();
+    const n = String(sample.name || "").trim().toLowerCase();
+    if ((s && seenSlugs.has(s)) || (n && seenNames.has(n))) continue;
+    if (s) seenSlugs.add(s);
+    if (n) seenNames.add(n);
+    result.push(sample);
+  }
+
+  return result;
+}
+
 async function fetchBackendTemplatesFromApi(): Promise<LocalDesignerTemplate[]> {
   if (typeof window === "undefined") return [];
   const remoteRows = await fetchAllManageTemplates();
   const previousLoaded = inMemoryTemplatesCache || [];
 
-  return remoteRows.map((row) => {
+  const dbMapped = remoteRows.map((row) => {
     const existingLoaded = previousLoaded.find((item) => item.id === row.id);
     return mapBackendTemplateToDesigner(row, existingLoaded);
   });
+
+  return mergeDbWithSampleTemplates(dbMapped);
 }
 
 // Runtime module-level singleton cache (survives route transitions with zero re-reads)
@@ -915,7 +951,7 @@ async function hydrateTemplatesOnce(force = false): Promise<LocalDesignerTemplat
         subtitle: err instanceof ApiError ? err.message : undefined,
         variant: "danger",
       });
-      resolved = [];
+      resolved = getSampleDesignerTemplates();
     }
 
     inMemoryTemplatesCache = resolved;
@@ -990,6 +1026,10 @@ export function DesignerTemplatesProvider({
 
   const loadTemplateDetail = useCallback(
     async (id: number): Promise<LocalDesignerTemplate | null> => {
+      const sampleMatch = getSampleDesignerTemplates().find((s) => s.id === id);
+      if (sampleMatch) {
+        return sampleMatch;
+      }
       try {
         const detail = await fetchManageTemplateById(id);
         const mapped = mapBackendDetailToDesigner(detail);

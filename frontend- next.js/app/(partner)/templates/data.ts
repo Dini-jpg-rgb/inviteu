@@ -15,6 +15,9 @@ export interface PartnerTemplateItem {
   tierBadge?: string;
   designerTemplateId?: number;
   designerSlug?: string;
+  colorPalette?: string[];
+  detectedWidgets?: string[];
+  supportVideoGreeting?: boolean;
 }
 
 export const PARTNER_TEMPLATES: PartnerTemplateItem[] = [

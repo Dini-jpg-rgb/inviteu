@@ -204,7 +204,11 @@ export default function InvitationsPage() {
                   const hadirCount = getRealHadirCount(inv);
                   const builderHref = `/templates/builder?theme=${encodeURIComponent(
                     inv.templateSlug || "elegan-brown"
-                  )}&id=${encodeURIComponent(inv.id)}`;
+                  )}&id=${encodeURIComponent(inv.id)}${
+                    inv.backendTemplateId
+                      ? `&templateId=${encodeURIComponent(String(inv.backendTemplateId))}`
+                      : ""
+                  }`;
 
                   return (
                     <tr
