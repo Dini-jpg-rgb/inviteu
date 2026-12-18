@@ -164,8 +164,16 @@ export default function InvitationManageGuestsPage() {
       .replace(/^-|-$/g, "") ||
     inv.id;
 
-  const mainInviteUrl = `inviteu.com/inv/${invSlug}`;
-  const fullMainInviteUrl = `https://${mainInviteUrl}`;
+  const appOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
+          /\/+$/,
+          ""
+        );
+  const displayHost = appOrigin.replace(/^https?:\/\//, "");
+  const mainInviteUrl = `${displayHost}/inv/${invSlug}`;
+  const fullMainInviteUrl = `${appOrigin}/inv/${invSlug}`;
 
   const guestLinks = inv.guestLinks || [];
   const rsvpEntries = backendRsvps !== null ? backendRsvps : inv.rsvpEntries || [];
@@ -185,7 +193,9 @@ export default function InvitationManageGuestsPage() {
     label = isEn ? "Invitation URL copied" : "URL invitation berhasil disalin"
   ) => {
     const cleanDisplay = text.replace(/^https?:\/\//, "");
-    const toCopy = text.startsWith("http") ? text : `https://${text}`;
+    const toCopy = /^https?:\/\//i.test(text)
+      ? text
+      : `${appOrigin.startsWith("http://") ? "http://" : "https://"}${text}`;
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(toCopy).catch(() => {});
     }
@@ -281,7 +291,7 @@ export default function InvitationManageGuestsPage() {
     const finalSlug = syncRes.slug || clean;
     const updatedLinks = guestLinks.map((lnk) => {
       const param = encodeURIComponent(lnk.guestName).replace(/%20/g, "+");
-      return { ...lnk, url: `inviteu.com/inv/${finalSlug}?to=${param}` };
+      return { ...lnk, url: `${displayHost}/inv/${finalSlug}?to=${param}` };
     });
     updateInvitation(inv.id, { slug: finalSlug, guestLinks: updatedLinks });
     setIsEditingSlug(false);
@@ -289,7 +299,7 @@ export default function InvitationManageGuestsPage() {
       isEn
         ? "Invitation link slug updated"
         : "Slug link undangan berhasil diperbarui",
-      `inviteu.com/inv/${finalSlug}`,
+      `${displayHost}/inv/${finalSlug}`,
       "success"
     );
   };
@@ -563,14 +573,29 @@ export default function InvitationManageGuestsPage() {
             </button>
           </div>
 
-          <Link
-            href={`/templates/${encodeURIComponent(
-              inv.templateSlug || "elegan-brown"
-            )}`}
-            className="px-4 py-2 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors"
-          >
-            {isEn ? "View invitation" : "Lihat undangan"}
-          </Link>
+          {inv.status === "Published" ? (
+            <a
+              href={`/inv/${encodeURIComponent(invSlug)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors"
+            >
+              {isEn ? "View invitation" : "Lihat undangan"}
+            </a>
+          ) : (
+            <Link
+              href={`/templates/builder?theme=${encodeURIComponent(
+                inv.templateSlug || "elegan-brown"
+              )}&id=${encodeURIComponent(inv.id)}${
+                inv.backendTemplateId
+                  ? `&templateId=${encodeURIComponent(String(inv.backendTemplateId))}`
+                  : ""
+              }`}
+              className="px-4 py-2 rounded-[4px] border border-[#3b2111] bg-white hover:bg-[#faf6f0] text-[#24140b] text-xs font-bold transition-colors"
+            >
+              {isEn ? "Continue editing" : "Lanjutkan edit"}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() =>

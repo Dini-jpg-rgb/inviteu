@@ -2,18 +2,21 @@
 
 import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { PartnerTemplateItem } from "./data";
+import { PARTNER_TEMPLATES, PartnerTemplateItem } from "./data";
 import { usePartner } from "@/context/PartnerContext";
 import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import { ApiError } from "@/lib/api-client";
 import {
+  isProTemplateSlug,
+  PRO_TEMPLATE_META,
+  ProCoverCardPreview,
+} from "./components/ProTemplateRenderer";
+import {
   fetchPublicTemplates,
   fetchTemplateStyles,
   mapBackendTemplateToPartnerItem,
-  partnerTierToBackendTier,
 } from "@/lib/templates-api";
 
 const TIER_LEVELS: Record<string, number> = {
@@ -63,14 +66,9 @@ function TemplatesContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [prevTierParam, setPrevTierParam] = useState(tierParam);
   const [previewTemplate, setPreviewTemplate] = useState<PartnerTemplateItem | null>(null);
-  const [catalogTemplates, setCatalogTemplates] = useState<PartnerTemplateItem[]>([]);
-  const [availableThemes, setAvailableThemes] = useState<string[]>([]);
-  const [totalTemplates, setTotalTemplates] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const queryKey = `${currentPage}|${debouncedSearch}|${selectedTier}|${selectedTheme}`;
-  const [loadedQueryKey, setLoadedQueryKey] = useState("");
-  const isLoadingTemplates = loadedQueryKey !== queryKey;
+  const [dbTemplates, setDbTemplates] = useState<PartnerTemplateItem[]>([]);
+  const [backendThemes, setBackendThemes] = useState<string[]>([]);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
 
   if (tierParam !== prevTierParam) {
     setPrevTierParam(tierParam);
@@ -89,16 +87,9 @@ function TemplatesContent() {
   }
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  useEffect(() => {
     const controller = new AbortController();
     fetchTemplateStyles(undefined, controller.signal)
-      .then((styles) => setAvailableThemes(styles))
+      .then((styles) => setBackendThemes(styles))
       .catch(() => {
         // Style filter tetap berfungsi dengan opsi default saat endpoint tidak terjangkau
       });
@@ -111,47 +102,105 @@ function TemplatesContent() {
 
     fetchPublicTemplates(
       {
-        page: currentPage,
-        limit: ITEMS_PER_PAGE,
-        q: debouncedSearch || undefined,
-        tier: partnerTierToBackendTier(selectedTier),
-        style: selectedTheme !== "semua" ? selectedTheme : undefined,
+        page: 1,
+        limit: 50,
       },
       controller.signal
     )
       .then((res) => {
         if (!active) return;
         const mapped = res.templates.map(mapBackendTemplateToPartnerItem);
-        setCatalogTemplates(mapped);
-        setTotalTemplates(res.pagination.total);
-        setTotalPages(Math.max(1, res.pagination.total_pages || 1));
+        setDbTemplates(mapped);
       })
       .catch((err) => {
         if (!active || controller.signal.aborted) return;
-        setCatalogTemplates([]);
-        setTotalTemplates(0);
-        setTotalPages(1);
+        setDbTemplates([]);
         showAppToast({
           title: isEn
-            ? "Failed to load template catalog"
-            : "Gagal memuat katalog template",
+            ? "Failed to load database templates"
+            : "Gagal memuat template dari database",
           subtitle: err instanceof ApiError ? err.message : undefined,
-          variant: "danger",
+          variant: "warning",
         });
       })
       .finally(() => {
-        if (active) setLoadedQueryKey(queryKey);
+        if (active) setIsLoadingTemplates(false);
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [currentPage, debouncedSearch, selectedTier, selectedTheme, isEn, queryKey]);
+  }, [isEn]);
 
-  const filteredTemplates = catalogTemplates;
+  // Gabungkan template dari PostgreSQL (prioritas utama) + sample bawaan PARTNER_TEMPLATES (tanpa duplikat)
+  const allCatalogTemplates = useMemo<PartnerTemplateItem[]>(() => {
+    const seenSlugs = new Set<string>();
+    const seenNames = new Set<string>();
+    const merged: PartnerTemplateItem[] = [];
+
+    for (const tpl of dbTemplates) {
+      const s = (tpl.slug || "").trim().toLowerCase();
+      const n = (tpl.name || "").trim().toLowerCase();
+      if (s) seenSlugs.add(s);
+      if (n) seenNames.add(n);
+      merged.push(tpl);
+    }
+
+    for (const sample of PARTNER_TEMPLATES) {
+      const s = (sample.slug || sample.id || "").trim().toLowerCase();
+      const n = (sample.name || "").trim().toLowerCase();
+      if ((s && seenSlugs.has(s)) || (n && seenNames.has(n))) continue;
+      if (s) seenSlugs.add(s);
+      if (n) seenNames.add(n);
+      merged.push(sample);
+    }
+
+    return merged;
+  }, [dbTemplates]);
+
+  const availableThemes = useMemo(() => {
+    const set = new Set<string>();
+    backendThemes.forEach((s) => {
+      if (s?.trim()) set.add(s.trim());
+    });
+    allCatalogTemplates.forEach((t) => {
+      if (t.style?.trim()) set.add(t.style.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [backendThemes, allCatalogTemplates]);
+
+  const filteredTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allCatalogTemplates.filter((tpl) => {
+      if (selectedTier !== "semua") {
+        const tplTier = (tpl.tier || "basic").toLowerCase();
+        if (selectedTier === "pro") {
+          if (tplTier !== "pro" && tplTier !== "premium") return false;
+        } else if (tplTier !== selectedTier) {
+          return false;
+        }
+      }
+      if (selectedTheme !== "semua") {
+        if ((tpl.style || "").trim().toLowerCase() !== selectedTheme.toLowerCase()) {
+          return false;
+        }
+      }
+      if (q) {
+        const haystack = `${tpl.name} ${tpl.fullName} ${tpl.style} ${tpl.category} ${tpl.color} ${tpl.description}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allCatalogTemplates, searchQuery, selectedTier, selectedTheme]);
+
+  const totalTemplates = filteredTemplates.length;
+  const totalPages = Math.max(1, Math.ceil(totalTemplates / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedTemplates = catalogTemplates;
+  const paginatedTemplates = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredTemplates.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredTemplates, safePage]);
 
   const startRange =
     totalTemplates === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
@@ -425,13 +474,43 @@ function TemplatesContent() {
                       </div>
                     )}
                     {/* Layer 1: Blurred & Dimmed Background Using the Template's Own Design */}
-                    <Image
-                      src={tpl.thumbnail}
-                      alt=""
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      className="object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85] transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
-                    />
+                    {isProTemplateSlug(tpl.slug) ? (
+                      <>
+                        <div
+                          className="absolute inset-0 pointer-events-none select-none"
+                          style={{
+                            background: `linear-gradient(135deg, ${PRO_TEMPLATE_META[tpl.slug].palette[2]} 0%, ${PRO_TEMPLATE_META[tpl.slug].palette[1]} 100%)`,
+                          }}
+                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                          alt=""
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (!img.dataset.fallbackApplied) {
+                              img.dataset.fallbackApplied = "true";
+                              img.src = "/templates/wedding/couple-main.jpg";
+                            }
+                          }}
+                          className="absolute inset-0 w-full h-full object-cover scale-115 blur-[4px] opacity-40 mix-blend-luminosity transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
+                        />
+                      </>
+                    ) : (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                        alt=""
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.fallbackApplied) {
+                            img.dataset.fallbackApplied = "true";
+                            img.src = "/templates/wedding/couple-main.jpg";
+                          }
+                        }}
+                        className="absolute inset-0 w-full h-full object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85] transition-transform duration-500 group-hover:scale-120 pointer-events-none select-none"
+                      />
+                    )}
                     <div className="absolute inset-0 bg-black/25 pointer-events-none" />
 
                     {/* Layer 2: Centered Smartphone Mockup Displaying Full Crisp Template Cover */}
@@ -447,13 +526,23 @@ function TemplatesContent() {
                       <div className="w-full h-full bg-black rounded-[18px] p-[4px] shadow-[0_10px_24px_rgba(0,0,0,0.45)] flex flex-col">
                         {/* Inner Phone Screen */}
                         <div className="relative w-full h-full rounded-[14px] overflow-hidden bg-white">
-                          <Image
-                            src={tpl.thumbnail}
-                            alt={tpl.name}
-                            fill
-                            sizes="(max-width: 640px) 45vw, 15vw"
-                            className="object-cover object-top"
-                          />
+                          {isProTemplateSlug(tpl.slug) ? (
+                            <ProCoverCardPreview themeSlug={tpl.slug} />
+                          ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={tpl.thumbnail || "/templates/wedding/couple-main.jpg"}
+                              alt={tpl.name}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fallbackApplied) {
+                                  img.dataset.fallbackApplied = "true";
+                                  img.src = "/templates/wedding/couple-main.jpg";
+                                }
+                              }}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          )}
                         </div>
                       </div>
                     </div>
@@ -510,7 +599,19 @@ function TemplatesContent() {
                   </button>
                 ) : canEdit ? (
                   <Link
-                    href={`/templates/builder?theme=${tpl.themeSlug}`}
+                    href={
+                      (() => {
+                        const rawNumericId =
+                          tpl.designerTemplateId ??
+                          (/^\d+$/.test(String(tpl.id)) ? Number(tpl.id) : null);
+                        const params = new URLSearchParams();
+                        params.set("theme", tpl.themeSlug);
+                        if (rawNumericId && Number.isInteger(rawNumericId) && rawNumericId > 0) {
+                          params.set("templateId", String(rawNumericId));
+                        }
+                        return `/templates/builder?${params.toString()}`;
+                      })()
+                    }
                     className="py-2 px-2 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-semibold text-[#2a170e] text-center transition-colors block"
                   >
                     {isEn ? "Use" : "Gunakan"}

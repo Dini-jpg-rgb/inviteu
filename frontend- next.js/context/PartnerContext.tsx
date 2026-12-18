@@ -114,6 +114,7 @@ export interface PartnerInvitation {
   slug?: string;
   template?: string;
   templateSlug?: string;
+  backendTemplateId?: number;
   templateTier?: "basic" | "medium" | "pro";
   cover?: string;
   eventDate: string;
@@ -423,6 +424,7 @@ function mapBackendInvitationToUi(item: BackendInvitationItem): PartnerInvitatio
     slug: item.slug,
     template: item.template?.name || "Template InviteU",
     templateSlug: item.template?.slug,
+    backendTemplateId: item.template?.id,
     templateTier,
     cover: resolveCoverBySlug(item.template?.slug || item.template?.name),
     eventDate: formatShortDateId(item.event?.date) || formatShortDateId(item.created_at),
@@ -817,21 +819,20 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
         throw new Error("ID undangan backend tidak valid untuk pembelian add-on.");
       }
 
-      const targetAddon =
-        (explicitAddonId
-          ? backendAddons.find((a) => a.id === explicitAddonId)
-          : undefined) ||
-        backendAddons.find(
-          (a) =>
-            a.slug.toLowerCase().includes("video") ||
-            a.name.toLowerCase().includes("video")
-        );
+      const targetAddonId =
+        explicitAddonId && explicitAddonId > 0
+          ? explicitAddonId
+          : backendAddons.find(
+              (a) =>
+                a.slug.toLowerCase().includes("video") ||
+                a.name.toLowerCase().includes("video")
+            )?.id;
 
-      if (!targetAddon) {
-        throw new Error("Add-on Video Greeting tidak ditemukan di server.");
+      if (!targetAddonId) {
+        throw new Error("Add-on tidak ditemukan di server.");
       }
 
-      const order = await createAddonOrderApi(numericInvId, targetAddon.id);
+      const order = await createAddonOrderApi(numericInvId, targetAddonId);
       const payment = await createOrderPaymentApi(order.id);
       await refreshPartnerData();
 
@@ -1122,11 +1123,9 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
 
       const cleanTitle = inv.title.trim() || "Undangan Baru";
       const fallbackId = inv.id || `inv-${Date.now()}`;
-      const existingCurrent = invitations.find(
-        (item) =>
-          (inv.id && item.id === inv.id) ||
-          item.title.toLowerCase() === cleanTitle.toLowerCase()
-      );
+      const existingCurrent = inv.id
+        ? invitations.find((item) => item.id === inv.id)
+        : undefined;
       const resolvedId = existingCurrent?.id || fallbackId;
       const slug =
         existingCurrent?.slug ||
@@ -1146,6 +1145,7 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
         slug,
         template: inv.template || existingCurrent?.template || "Elegan Brown",
         templateSlug: inv.templateSlug || existingCurrent?.templateSlug || "elegan-brown",
+        backendTemplateId: inv.backendTemplateId ?? existingCurrent?.backendTemplateId,
         templateTier: inv.templateTier || existingCurrent?.templateTier || "basic",
         cover:
           inv.cover || existingCurrent?.cover || "/templates/elegan_brown/thumbnail.png",
@@ -1183,11 +1183,7 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
       };
 
       setInvitations((prev) => {
-        const idx = prev.findIndex(
-          (item) =>
-            item.id === resolvedId ||
-            item.title.toLowerCase() === cleanTitle.toLowerCase()
-        );
+        const idx = prev.findIndex((item) => item.id === resolvedId);
         return idx >= 0
           ? prev.map((item, i) => (i === idx ? { ...item, ...merged } : item))
           : [merged, ...prev];
@@ -1213,12 +1209,14 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
               if (templatesLoaded.length > 0 && backendTemplatesRef.current.length === 0) {
                 backendTemplatesRef.current = templatesLoaded;
               }
-              const tplId = resolveBackendTemplateId(merged.templateSlug, merged.template);
+              const tplId =
+                merged.backendTemplateId && merged.backendTemplateId > 0
+                  ? merged.backendTemplateId
+                  : resolveBackendTemplateId(merged.templateSlug, merged.template);
               if (tplId) {
                 const created = await createInvitationApi({
                   title: cleanTitle,
                   template_id: tplId,
-                  slug: merged.slug,
                   event: {
                     name: cleanTitle,
                     date: merged.eventIsoDate || parseToIsoDate(undefined, merged.eventDate),

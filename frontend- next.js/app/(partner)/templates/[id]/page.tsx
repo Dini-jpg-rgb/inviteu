@@ -40,9 +40,12 @@ export default function PartnerTemplateDetailPage() {
           (item) => item.slug === slug || String(item.id) === slug
         );
         if (active && matched) {
-          setTemplate(mapBackendTemplateToPartnerItem(matched));
-        } else if (active && listRes.templates.length > 0 && !getPartnerTemplateBySlug(slug)) {
-          setTemplate(mapBackendTemplateToPartnerItem(listRes.templates[0]));
+          try {
+            const fullDetail = await fetchPublicTemplateById(matched.id, controller.signal);
+            if (active) setTemplate(mapBackendTemplateToPartnerItem(fullDetail));
+          } catch {
+            if (active) setTemplate(mapBackendTemplateToPartnerItem(matched));
+          }
         }
       } catch (err) {
         if (controller.signal.aborted) return;

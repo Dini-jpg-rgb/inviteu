@@ -216,6 +216,28 @@ func SetupRouter(
 			handlers.UpdateInvitationContent(pool),
 		)
 		api.GET(
+			"/invitations/:id/builder-state",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.GetInvitationBuilderState(pool),
+		)
+		api.PUT(
+			"/invitations/:id/builder-state",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.UpdateInvitationBuilderState(pool),
+		)
+		api.POST(
+			"/invitations/:invitation_id/local-media",
+			middleware.AuthRequired(pool, jwtSecret),
+			middleware.RequireRole("partner"),
+			handlers.UploadInvitationLocalMedia(pool),
+		)
+		api.GET(
+			"/invitations/:id/local-media/:file_id",
+			handlers.ServeInvitationLocalMedia(pool),
+		)
+		api.GET(
 			"/invitations/:id/preview",
 			middleware.AuthRequired(pool, jwtSecret),
 			middleware.RequireRole("partner"),

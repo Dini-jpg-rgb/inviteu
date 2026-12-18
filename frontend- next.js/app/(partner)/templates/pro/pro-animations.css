@@ -1,0 +1,710 @@
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ==================== LIVELY & DYNAMIC WEDDING ASSET ANIMATIONS ==================== */
+
+/* Kupu-kupu terbang aktif & kepakan sayap */
+@keyframes butterflyFlight {
+  0% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1, 1);
+  }
+  15% {
+    transform: translate(8px, -14px) rotate(12deg) scale(0.65, 1.15);
+  }
+  30% {
+    transform: translate(16px, -22px) rotate(-8deg) scale(1.15, 0.75);
+  }
+  45% {
+    transform: translate(6px, -12px) rotate(-14deg) scale(0.7, 1.12);
+  }
+  60% {
+    transform: translate(-8px, 6px) rotate(10deg) scale(1.1, 0.85);
+  }
+  75% {
+    transform: translate(-12px, -8px) rotate(-6deg) scale(0.75, 1.1);
+  }
+  90% {
+    transform: translate(-4px, -2px) rotate(4deg) scale(1.08, 0.92);
+  }
+  100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1, 1);
+  }
+}
+
+/* Kupu-kupu arah berlawanan (terbalik) */
+@keyframes butterflyFlightMirrored {
+  0% {
+    transform: translate(0px, 0px) rotate(0deg) scale(-1, 1);
+  }
+  15% {
+    transform: translate(-8px, -14px) rotate(-12deg) scale(-0.65, 1.15);
+  }
+  30% {
+    transform: translate(-16px, -22px) rotate(8deg) scale(-1.15, 0.75);
+  }
+  45% {
+    transform: translate(-6px, -12px) rotate(14deg) scale(-0.7, 1.12);
+  }
+  60% {
+    transform: translate(8px, 6px) rotate(-10deg) scale(-1.1, 0.85);
+  }
+  75% {
+    transform: translate(12px, -8px) rotate(6deg) scale(-0.75, 1.1);
+  }
+  90% {
+    transform: translate(4px, -2px) rotate(-4deg) scale(-1.08, 0.92);
+  }
+  100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(-1, 1);
+  }
+}
+
+/* Bunga melambai dinamis terpaan angin taman (Pojok Kanan Atas) */
+@keyframes flowerSwayRight {
+  0% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+    transform-origin: top right;
+  }
+  25% {
+    transform: rotate(9deg) translateY(-8px) scale(1.04);
+    transform-origin: top right;
+  }
+  50% {
+    transform: rotate(-4deg) translateY(4px) scale(0.97);
+    transform-origin: top right;
+  }
+  75% {
+    transform: rotate(-10deg) translateY(-6px) scale(1.03);
+    transform-origin: top right;
+  }
+  100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+    transform-origin: top right;
+  }
+}
+
+/* Bunga melambai dinamis terpaan angin taman (Pojok Kiri Bawah) */
+@keyframes flowerSwayLeft {
+  0% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+    transform-origin: bottom left;
+  }
+  25% {
+    transform: rotate(-10deg) translateY(-8px) scale(1.04);
+    transform-origin: bottom left;
+  }
+  50% {
+    transform: rotate(4deg) translateY(4px) scale(0.97);
+    transform-origin: bottom left;
+  }
+  75% {
+    transform: rotate(9deg) translateY(-6px) scale(1.03);
+    transform-origin: bottom left;
+  }
+  100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+    transform-origin: bottom left;
+  }
+}
+
+/* Bunga menempel pada bingkai foto - bergoyang anggun dari tangkai yang menempel */
+@keyframes flowerFrameSwayLeft {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+  }
+  25% {
+    transform: rotate(-7deg) translateY(-3px) scale(1.02);
+  }
+  50% {
+    transform: rotate(3deg) translateY(1px) scale(0.99);
+  }
+  75% {
+    transform: rotate(-5deg) translateY(-2px) scale(1.01);
+  }
+}
+
+@keyframes flowerFrameSwayRight {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+  }
+  25% {
+    transform: rotate(7deg) translateY(-3px) scale(1.02);
+  }
+  50% {
+    transform: rotate(-3deg) translateY(1px) scale(0.99);
+  }
+  75% {
+    transform: rotate(5deg) translateY(-2px) scale(1.01);
+  }
+}
+
+/* Ornamen pohon header bernapas lembut tanpa terpotong kotak atau miring */
+@keyframes treeBreeze {
+  0%, 100% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(1.015) translateY(-2px);
+  }
+}
+
+/* Floating objek melayang aktif */
+@keyframes livelyFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-14px) rotate(5deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  75% {
+    transform: translateY(-18px) rotate(-6deg);
+  }
+}
+
+@keyframes discRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    height: 12px;
+  }
+  50% {
+    height: 48px;
+  }
+}
+
+@keyframes bounceSlow {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+/* ==================== CRIMSON BUTTERFLY DYNAMIC ANIMATIONS ==================== */
+
+/* Kepakan sayap 3D realistis (inward compression, tidak pernah terpotong) */
+@keyframes butterflyWingFlap {
+  0%, 100% {
+    transform: scaleX(1) scaleY(1) rotate(0deg);
+  }
+  25% {
+    transform: scaleX(0.55) scaleY(1.04) rotate(2deg);
+  }
+  50% {
+    transform: scaleX(0.95) scaleY(0.98) rotate(-1deg);
+  }
+  75% {
+    transform: scaleX(0.48) scaleY(1.06) rotate(3deg);
+  }
+}
+
+/* Terbang melayang lembut di tempat (Hovering Float) - Dijamin aman tanpa terpotong */
+@keyframes butterflyHoverSmooth {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-8px) translateX(4px) rotate(4deg) scale(0.94, 1.03);
+  }
+  50% {
+    transform: translateY(-2px) translateX(-3px) rotate(-3deg) scale(1.02, 0.98);
+  }
+  75% {
+    transform: translateY(-9px) translateX(2px) rotate(5deg) scale(0.9, 1.04);
+  }
+}
+
+/* Kupu-kupu terbang ke arah kiri atas dengan kepakan sayap */
+@keyframes butterflyFlyLeft {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+  }
+  30% {
+    transform: translate(-6px, -10px) rotate(-6deg) scale(0.88, 1.05);
+  }
+  60% {
+    transform: translate(-10px, -4px) rotate(-2deg) scale(1.03, 0.97);
+  }
+  85% {
+    transform: translate(-4px, -11px) rotate(-5deg) scale(0.85, 1.07);
+  }
+}
+
+/* Kupu-kupu terbang ke arah kanan atas dengan kepakan sayap */
+@keyframes butterflyFlyRight {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+  }
+  30% {
+    transform: translate(6px, -10px) rotate(6deg) scale(0.88, 1.05);
+  }
+  60% {
+    transform: translate(10px, -4px) rotate(2deg) scale(1.03, 0.97);
+  }
+  85% {
+    transform: translate(4px, -11px) rotate(5deg) scale(0.85, 1.07);
+  }
+}
+
+/* Kupu-kupu melayang melintasi layar (Ambient Floating across viewport) */
+@keyframes butterflyDriftUp {
+  0% {
+    opacity: 0;
+    transform: translate(0, 40px) rotate(0deg) scale(0.7);
+  }
+  15% {
+    opacity: 0.9;
+    transform: translate(12px, -80px) rotate(8deg) scale(0.95);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-14px, -240px) rotate(-6deg) scale(0.9);
+  }
+  60% {
+    opacity: 0.95;
+    transform: translate(16px, -420px) rotate(10deg) scale(1);
+  }
+  85% {
+    opacity: 0.85;
+    transform: translate(-8px, -600px) rotate(-4deg) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(8px, -780px) rotate(6deg) scale(0.8);
+  }
+}
+
+/* Hamparan taman bunga melambai lembut tertiup angin */
+@keyframes gardenBreeze {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.015);
+  }
+}
+
+.animate-garden-breeze {
+  animation: gardenBreeze 6s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+/* Denyut kilau emas mewah */
+@keyframes goldShimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px rgba(198, 163, 106, 0.4));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(198, 163, 106, 0.85));
+  }
+}
+
+/* Utility Animation Classes */
+.animate-butterfly-hover {
+  animation: butterflyHoverSmooth 4.2s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.animate-butterfly-left {
+  animation: butterflyFlyLeft 4.6s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.animate-butterfly-right {
+  animation: butterflyFlyRight 4.8s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.animate-butterfly-flap {
+  animation: butterflyWingFlap 2.4s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.animate-butterfly-drift {
+  animation: butterflyDriftUp 14s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+  transform-origin: center center;
+}
+
+.animate-petal-fall {
+  animation: petalFall 9s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+.animate-gold-shimmer {
+  animation: goldShimmer 3s ease-in-out infinite;
+}
+
+.animate-flutter {
+  animation: butterflyFlight 3.2s ease-in-out infinite;
+}
+
+.animate-flutter-mirror {
+  animation: butterflyFlightMirrored 3.6s ease-in-out infinite;
+}
+
+.animate-sway {
+  animation: flowerSwayRight 4s ease-in-out infinite;
+}
+
+.animate-sway-left {
+  animation: flowerSwayLeft 4.4s ease-in-out infinite;
+}
+
+.animate-float {
+  animation: livelyFloat 3.8s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+  animation: discRotate 10s linear infinite;
+}
+
+.animate-bounce-slow {
+  animation: bounceSlow 2s ease-in-out infinite;
+}
+
+.animate-frame-sway-left {
+  transform-origin: bottom right;
+  animation: flowerFrameSwayLeft 4.5s ease-in-out infinite;
+}
+
+.animate-frame-sway-right {
+  transform-origin: bottom left;
+  animation: flowerFrameSwayRight 4.2s ease-in-out infinite;
+}
+
+.animate-tree-breeze {
+  transform-origin: top center;
+  animation: treeBreeze 6s ease-in-out infinite;
+}
+
+/* Coastal Floral Breeze Animation */
+@keyframes floralBreeze {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translateY(-8px) rotate(3deg) scale(1.03);
+  }
+  70% {
+    transform: translateY(3px) rotate(-2deg) scale(0.99);
+  }
+}
+
+.animate-floral-breeze {
+  animation: floralBreeze 5.5s ease-in-out infinite;
+}
+
+/* Cabang bunga samping berayun anggun & natural ditiup angin sepoi-sepoi */
+@keyframes branchBreezeLeft {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+  }
+  28% {
+    transform: rotate(-3.5deg) translateY(-4px) scale(1.02);
+  }
+  62% {
+    transform: rotate(2deg) translateY(2px) scale(0.985);
+  }
+  84% {
+    transform: rotate(-1.5deg) translateY(-1px) scale(1.008);
+  }
+}
+
+@keyframes branchBreezeRight {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px) scale(1);
+  }
+  28% {
+    transform: rotate(3.5deg) translateY(-4px) scale(1.02);
+  }
+  62% {
+    transform: rotate(-2deg) translateY(2px) scale(0.985);
+  }
+  84% {
+    transform: rotate(1.5deg) translateY(-1px) scale(1.008);
+  }
+}
+
+.animate-branch-left {
+  transform-origin: bottom left;
+  animation: branchBreezeLeft 5.5s ease-in-out infinite;
+}
+
+.animate-branch-right {
+  transform-origin: bottom right;
+  animation: branchBreezeRight 5.8s ease-in-out infinite;
+}
+
+/* Peri bersayap melayang magis & anggun dengan kepakan lembut dan gerak naik-turun */
+@keyframes fairyHoverLeft {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-9px) translateX(4px) rotate(-3deg) scale(1.03);
+  }
+  50% {
+    transform: translateY(3px) translateX(-2px) rotate(2deg) scale(0.97);
+  }
+  75% {
+    transform: translateY(-5px) translateX(2px) rotate(-1deg) scale(1.01);
+  }
+}
+
+@keyframes fairyHoverRight {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-9px) translateX(-4px) rotate(3deg) scale(1.03);
+  }
+  50% {
+    transform: translateY(3px) translateX(2px) rotate(-2deg) scale(0.97);
+  }
+  75% {
+    transform: translateY(-5px) translateX(-2px) rotate(1deg) scale(1.01);
+  }
+}
+
+.animate-fairy-left {
+  animation: fairyHoverLeft 4.5s ease-in-out infinite;
+}
+
+.animate-fairy-right {
+  animation: fairyHoverRight 4.8s ease-in-out infinite;
+}
+
+/* ==================== BALI OCEAN FLOATING FRANGIPANI PETALS ==================== */
+@keyframes petalDrift1 {
+  0% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+  50% { transform: translateY(-16px) translateX(12px) rotate(24deg); }
+  100% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+}
+
+@keyframes petalDrift2 {
+  0% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+  50% { transform: translateY(14px) translateX(-10px) rotate(-30deg); }
+  100% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+}
+
+@keyframes petalDrift3 {
+  0% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+  50% { transform: translateY(-12px) translateX(-14px) rotate(18deg); }
+  100% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+}
+
+.animate-petal-drift-1 {
+  animation: petalDrift1 6s ease-in-out infinite;
+}
+
+.animate-petal-drift-2 {
+  animation: petalDrift2 7.5s ease-in-out infinite;
+}
+
+.animate-petal-drift-3 {
+  animation: petalDrift3 8.2s ease-in-out infinite;
+}
+
+/* ==================== SMOOTH PEARL DOVE FLIGHT ANIMATIONS ==================== */
+
+@keyframes doveWingSmooth {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) rotate(0deg);
+  }
+  50% {
+    transform: scaleY(0.91) scaleX(1.03) rotate(-2.5deg);
+  }
+}
+
+@keyframes doveGlideHover {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(5px, -8px, 0px) rotate(2deg);
+  }
+  50% {
+    transform: translate3d(0px, -13px, 0px) rotate(-1deg);
+  }
+  75% {
+    transform: translate3d(-5px, -6px, 0px) rotate(-2deg);
+  }
+}
+
+@keyframes doveGlideRight {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(12px, -11px, 0px) rotate(3deg);
+  }
+}
+
+@keyframes doveGlideLeft {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(1deg);
+  }
+  50% {
+    transform: translate3d(-12px, -11px, 0px) rotate(-3deg);
+  }
+}
+
+.animate-dove-wing {
+  animation: doveWingSmooth 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  transform-origin: 45% 55%;
+  will-change: transform;
+}
+
+.animate-dove-hover {
+  animation: doveGlideHover 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.animate-dove-right {
+  animation: doveGlideRight 5.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.animate-dove-left {
+  animation: doveGlideLeft 5.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+/* Nusantara Heritage Panorama bergerak lembut di tempat (anchored di bawah agar tidak terangkat) */
+@keyframes nusantaraSway {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  33% {
+    transform: scale(1.018, 1.024) rotate(0.45deg);
+  }
+  66% {
+    transform: scale(1.012, 1.018) rotate(-0.45deg);
+  }
+}
+
+.animate-nusantara-sway {
+  animation: nusantaraSway 6.5s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+/* Wayang Kulit bergoyang anggun di tempat seperti dipegang dalang */
+@keyframes wayangSway {
+  0%, 100% {
+    transform: rotate(-1.4deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(1.4deg) translateY(-4px);
+  }
+}
+
+.animate-wayang-sway {
+  animation: wayangSway 5.2s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+/* ==================== VOGUE EDITORIAL FLOATING PETALS & GOLD FOIL ==================== */
+@keyframes voguePetalFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, -8vh, 0) rotate(0deg) scale(0.88);
+  }
+  10% {
+    opacity: 0.9;
+  }
+  28% {
+    transform: translate3d(26px, 24vh, 0) rotate(48deg) scale(1);
+  }
+  52% {
+    transform: translate3d(-20px, 52vh, 0) rotate(112deg) scale(0.94);
+  }
+  78% {
+    opacity: 0.85;
+    transform: translate3d(22px, 80vh, 0) rotate(185deg) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-10px, 108vh, 0) rotate(245deg) scale(0.86);
+  }
+}
+
+@keyframes vogueFoilFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, -6vh, 0) rotate(0deg) scaleX(1);
+  }
+  12% {
+    opacity: 0.92;
+  }
+  30% {
+    transform: translate3d(-22px, 28vh, 0) rotate(95deg) scaleX(0.45);
+  }
+  55% {
+    transform: translate3d(20px, 56vh, 0) rotate(200deg) scaleX(1);
+  }
+  80% {
+    opacity: 0.85;
+    transform: translate3d(-16px, 82vh, 0) rotate(305deg) scaleX(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(12px, 108vh, 0) rotate(390deg) scaleX(0.95);
+  }
+}
+
+@keyframes vogueStarTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.15) rotate(18deg);
+  }
+}
+
+.animate-vogue-petal-fall {
+  animation: voguePetalFall 14s linear infinite;
+  will-change: transform, opacity;
+}
+
+.animate-vogue-foil-fall {
+  animation: vogueFoilFall 12s linear infinite;
+  will-change: transform, opacity;
+}
+
+.animate-vogue-star-twinkle {
+  animation: vogueStarTwinkle 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #fff1f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #9e5252;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7a3939;
+}

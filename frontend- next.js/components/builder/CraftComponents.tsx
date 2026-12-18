@@ -220,7 +220,7 @@ export const CraftOpeningSection: UserComponent<CraftOpeningProps> = (props) => 
         <div
           className="w-full h-full bg-cover bg-center"
           style={{
-            backgroundImage: "url('/templates/wedding/couple-main.jpg')",
+            backgroundImage: `url('${liveCtx?.sectionData?.sectionBackgrounds?.opening || "/templates/wedding/couple-main.jpg"}')`,
           }}
         />
         <div className="absolute inset-0 bg-black/15 pointer-events-none" />
@@ -540,6 +540,13 @@ export const CraftGallerySection: UserComponent<CraftGalleryProps> = (props) => 
   const data = liveCtx?.sectionData?.gallery || props;
   const galleryTitle = data.galleryTitle ?? props.galleryTitle ?? "Galeri Momen";
   const gallerySubtitle = data.gallerySubtitle ?? props.gallerySubtitle ?? "Potret kebersamaan dan kenangan indah kami berdua.";
+  const customImages: string[] = Array.isArray(data.images)
+    ? data.images.filter((u: string) => u && u.trim())
+    : [];
+  const displayImages =
+    customImages.length > 0
+      ? customImages
+      : [1, 2, 3, 4].map((i) => `/templates/wedding/gallery-${i}.jpg`);
   const {
     connectors: { connect, drag },
     selected,
@@ -566,16 +573,16 @@ export const CraftGallerySection: UserComponent<CraftGalleryProps> = (props) => 
 
       {/* Masonry / Grid */}
       <div className="grid grid-cols-2 gap-2.5 pt-1">
-        {[1, 2, 3, 4].map((i) => (
+        {displayImages.map((src, idx) => (
           <div
-            key={i}
+            key={idx}
             className="aspect-square bg-zinc-200 rounded-xl overflow-hidden border border-[#ccdcc1] relative"
           >
-            <div
-              className="w-full h-full bg-cover bg-center"
-              style={{
-                backgroundImage: `url('/templates/wedding/gallery-${i}.jpg')`,
-              }}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt={`Galeri ${idx + 1}`}
+              className="w-full h-full object-cover"
             />
           </div>
         ))}
@@ -876,7 +883,7 @@ export const CraftBaliCoverSection: UserComponent<CraftBaliCoverProps> = (props)
         <Image
           src="/templates/bali-tropical/daun-penjor-kiri.png"
           alt="Daun Penjor Kiri"
-          fill
+          fill sizes="(max-width: 768px) 100vw, 430px"
           className="object-contain object-left-top"
         />
       </div>
@@ -884,7 +891,7 @@ export const CraftBaliCoverSection: UserComponent<CraftBaliCoverProps> = (props)
         <Image
           src="/templates/bali-tropical/daun-penjor-kanan.png"
           alt="Daun Penjor Kanan"
-          fill
+          fill sizes="(max-width: 768px) 100vw, 430px"
           className="object-contain object-right-top"
         />
       </div>
@@ -904,7 +911,7 @@ export const CraftBaliCoverSection: UserComponent<CraftBaliCoverProps> = (props)
             <Image
               src={heroImage}
               alt="Foto Pasangan"
-              fill
+              fill sizes="(max-width: 768px) 100vw, 430px"
               className="object-cover opacity-75"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#102218] via-transparent to-transparent pointer-events-none" />
@@ -1010,7 +1017,7 @@ export const CraftBaliOpeningSection: UserComponent<CraftBaliOpeningProps> = (pr
           <Image
             src="/templates/bali-tropical/melati.png"
             alt="Melati"
-            fill
+            fill sizes="(max-width: 768px) 100vw, 430px"
             className="object-contain"
           />
         </div>
@@ -1026,7 +1033,7 @@ export const CraftBaliOpeningSection: UserComponent<CraftBaliOpeningProps> = (pr
         <Image
           src={gapuraImage}
           alt="Gapura Bali"
-          fill
+          fill sizes="(max-width: 768px) 100vw, 430px"
           className="object-contain object-bottom"
         />
       </div>
@@ -1092,7 +1099,7 @@ export const CraftBaliCoupleSection: UserComponent<CraftBaliCoupleProps> = (prop
             <Image
               src="/templates/bali-tropical/melati.png"
               alt="Melati"
-              fill
+              fill sizes="(max-width: 768px) 100vw, 430px"
               className="object-contain"
             />
           </div>
@@ -1107,7 +1114,7 @@ export const CraftBaliCoupleSection: UserComponent<CraftBaliCoupleProps> = (prop
             <Image
               src={brideImage}
               alt="Mempelai Wanita"
-              fill
+              fill sizes="(max-width: 768px) 100vw, 430px"
               className="object-cover"
             />
           </div>
@@ -1115,7 +1122,7 @@ export const CraftBaliCoupleSection: UserComponent<CraftBaliCoupleProps> = (prop
             <Image
               src="/templates/bali-tropical/bunga-full.png"
               alt="Bunga Kamboja"
-              fill
+              fill sizes="(max-width: 768px) 100vw, 430px"
               className="object-contain"
             />
           </div>
@@ -1148,7 +1155,7 @@ export const CraftBaliCoupleSection: UserComponent<CraftBaliCoupleProps> = (prop
             <Image
               src={groomImage}
               alt="Mempelai Pria"
-              fill
+              fill sizes="(max-width: 768px) 100vw, 430px"
               className="object-cover"
             />
           </div>
@@ -1423,6 +1430,13 @@ export const CraftBaliGallerySection: UserComponent<CraftBaliGalleryProps> = (pr
   const data = liveCtx?.sectionData?.gallery || props;
   const galleryTitle = data.galleryTitle ?? props.galleryTitle ?? "GALERI";
   const gallerySubtitle = data.gallerySubtitle ?? props.gallerySubtitle ?? "Potret kebersamaan dan momen sakral kami berdua.";
+  const customImages: string[] = Array.isArray(data.images)
+    ? data.images.filter((u: string) => u && u.trim())
+    : [];
+  const displayImages =
+    customImages.length > 0
+      ? customImages
+      : [1, 2, 3, 4].map((i) => `/templates/wedding/gallery-${i}.jpg`);
   const {
     connectors: { connect, drag },
     selected,
@@ -1453,16 +1467,16 @@ export const CraftBaliGallerySection: UserComponent<CraftBaliGalleryProps> = (pr
       <p className="text-[11px] text-[#e8c97e]/80 italic">{gallerySubtitle}</p>
 
       <div className="grid grid-cols-2 gap-2 pt-1">
-        {[1, 2, 3, 4].map((i) => (
+        {displayImages.map((src, idx) => (
           <div
-            key={i}
+            key={idx}
             className="aspect-square rounded-xl overflow-hidden border border-[#d7ab58]/40 relative bg-[#162e21]"
           >
-            <div
-              className="w-full h-full bg-cover bg-center"
-              style={{
-                backgroundImage: `url('/templates/wedding/gallery-${i}.jpg')`,
-              }}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt={`Galeri ${idx + 1}`}
+              className="w-full h-full object-cover"
             />
           </div>
         ))}
@@ -1682,7 +1696,7 @@ export const CraftBaliWishesSection: UserComponent<CraftBaliWishesProps> = (prop
           <Image
             src="/templates/bali-tropical/melati.png"
             alt="Melati"
-            fill
+            fill sizes="(max-width: 768px) 100vw, 430px"
             className="object-contain"
           />
         </div>
@@ -1796,7 +1810,7 @@ export const CraftBaliGiftSection: UserComponent<CraftBaliGiftProps> = (props) =
           <Image
             src="/templates/bali-tropical/melati.png"
             alt="Melati"
-            fill
+            fill sizes="(max-width: 768px) 100vw, 430px"
             className="object-contain"
           />
         </div>
@@ -1903,7 +1917,7 @@ export const CraftBaliClosingSection: UserComponent<CraftBaliClosingProps> = (pr
           <Image
             src="/templates/bali-tropical/melati.png"
             alt="Melati"
-            fill
+            fill sizes="(max-width: 768px) 100vw, 430px"
             className="object-contain"
           />
         </div>
@@ -1934,7 +1948,7 @@ export const CraftBaliClosingSection: UserComponent<CraftBaliClosingProps> = (pr
         <Image
           src="/templates/bali-tropical/footer-gapura.png"
           alt="Penjor dan Melati"
-          fill
+          fill sizes="(max-width: 768px) 100vw, 430px"
           className="object-contain object-bottom"
         />
       </div>
@@ -2098,7 +2112,7 @@ export const CraftEmeraldCoverSection: UserComponent<CraftEmeraldCoverProps> = (
                 <Image
                   src={heroImage}
                   alt="Foto Pasangan"
-                  fill
+                  fill sizes="(max-width: 768px) 100vw, 430px"
                   priority
                   className="object-cover opacity-60 hover:opacity-80 transition-opacity"
                 />
@@ -3915,7 +3929,7 @@ export const CraftJavaneseCoverSection: UserComponent<CraftJavaneseCoverProps> =
           }}
         >
           {heroImage ? (
-            <Image src={heroImage} alt="Foto Pasangan" fill priority className="object-cover" />
+            <Image src={heroImage} alt="Foto Pasangan" fill sizes="(max-width: 768px) 100vw, 430px" priority className="object-cover" />
           ) : (
             <div
               className="w-full h-full flex flex-col items-center justify-center text-[#e4e9d3]/70 p-4"
@@ -4424,7 +4438,7 @@ export const CraftJavaneseCoupleSection: UserComponent<CraftJavaneseCoupleProps>
         <div className="flex flex-col items-center mt-4">
           <JavanesePointedArchFrame width={196} height={290}>
             {brideImage ? (
-              <Image src={brideImage} alt={brideFullName} fill className="object-cover" />
+              <Image src={brideImage} alt={brideFullName} fill sizes="(max-width: 768px) 100vw, 430px" className="object-cover" />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-[#c5a059]">
                 <svg viewBox="0 0 24 24" className="w-7 h-7 stroke-current fill-none opacity-60" strokeWidth="1.5">
@@ -4463,7 +4477,7 @@ export const CraftJavaneseCoupleSection: UserComponent<CraftJavaneseCoupleProps>
         <div className="flex flex-col items-center">
           <JavanesePointedArchFrame width={196} height={290}>
             {groomImage ? (
-              <Image src={groomImage} alt={groomFullName} fill className="object-cover" />
+              <Image src={groomImage} alt={groomFullName} fill sizes="(max-width: 768px) 100vw, 430px" className="object-cover" />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-[#c5a059]">
                 <svg viewBox="0 0 24 24" className="w-7 h-7 stroke-current fill-none opacity-60" strokeWidth="1.5">
@@ -8090,7 +8104,7 @@ export const CraftLaviciaClosingSection: UserComponent<any> = (props) => {
         <div className="relative w-[292px] h-[310px] mt-[16px]">
           <div className="absolute left-[49px] top-0 w-[193.562px] h-[258.083px] rounded-t-[200px] border border-[#2d312b] overflow-hidden shadow-[0px_4px_4px_rgba(0,0,0,0.25)] bg-[#e8e6df]">
             <img
-              src="/templates/lavicia/closing-couple.jpg"
+              src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/lavicia/closing-couple.jpg"}
               alt={coupleName}
               className="w-full h-full object-cover object-top"
             />
@@ -10385,6 +10399,7 @@ export const CraftEnvelopeBurgundyGallerySection: UserComponent<any> = (
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.gallery || props;
   const title = data.title ?? props.title ?? "Gallery";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -10415,7 +10430,7 @@ export const CraftEnvelopeBurgundyGallerySection: UserComponent<any> = (
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/envelope-burgundy/gallery-video.png"
+          src={imgs[0] || "/templates/envelope-burgundy/gallery-video.png"}
         />
         <div className="absolute bg-[rgba(0,0,0,0.22)] h-[192px] left-0 top-0 w-[342px]" />
         <div className="absolute left-[141px] size-[60px] top-[66px]">
@@ -10437,49 +10452,49 @@ export const CraftEnvelopeBurgundyGallerySection: UserComponent<any> = (
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-1.png"
+          src={imgs[1] || "/templates/envelope-burgundy/gallery-1.png"}
         />
       </div>
       <div className="absolute h-[204px] left-[140.5px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[324px] w-[109px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-2.png"
+          src={imgs[2] || "/templates/envelope-burgundy/gallery-2.png"}
         />
       </div>
       <div className="absolute h-[204px] left-[257px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[324px] w-[109px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-3.png"
+          src={imgs[3] || "/templates/envelope-burgundy/gallery-3.png"}
         />
       </div>
       <div className="absolute h-[204px] left-[24px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-4.png"
+          src={imgs[4] || "/templates/envelope-burgundy/gallery-4.png"}
         />
       </div>
       <div className="absolute h-[204px] left-[140.5px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-video.png"
+          src={imgs[5] || "/templates/envelope-burgundy/gallery-video.png"}
         />
       </div>
       <div className="absolute h-[204px] left-[257px] rounded-[10px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[536px] w-[109px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[10px] size-full"
-          src="/templates/envelope-burgundy/gallery-6.png"
+          src={imgs[6] || "/templates/envelope-burgundy/gallery-6.png"}
         />
       </div>
       <div className="absolute h-[200px] left-[24px] rounded-[16px] shadow-[0px_5px_14px_0px_rgba(102,38,38,0.18)] top-[760px] w-[342px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/envelope-burgundy/gallery-7.png"
+          src={imgs[7] || "/templates/envelope-burgundy/gallery-7.png"}
         />
       </div>
     </div>
@@ -11821,6 +11836,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.gallery || props;
   const title = data.title ?? props.title ?? "GALERI";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -11861,7 +11877,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-tall.png"
+                src={imgs[0] || "/templates/rustic-garden/gallery-tall.png"}
               />
             </div>
           </div>
@@ -11874,7 +11890,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-short.png"
+                src={imgs[1] || "/templates/rustic-garden/gallery-short.png"}
               />
             </div>
           </div>
@@ -11887,7 +11903,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-short.png"
+                src={imgs[2] || "/templates/rustic-garden/gallery-short.png"}
               />
             </div>
           </div>
@@ -11900,7 +11916,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-tall.png"
+                src={imgs[3] || "/templates/rustic-garden/gallery-tall.png"}
               />
             </div>
           </div>
@@ -11913,7 +11929,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-tall.png"
+                src={imgs[4] || "/templates/rustic-garden/gallery-tall.png"}
               />
             </div>
           </div>
@@ -11926,7 +11942,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
               <img
                 alt=""
                 className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/rustic-garden/gallery-short.png"
+                src={imgs[5] || "/templates/rustic-garden/gallery-short.png"}
               />
             </div>
           </div>
@@ -11937,7 +11953,7 @@ export const CraftRusticGardenGallerySection: UserComponent<any> = (props) => {
           <img
             alt=""
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/rustic-garden/gallery-tall.png"
+            src={imgs[6] || "/templates/rustic-garden/gallery-tall.png"}
           />
         </div>
         <div className="absolute bg-[rgba(0,0,0,0.18)] h-[136px] left-[7px] top-[7px] w-[328px]" />
@@ -13873,7 +13889,7 @@ export const CraftNavyaCoverSection: UserComponent<any> = (props) => {
           <img
             alt=""
             className="absolute h-full left-[-8.59%] max-w-none top-0 w-[117.19%]"
-            src="/templates/navya/bg-cover.png"
+            src={data.heroImage || props.heroImage || "/templates/navya/bg-cover.png"}
           />
         </div>
         <div
@@ -14849,6 +14865,7 @@ export const CraftNavyaGallerySection: UserComponent<any> = (props) => {
   const title = data.title ?? props.title ?? "Snapshot of Love";
   const tagline =
     data.tagline ?? props.tagline ?? "Moments we cherish together";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -14891,28 +14908,28 @@ export const CraftNavyaGallerySection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/navya/profil-navya.png"
+          src={imgs[0] || "/templates/navya/profil-navya.png"}
         />
       </div>
       <div className="absolute border-3 border-solid border-white h-[230px] left-[201px] rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[184px] w-[165px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/navya/profil-arien.png"
+          src={imgs[1] || "/templates/navya/profil-arien.png"}
         />
       </div>
       <div className="absolute border-3 border-solid border-white h-[240px] left-[24px] rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[430px] w-[342px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/navya/foto-3.png"
+          src={imgs[2] || "/templates/navya/foto-3.png"}
         />
       </div>
       <div className="absolute border-3 border-solid border-white h-[210px] left-[24px] overflow-hidden rounded-[16px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[694px] w-[342px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[16px] size-full"
-          src="/templates/navya/profil-navya.png"
+          src={imgs[3] || "/templates/navya/profil-navya.png"}
         />
         <div className="absolute bg-[rgba(0,0,0,0.2)] h-[210px] left-[-3px] top-[-3px] w-[342px]" />
         <div className="absolute left-[140px] size-[56px] top-[74px]">
@@ -14934,14 +14951,14 @@ export const CraftNavyaGallerySection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[12px] size-full"
-          src="/templates/navya/profil-arien.png"
+          src={imgs[4] || "/templates/navya/profil-arien.png"}
         />
       </div>
       <div className="absolute border-3 border-solid border-white h-[130px] left-[201px] rounded-[12px] shadow-[0px_4px_12px_0px_rgba(77,71,51,0.16)] top-[928px] w-[165px]">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[12px] size-full"
-          src="/templates/navya/foto-3.png"
+          src={imgs[5] || "/templates/navya/foto-3.png"}
         />
       </div>
     </div>
@@ -15935,6 +15952,7 @@ export const CraftVinaGallerySection: UserComponent<any> = (props) => {
     data.subtitle ??
     props.subtitle ??
     "Potret perjalanan kami, dari 2021 sampai hari ini.";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -15942,6 +15960,8 @@ export const CraftVinaGallerySection: UserComponent<any> = (props) => {
   } = useNode((node) => ({
     selected: node.events.selected,
   }));
+
+  const placeholders = ["F", "&", "V", "♡"];
 
   return (
     <div
@@ -15967,41 +15987,31 @@ export const CraftVinaGallerySection: UserComponent<any> = (props) => {
       >
         {subtitle}
       </p>
-      <div className="flex gap-[10px] items-center overflow-clip relative shrink-0 w-full">
-        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
-          <p
-            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
-            style={{ fontFamily: VINA_FONTS.pinyon }}
-          >
-            F
-          </p>
-        </div>
-        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
-          <p
-            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
-            style={{ fontFamily: VINA_FONTS.pinyon }}
-          >
-            &amp;
-          </p>
-        </div>
-      </div>
-      <div className="flex gap-[10px] items-center overflow-clip relative shrink-0 w-full">
-        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
-          <p
-            className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
-            style={{ fontFamily: VINA_FONTS.pinyon }}
-          >
-            V
-          </p>
-        </div>
-        <div className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px] shrink-0 flex-1">
-          <p
-            className="font-normal leading-[normal] relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
-            style={{ fontFamily: VINA_FONTS.pinyon }}
-          >
-            ♡
-          </p>
-        </div>
+      <div className="grid grid-cols-2 gap-[10px] w-full">
+        {Array.from({ length: Math.max(4, imgs.length) }).map((_, idx) => {
+          const src = imgs[idx];
+          return (
+            <div
+              key={idx}
+              className="bg-[#fffdf9] border border-[#cdb08a] border-solid flex flex-col h-[249px] items-center justify-center overflow-clip relative rounded-[12px]"
+            >
+              {src ? (
+                <img
+                  alt={`Galeri ${idx + 1}`}
+                  src={src}
+                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                />
+              ) : (
+                <p
+                  className="leading-[normal] not-italic relative shrink-0 text-[#cdb08a] text-[34px] text-center w-full"
+                  style={{ fontFamily: VINA_FONTS.pinyon }}
+                >
+                  {placeholders[idx % placeholders.length]}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -16439,7 +16449,7 @@ export const CraftNavyElegantCoverSection: UserComponent<any> = (props) => {
           <img
             alt={coupleTitle}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/navy_elegant/hero-photo.png"
+            src={data.heroImage || props.heroImage || "/templates/navy_elegant/hero-photo.png"}
           />
         </div>
       </div>
@@ -16889,6 +16899,7 @@ export const CraftNavyElegantGallerySection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.gallery || props;
   const tagline = data.tagline ?? props.tagline ?? "GALERI";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -16918,53 +16929,43 @@ export const CraftNavyElegantGallerySection: UserComponent<any> = (props) => {
       <div className="flex gap-[18px] items-start overflow-clip relative shrink-0">
         <div className="flex flex-col gap-[18px] items-center overflow-clip relative shrink-0">
           <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[375px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
-            <div className="absolute h-[441px] left-0 top-0 w-[247.5px]">
-              <img
-                alt=""
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/navy_elegant/gallery-1.png"
-              />
-            </div>
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[0] || "/templates/navy_elegant/gallery-1.png"}
+            />
           </div>
           <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[285px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
-            <div className="absolute h-[331.5px] left-[-1.5px] top-[-16.5px] w-[250.5px]">
-              <img
-                alt=""
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/navy_elegant/gallery-2.png"
-              />
-            </div>
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[1] || "/templates/navy_elegant/gallery-2.png"}
+            />
           </div>
         </div>
         <div className="flex flex-col gap-[18px] items-center overflow-clip pt-[66px] relative shrink-0">
           <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[285px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
-            <div className="absolute h-[309px] left-0 top-[-24px] w-[247.5px]">
-              <img
-                alt=""
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/navy_elegant/gallery-3.png"
-              />
-            </div>
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[2] || "/templates/navy_elegant/gallery-3.png"}
+            />
           </div>
           <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[375px] overflow-clip relative rounded-[15px] shrink-0 w-[247.5px]">
-            <div className="absolute h-[408px] left-[-48px] top-[-33px] w-[307.5px]">
-              <img
-                alt=""
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/navy_elegant/gallery-4.png"
-              />
-            </div>
+            <img
+              alt=""
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[3] || "/templates/navy_elegant/gallery-4.png"}
+            />
           </div>
         </div>
       </div>
       <div className="bg-gradient-to-b from-[#dbe0eb] to-[#c2ccde] h-[315px] overflow-clip relative rounded-[15px] shrink-0 w-[513px]">
-        <div className="absolute h-[349.5px] left-[-6px] top-0 w-[525px]">
-          <img
-            alt=""
-            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/navy_elegant/gallery-5.png"
-          />
-        </div>
+        <img
+          alt=""
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src={imgs[4] || "/templates/navy_elegant/gallery-5.png"}
+        />
       </div>
     </div>
   );
@@ -17174,7 +17175,7 @@ export const CraftNavyElegantClosingSection: UserComponent<any> = (props) => {
           <img
             alt={coupleName}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/navy_elegant/closing-photo.png"
+            src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/navy_elegant/closing-photo.png"}
           />
         </div>
       </div>
@@ -17281,7 +17282,7 @@ export const CraftEleganBrownCoverSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-          src="/templates/elegan_brown/cover-hero.png"
+          src={data.heroImage || props.heroImage || "/templates/elegan_brown/cover-hero.png"}
         />
       </div>
       <div
@@ -17390,7 +17391,7 @@ export const CraftEleganBrownOpeningSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-          src="/templates/elegan_brown/opening-photo.png"
+          src={liveCtx?.sectionData?.sectionBackgrounds?.opening || "/templates/elegan_brown/opening-photo.png"}
         />
       </div>
       <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/20 to-black/55 pointer-events-none" />
@@ -17750,6 +17751,7 @@ export const CraftEleganBrownGallerySection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.gallery || props;
   const title = data.title ?? props.title ?? "Galeri";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -17786,50 +17788,50 @@ export const CraftEleganBrownGallerySection: UserComponent<any> = (props) => {
       <div className="absolute h-[403.5px] left-[27px] top-[118px] w-[264.266px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[116.38%] left-0 max-w-none top-[-16.37%] w-full object-cover"
-          src="/templates/elegan_brown/gallery-1.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[0] || "/templates/elegan_brown/gallery-1.png"}
         />
       </div>
       <div className="absolute h-[403.5px] left-[307.5px] top-[118px] w-[264.266px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[116.38%] left-0 max-w-none top-[-16.37%] w-full object-cover"
-          src="/templates/elegan_brown/gallery-1.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[1] || "/templates/elegan_brown/gallery-1.png"}
         />
       </div>
       <div className="absolute h-[418.5px] left-[28.5px] top-[529px] w-[264px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[107.89%] left-[-20.47%] max-w-none top-[-7.89%] w-[128.45%] object-cover"
-          src="/templates/elegan_brown/gallery-2.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[2] || "/templates/elegan_brown/gallery-2.png"}
         />
       </div>
       <div className="absolute h-[418.5px] left-[307.5px] top-[529px] w-[264px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[107.89%] left-[-20.47%] max-w-none top-[-7.89%] w-[128.45%] object-cover"
-          src="/templates/elegan_brown/gallery-2.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[3] || "/templates/elegan_brown/gallery-2.png"}
         />
       </div>
       <div className="absolute h-[363px] left-[28.5px] top-[955px] w-[545.068px] overflow-hidden">
         <img
           alt=""
           className="absolute inset-0 max-w-none object-cover size-full"
-          src="/templates/elegan_brown/gallery-wide.png"
+          src={imgs[4] || "/templates/elegan_brown/gallery-wide.png"}
         />
       </div>
       <div className="absolute h-[451.5px] left-[28.5px] top-[1325.5px] w-[264px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[106.06%] left-[-10.04%] max-w-none top-[-6.02%] w-[135.91%] object-cover"
-          src="/templates/elegan_brown/gallery-3.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[5] || "/templates/elegan_brown/gallery-3.png"}
         />
       </div>
       <div className="absolute h-[451.5px] left-[306px] top-[1325.5px] w-[264px] overflow-hidden">
         <img
           alt=""
-          className="absolute h-[106.06%] left-[-10.04%] max-w-none top-[-6.02%] w-[135.91%] object-cover"
-          src="/templates/elegan_brown/gallery-3.png"
+          className="absolute inset-0 max-w-none object-cover size-full"
+          src={imgs[6] || "/templates/elegan_brown/gallery-3.png"}
         />
       </div>
     </div>
@@ -18046,7 +18048,7 @@ export const CraftEleganBrownGiftSection: UserComponent<any> = (props) => {
         <img
           alt=""
           className="absolute h-[397.52%] left-0 max-w-none top-[-156.52%] w-full object-cover"
-          src="/templates/elegan_brown/closing-banner.png"
+          src={liveCtx?.sectionData?.sectionBackgrounds?.["digital-gift"] || "/templates/elegan_brown/closing-banner.png"}
         />
       </div>
     </div>
@@ -18205,7 +18207,7 @@ export const CraftSoftMocaCoverSection: UserComponent<any> = (props) => {
           <img
             alt={coupleTitle}
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/hero-photo.png"
+            src={data.heroImage || props.heroImage || "/templates/soft_moca/hero-photo.png"}
           />
         </div>
       </div>
@@ -18412,7 +18414,7 @@ export const CraftSoftMocaCoupleSection: UserComponent<any> = (props) => {
             <img
               alt={brideFullName}
               className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-              src="/templates/soft_moca/bride-photo.png"
+              src={data.brideImage || props.brideImage || "/templates/soft_moca/bride-photo.png"}
             />
           </div>
         </div>
@@ -18449,7 +18451,7 @@ export const CraftSoftMocaCoupleSection: UserComponent<any> = (props) => {
             <img
               alt={groomFullName}
               className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-              src="/templates/soft_moca/groom-photo.png"
+              src={data.groomImage || props.groomImage || "/templates/soft_moca/groom-photo.png"}
             />
           </div>
         </div>
@@ -18650,6 +18652,7 @@ export const CraftSoftMocaGallerySection: UserComponent<any> = (props) => {
   const liveCtx = useContext(BuilderLiveContext);
   const data = liveCtx?.sectionData?.gallery || props;
   const tagline = data.tagline ?? props.tagline ?? "GALERI";
+  const imgs: string[] = Array.isArray(data.images) ? data.images : [];
 
   const {
     connectors: { connect, drag },
@@ -18679,54 +18682,44 @@ export const CraftSoftMocaGallerySection: UserComponent<any> = (props) => {
 
       <div className="flex gap-[18px] items-start overflow-clip relative shrink-0">
         <div className="bg-gradient-to-b from-[#ece6dd] h-[513px] overflow-clip relative rounded-[10px] shrink-0 to-[#d6ccbf] w-[247.5px]">
-          <div className="absolute h-[710px] left-[-144px] top-[-179px] w-[535px]">
-            <img
-              alt="Galeri 1"
-              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-              src="/templates/soft_moca/gallery-1.png"
-            />
-          </div>
+          <img
+            alt="Galeri 1"
+            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+            src={imgs[0] || "/templates/soft_moca/gallery-1.png"}
+          />
         </div>
         <div className="flex flex-col gap-[18px] items-center overflow-clip relative shrink-0">
           <div className="bg-gradient-to-b from-[#ece6dd] overflow-clip relative rounded-[18px] shrink-0 size-[247.5px] to-[#d6ccbf]">
-            <div className="absolute h-[380px] left-[-19.5px] top-[-25px] w-[285px]">
-              <img
-                alt="Galeri 2"
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/soft_moca/gallery-2.png"
-              />
-            </div>
+            <img
+              alt="Galeri 2"
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[1] || "/templates/soft_moca/gallery-2.png"}
+            />
           </div>
           <div className="bg-gradient-to-b from-[#ece6dd] overflow-clip relative rounded-[18px] shrink-0 size-[247.5px] to-[#d6ccbf]">
-            <div className="absolute h-[328px] left-[0.5px] top-[-26.5px] w-[247px]">
-              <img
-                alt="Galeri 3"
-                className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-                src="/templates/soft_moca/gallery-3.png"
-              />
-            </div>
+            <img
+              alt="Galeri 3"
+              className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+              src={imgs[2] || "/templates/soft_moca/gallery-3.png"}
+            />
           </div>
         </div>
       </div>
 
       <div className="bg-gradient-to-b from-[#ece6dd] h-[315px] overflow-clip relative rounded-[18px] shrink-0 to-[#d6ccbf] w-[513px]">
-        <div className="absolute h-[364px] left-[-16px] top-0 w-[546px]">
-          <img
-            alt="Galeri 4"
-            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/gallery-4.png"
-          />
-        </div>
+        <img
+          alt="Galeri 4"
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src={imgs[3] || "/templates/soft_moca/gallery-4.png"}
+        />
       </div>
 
       <div className="bg-gradient-to-b from-[#ece6dd] h-[315px] overflow-clip relative rounded-[18px] shrink-0 to-[#d6ccbf] w-[513px]">
-        <div className="absolute h-[364px] left-[-16px] top-0 w-[546px]">
-          <img
-            alt="Galeri 5"
-            className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/gallery-5.png"
-          />
-        </div>
+        <img
+          alt="Galeri 5"
+          className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
+          src={imgs[4] || "/templates/soft_moca/gallery-5.png"}
+        />
       </div>
     </div>
   );
@@ -18934,7 +18927,7 @@ export const CraftSoftMocaClosingSection: UserComponent<any> = (props) => {
           <img
             alt="Terima Kasih"
             className="absolute inset-0 max-w-none object-cover pointer-events-none size-full"
-            src="/templates/soft_moca/closing-photo.png"
+            src={liveCtx?.sectionData?.sectionBackgrounds?.closing || "/templates/soft_moca/closing-photo.png"}
           />
         </div>
       </div>
@@ -18962,5 +18955,82 @@ export const CraftSoftMocaClosingSection: UserComponent<any> = (props) => {
 
 CraftSoftMocaClosingSection.craft = {
   displayName: "Soft Moca Closing",
+  rules: { canDrag: () => true, canDrop: () => true },
+};
+
+// ============================================================================
+// 20. PRO TIER TEMPLATES COLLECTION (11 TEMPLATES - 430px)
+// ============================================================================
+import {
+  ProTemplateSectionView,
+  PRO_TEMPLATE_META,
+  type ProTemplateSlug,
+} from "@/app/(partner)/templates/components/ProTemplateRenderer";
+
+export const CraftProTemplateContainer: UserComponent<{
+  themeSlug?: ProTemplateSlug;
+  children?: React.ReactNode;
+}> = ({ themeSlug = "pro-crimson-floral", children }) => {
+  const {
+    connectors: { connect },
+  } = useNode();
+  const meta = PRO_TEMPLATE_META[themeSlug] || PRO_TEMPLATE_META["pro-crimson-floral"];
+
+  return (
+    <div
+      ref={(dom) => {
+        if (dom) connect(dom);
+      }}
+      className="w-[430px] mx-auto relative overflow-hidden flex flex-col"
+      style={{ backgroundColor: meta.bgColor }}
+    >
+      {children}
+    </div>
+  );
+};
+
+CraftProTemplateContainer.craft = {
+  displayName: "Pro Template Container",
+  rules: { canDrag: () => false, canDrop: () => true },
+};
+
+export const CraftProTemplateSection: UserComponent<{
+  themeSlug: ProTemplateSlug;
+  sectionKey: string;
+}> = ({ themeSlug, sectionKey }) => {
+  const liveCtx = useContext(BuilderLiveContext);
+  const guestName = liveCtx?.sectionData?.cover?.inviteeName ?? "Tamu Undangan";
+
+  const {
+    connectors: { connect, drag },
+    selected,
+  } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+
+  return (
+    <div
+      id={`section-${sectionKey}`}
+      ref={(dom) => {
+        if (dom) connect(drag(dom));
+      }}
+      className={`w-[430px] relative cursor-pointer transition-all ${
+        selected
+          ? "ring-2 ring-[#f5a638] ring-offset-1"
+          : "hover:outline hover:outline-dashed hover:outline-[#f5a638]/60"
+      }`}
+    >
+      <ProTemplateSectionView
+        themeSlug={themeSlug}
+        sectionKey={sectionKey}
+        guestName={guestName}
+        liveSectionData={liveCtx?.sectionData}
+      />
+    </div>
+  );
+};
+
+CraftProTemplateSection.craft = {
+  displayName: "Pro Template Section",
   rules: { canDrag: () => true, canDrop: () => true },
 };

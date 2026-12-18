@@ -25,12 +25,14 @@ import { Dropdown, Input, Modal, Pagination } from "antd";
 import type { MenuProps } from "antd";
 import {
   LocalDesignerTemplate,
+  getSampleDesignerTemplates,
   mapBackendTemplateToDesigner,
   useDesignerTemplates,
 } from "../DesignerTemplatesContext";
 import {
   DesignerTierFilter,
   getTierLabel,
+  normalizeTierKey,
 } from "../utils/tierUtils";
 import {
   DesignerStatusTag,
@@ -89,7 +91,23 @@ function getCardMenuItems(
   }
 ): MenuProps["items"] {
   const status = normalizeDesignerStatus(template.status);
-  const canDelete = status === "draft" || status === "rejected";
+  const canDelete = !template.isSampleTemplate && (status === "draft" || status === "rejected");
+
+  if (template.isSampleTemplate) {
+    return [
+      {
+        key: "detail",
+        icon: <Eye size={14} />,
+        label: <Link href={`/designer/templates/${template.id}`}>Detail Template</Link>,
+      },
+      {
+        key: "export",
+        icon: <Download size={14} />,
+        label: "Ekspor JSON / ZIP",
+        onClick: () => callbacks.onExportModal(template),
+      },
+    ];
+  }
 
   return [
     {
@@ -238,12 +256,18 @@ const TemplateCatalogCard = React.memo(function TemplateCatalogCard({
             </div>
           </button>
 
-          {/* Status Indicator when Ditolak / Menunggu Review / Draft */}
-          {normStatus !== "approved" && (
+          {/* Status Indicator when Ditolak / Menunggu Review / Draft, or Sample badge */}
+          {template.isSampleTemplate ? (
+            <div className="absolute top-1.5 left-1.5 z-20">
+              <span className="inline-flex items-center rounded bg-[#361E10]/85 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#FCE9C8] tracking-wide">
+                Sample
+              </span>
+            </div>
+          ) : normStatus !== "approved" ? (
             <div className="absolute top-1.5 left-1.5 z-20">
               <DesignerStatusTag status={template.status} />
             </div>
-          )}
+          ) : null}
 
           {/* Custom Background Media Tag */}
           {(hasBgVideo || hasBgImage) && (
@@ -329,9 +353,7 @@ export default function DesignerTemplatesPage() {
   const [page, setPage] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const [catalogTemplates, setCatalogTemplates] = useState<LocalDesignerTemplate[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
+  const [dbTemplates, setDbTemplates] = useState<LocalDesignerTemplate[]>([]);
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
   const [backendCategories, setBackendCategories] = useState<BackendTemplateCategory[]>(
     []
@@ -391,12 +413,8 @@ export default function DesignerTemplatesPage() {
 
     fetcher(
       {
-        page,
-        limit: PAGE_SIZE,
-        q: debouncedSearch || undefined,
-        tier: designerTierToBackendTier(tierFilter),
-        category: categoryFilter !== "all" ? categoryFilter : undefined,
-        style: themeFilter !== "all" ? themeFilter : undefined,
+        page: 1,
+        limit: 50,
         status: statusQueryParam,
       },
       controller.signal
@@ -409,19 +427,15 @@ export default function DesignerTemplatesPage() {
           );
           return mapBackendTemplateToDesigner(row, richLocal);
         });
-        setCatalogTemplates(mapped);
-        setTotalCount(res.pagination.total);
-        setTotalPages(Math.max(1, res.pagination.total_pages || 1));
+        setDbTemplates(mapped);
       })
       .catch((err) => {
         if (!active || controller.signal.aborted) return;
-        setCatalogTemplates([]);
-        setTotalCount(0);
-        setTotalPages(1);
+        setDbTemplates([]);
         showAppToast({
-          title: "Gagal memuat katalog template",
+          title: "Gagal memuat katalog template dari database",
           subtitle: err instanceof ApiError ? err.message : undefined,
-          variant: "danger",
+          variant: "warning",
         });
       })
       .finally(() => {
@@ -432,38 +446,111 @@ export default function DesignerTemplatesPage() {
       active = false;
       controller.abort();
     };
+  }, [statusQueryParam, reloadNonce]);
+
+  // Gabungkan template PostgreSQL (prioritas utama) + sample bawaan sementara (tanpa duplikat)
+  const mergedTemplates = useMemo(() => {
+    const seenSlugs = new Set<string>();
+    const seenNames = new Set<string>();
+    const combined: LocalDesignerTemplate[] = [];
+
+    for (const tpl of dbTemplates) {
+      const s = String(tpl.slug || "").trim().toLowerCase();
+      const n = String(tpl.name || "").trim().toLowerCase();
+      if (s) seenSlugs.add(s);
+      if (n) seenNames.add(n);
+      combined.push(tpl);
+    }
+
+    const wantStatus = (statusQueryParam || "").trim().toLowerCase();
+    const allowSamplesForStatus =
+      !wantStatus || wantStatus === "publish" || wantStatus === "approved" || wantStatus === "all";
+
+    if (allowSamplesForStatus) {
+      for (const sample of getSampleDesignerTemplates()) {
+        const s = String(sample.slug || sample.partnerSourceId || "").trim().toLowerCase();
+        const n = String(sample.name || "").trim().toLowerCase();
+        if ((s && seenSlugs.has(s)) || (n && seenNames.has(n))) continue;
+        if (s) seenSlugs.add(s);
+        if (n) seenNames.add(n);
+        combined.push(sample);
+      }
+    }
+
+    return combined;
+  }, [dbTemplates, statusQueryParam]);
+
+  const filteredTemplates = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    return mergedTemplates.filter((tpl) => {
+      if (tierFilter !== "all") {
+        if (normalizeTierKey(tpl.packageTier) !== tierFilter) return false;
+      }
+      if (categoryFilter !== "all") {
+        const catVal = (tpl.category_name || "").trim().toLowerCase();
+        const catMatch = backendCategories.find((c) => c.slug === categoryFilter);
+        if (
+          catVal !== categoryFilter.toLowerCase() &&
+          (!catMatch || catVal !== catMatch.name.toLowerCase())
+        ) {
+          return false;
+        }
+      }
+      if (themeFilter !== "all") {
+        const styleVal = (tpl.style || tpl.themeCategory || "").trim().toLowerCase();
+        if (styleVal !== themeFilter.toLowerCase()) return false;
+      }
+      if (q) {
+        const hay = `${tpl.name} ${tpl.style} ${tpl.themeCategory} ${tpl.category_name} ${tpl.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
   }, [
-    page,
+    mergedTemplates,
     debouncedSearch,
     tierFilter,
     categoryFilter,
     themeFilter,
-    statusQueryParam,
-    reloadNonce,
+    backendCategories,
   ]);
 
+  const totalCount = filteredTemplates.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const catalogTemplates = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredTemplates.slice(start, start + PAGE_SIZE);
+  }, [filteredTemplates, safePage]);
+
   const categories = useMemo(() => {
-    if (backendCategories.length > 0) {
-      return backendCategories.map((c) => ({ value: c.slug, label: c.name }));
-    }
-    const set = new Set<string>();
-    catalogTemplates.forEach((t) => {
-      if (t.category_name?.trim()) set.add(t.category_name.trim());
+    const map = new Map<string, string>();
+    backendCategories.forEach((c) => {
+      if (c.slug && c.name) map.set(c.slug.toLowerCase(), c.name);
     });
-    return Array.from(set)
-      .sort()
-      .map((name) => ({ value: name.toLowerCase(), label: name }));
-  }, [backendCategories, catalogTemplates]);
+    mergedTemplates.forEach((t) => {
+      const name = (t.category_name || "").trim();
+      if (name) {
+        const slug = name.toLowerCase();
+        if (!map.has(slug)) map.set(slug, name);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [backendCategories, mergedTemplates]);
 
   const themes = useMemo(() => {
-    if (backendStyles.length > 0) return backendStyles;
     const set = new Set<string>();
-    catalogTemplates.forEach((t) => {
+    backendStyles.forEach((s) => {
+      if (s?.trim()) set.add(s.trim());
+    });
+    mergedTemplates.forEach((t) => {
       const themeVal = (t.style || t.themeCategory || "").trim();
       if (themeVal) set.add(themeVal);
     });
-    return Array.from(set).sort();
-  }, [backendStyles, catalogTemplates]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [backendStyles, mergedTemplates]);
 
   const hasActiveFilter =
     Boolean(search.trim()) ||
