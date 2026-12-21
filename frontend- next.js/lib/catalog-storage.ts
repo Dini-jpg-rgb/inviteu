@@ -4,7 +4,7 @@ export interface AdminCatalogItem {
   description: string;
   flyerDataUrl: string;
   flyerFileName: string;
-  packageId: number;
+  packageId: number | string;
   packageName: string;
   packagePrice: string;
   packageQuota: number;
@@ -16,7 +16,7 @@ export interface CatalogClientOrder {
   id: string;
   catalogId: string;
   catalogName: string;
-  packageId: number;
+  packageId: number | string;
   packageName: string;
   partnerSlug: string;
   partnerName: string;

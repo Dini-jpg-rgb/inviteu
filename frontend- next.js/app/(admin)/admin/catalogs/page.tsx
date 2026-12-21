@@ -2,11 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BackendPackageDTO,
-  formatIDR,
-  listPackagesApi,
-  mapAdminApiError,
-} from "@/lib/admin-api";
+  getPackagesFromStorage,
+  PackageItemData,
+} from "@/app/(admin)/admin/packages/data";
 import { showAppToast } from "@/components/ui/GlobalToast";
 import {
   AdminCatalogItem,
@@ -14,16 +12,14 @@ import {
   saveCatalogsToStorage,
 } from "@/lib/catalog-storage";
 
-function formatPackageTierBadge(tiers?: number[]): string {
-  if (!tiers || tiers.length === 0) return "Tier 1";
-  const maxTier = Math.max(...tiers);
-  return `Tier ${maxTier}`;
+function formatIDR(amount: number): string {
+  return `Rp ${Math.max(0, Math.round(amount)).toLocaleString("id-ID")}`;
 }
 
 export default function AdminCatalogsPage() {
   const [catalogs, setCatalogs] = useState<AdminCatalogItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
-  const [packages, setPackages] = useState<BackendPackageDTO[]>([]);
+  const [packages, setPackages] = useState<PackageItemData[]>([]);
   const [loadingPackages, setLoadingPackages] = useState(true);
   const [packagesError, setPackagesError] = useState<string | null>(null);
 
@@ -50,14 +46,14 @@ export default function AdminCatalogsPage() {
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<AdminCatalogItem | null>(null);
 
-  const loadPackages = useCallback(async () => {
+  const loadPackages = useCallback(() => {
     setLoadingPackages(true);
     setPackagesError(null);
     try {
-      const list = await listPackagesApi();
+      const list = getPackagesFromStorage();
       setPackages(list);
-    } catch (err) {
-      setPackagesError(mapAdminApiError(err, "Gagal memuat daftar package dari server."));
+    } catch {
+      setPackagesError("Gagal memuat daftar package.");
     } finally {
       setLoadingPackages(false);
     }
@@ -66,9 +62,9 @@ export default function AdminCatalogsPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setCatalogs(loadCatalogsFromStorage());
+      loadPackages();
       setIsHydrated(true);
     }, 0);
-    void loadPackages();
     return () => window.clearTimeout(timer);
   }, [loadPackages]);
 
@@ -173,7 +169,7 @@ export default function AdminCatalogsPage() {
       return;
     }
 
-    const numericPrice = Math.round(Number(selectedPkg.price) || 0);
+    const numericPrice = Math.round(Number(selectedPkg.rawPrice) || 0);
     const nowFormatted = new Date().toLocaleDateString("id-ID", {
       day: "numeric",
       month: "short",
@@ -192,8 +188,8 @@ export default function AdminCatalogsPage() {
               flyerFileName: formFlyerName || item.flyerFileName,
               packageId: selectedPkg.id,
               packageName: selectedPkg.name,
-              packagePrice: formatIDR(numericPrice),
-              packageQuota: Number(selectedPkg.invitation_quota) || 0,
+              packagePrice: selectedPkg.priceText || formatIDR(numericPrice),
+              packageQuota: Number(selectedPkg.quota) || 0,
             }
           : item
       );
@@ -206,8 +202,8 @@ export default function AdminCatalogsPage() {
         flyerFileName: formFlyerName || "flyer.png",
         packageId: selectedPkg.id,
         packageName: selectedPkg.name,
-        packagePrice: formatIDR(numericPrice),
-        packageQuota: Number(selectedPkg.invitation_quota) || 0,
+        packagePrice: selectedPkg.priceText || formatIDR(numericPrice),
+        packageQuota: Number(selectedPkg.quota) || 0,
         status: "Aktif",
         createdAt: nowFormatted,
       };
@@ -382,12 +378,12 @@ export default function AdminCatalogsPage() {
                   >
                     <option value="">Pilih package...</option>
                     {packages.map((pkg) => {
-                      const priceLabel = formatIDR(Math.round(Number(pkg.price) || 0));
+                      const priceLabel = pkg.priceText || formatIDR(Number(pkg.rawPrice) || 0);
                       const statusSuffix =
-                        pkg.status === "inactive" ? " [Nonaktif]" : "";
+                        pkg.status === "Nonaktif" ? " [Nonaktif]" : "";
                       return (
                         <option key={pkg.id} value={String(pkg.id)}>
-                          {pkg.name} · {priceLabel} · {pkg.invitation_quota} quota
+                          {pkg.name} · {priceLabel} · {pkg.quota} quota
                           {statusSuffix}
                         </option>
                       );
@@ -563,12 +559,12 @@ export default function AdminCatalogsPage() {
                         {selectedFormPkg.name}
                       </span>
                       <span className="text-[10px] text-[#8c827a]">
-                        {formatPackageTierBadge(selectedFormPkg.allowed_template_tiers)} ·{" "}
-                        {selectedFormPkg.invitation_quota} invitation
+                        {selectedFormPkg.tierCode} ·{" "}
+                        {selectedFormPkg.quota} invitation
                       </span>
                     </div>
                     <span className="text-xs font-extrabold text-[#24140b] shrink-0">
-                      {formatIDR(Math.round(Number(selectedFormPkg.price) || 0))}
+                      {selectedFormPkg.priceText || formatIDR(Number(selectedFormPkg.rawPrice) || 0)}
                     </span>
                   </div>
                 ) : (

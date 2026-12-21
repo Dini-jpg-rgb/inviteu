@@ -41,7 +41,7 @@ function buildWhatsAppHref(contact: string, message?: string): string | null {
 
 export default function PartnerCatalogPage() {
   const { user } = useAuth();
-  const { activePackage, ownedPackages, backendPackages, lang, setLang } = usePartner();
+  const { activePackage, lang, setLang } = usePartner();
   const isEn = lang === "EN";
 
   const [allCatalogs, setAllCatalogs] = useState<AdminCatalogItem[]>([]);
@@ -96,53 +96,31 @@ export default function PartnerCatalogPage() {
     [partnerName]
   );
 
-  // Tentukan package yang dimiliki Partner saat ini
-  const ownedPackageIds = useMemo(() => {
-    const ids = new Set<number>();
-    ownedPackages
-      .filter((op) => op.status === "active")
-      .forEach((op) => ids.add(op.package_id));
-
-    if (ids.size === 0 && activePackage) {
-      const normalized = activePackage === "premium" ? "pro" : activePackage;
-      backendPackages.forEach((bp) => {
-        const lower = bp.name.toLowerCase();
-        if (
-          (normalized === "basic" && lower.includes("basic")) ||
-          (normalized === "medium" && lower.includes("medium")) ||
-          (normalized === "pro" && (lower.includes("pro") || lower.includes("premium")))
-        ) {
-          ids.add(bp.id);
-        }
-      });
-    }
-    return ids;
-  }, [ownedPackages, activePackage, backendPackages]);
-
-  const hasPurchasedPackage = ownedPackageIds.size > 0 || Boolean(activePackage);
+  const hasPurchasedPackage = Boolean(activePackage);
 
   // Filter katalog aktif dari Admin yang sesuai package yang dibeli Partner
   const matchingCatalogs = useMemo(() => {
     const activeAdminCatalogs = allCatalogs.filter((c) => c.status === "Aktif");
-    if (!hasPurchasedPackage) return [];
+    if (!activePackage) return [];
+
+    const normalized = activePackage === "premium" ? "pro" : activePackage;
 
     return activeAdminCatalogs.filter((cat) => {
-      if (ownedPackageIds.has(cat.packageId)) return true;
-      if (activePackage) {
-        const normalized = activePackage === "premium" ? "pro" : activePackage;
-        const lowerCatPkg = cat.packageName.toLowerCase();
-        if (normalized === "basic" && lowerCatPkg.includes("basic")) return true;
-        if (normalized === "medium" && lowerCatPkg.includes("medium")) return true;
-        if (
-          normalized === "pro" &&
-          (lowerCatPkg.includes("pro") || lowerCatPkg.includes("premium"))
-        ) {
-          return true;
-        }
+      const catPkgId = String(cat.packageId).toLowerCase();
+      if (catPkgId === normalized) return true;
+
+      const lowerCatPkg = cat.packageName.toLowerCase();
+      if (normalized === "basic" && lowerCatPkg.includes("basic")) return true;
+      if (normalized === "medium" && lowerCatPkg.includes("medium")) return true;
+      if (
+        normalized === "pro" &&
+        (lowerCatPkg.includes("pro") || lowerCatPkg.includes("premium"))
+      ) {
+        return true;
       }
       return false;
     });
-  }, [allCatalogs, hasPurchasedPackage, ownedPackageIds, activePackage]);
+  }, [allCatalogs, activePackage]);
 
   // Pesanan client yang masuk untuk Partner ini (termasuk fallback jika partnerSlug cocok)
   const partnerOrders = useMemo(() => {
