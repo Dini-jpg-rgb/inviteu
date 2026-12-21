@@ -66,6 +66,7 @@ func main() {
 	handlers.MountGuestMediaRoutes(r, pool, driveCfg)
 	handlers.MountTemplateJSONRoutes(r, pool, cfg.JWTSecret)
 	handlers.MountAdminWorkspaceRoutes(r, pool, cfg.JWTSecret)
+	handlers.MountCatalogRoutes(r, pool, cfg.JWTSecret)
 
 	allowedOrigins := middleware.BuildAllowedCORSOrigins(
 		cfg.FrontendURL,
