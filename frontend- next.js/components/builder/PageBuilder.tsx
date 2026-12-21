@@ -680,6 +680,13 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
 
   // Track frame key version to re-render Craft canvas upon sidebar reordering
   const [frameVersion, setFrameVersion] = useState(0);
+  // Defer CraftSyncController subscription until after <Frame> finishes mounting (fixes React 19 setState-in-render error)
+  const [syncReady, setSyncReady] = useState(false);
+  useEffect(() => {
+    setSyncReady(false);
+    const t = setTimeout(() => setSyncReady(true), 0);
+    return () => clearTimeout(t);
+  }, [themeParam, frameVersion]);
 
   // Auto-scale Craft.js canvas to fit exact inner smartphone screen width (prevents right-edge clipping)
   useEffect(() => {
@@ -5629,15 +5636,17 @@ export function PageBuilder({ role, initialTemplate = "wedding" }: PageBuilderPr
           CraftProTemplateSection,
         }}
       >
-        <CraftSyncController
-          activeSection={activeSection}
-          sectionData={sectionData}
-          sectionsList={sectionsList}
-          onCanvasReorder={handleCanvasReorder}
-          onSelectSection={setActiveSection}
-          isBali={isBali}
-          isEmerald={isEmerald}
-        />
+        {syncReady && (
+          <CraftSyncController
+            activeSection={activeSection}
+            sectionData={sectionData}
+            sectionsList={sectionsList}
+            onCanvasReorder={handleCanvasReorder}
+            onSelectSection={setActiveSection}
+            isBali={isBali}
+            isEmerald={isEmerald}
+          />
+        )}
 
         {/* Toast Notification Card (Matching Reference Gambar 3) */}
         {toastCard && (
