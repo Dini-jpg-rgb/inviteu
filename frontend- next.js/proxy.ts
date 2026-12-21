@@ -24,7 +24,8 @@ export function proxy(request: NextRequest) {
     pathname.startsWith("/invoice") ||
     pathname.startsWith("/packages") ||
     pathname.startsWith("/profile") ||
-    pathname.startsWith("/templates");
+    pathname.startsWith("/templates") ||
+    pathname.startsWith("/catalog");
 
   const isAdminRoute = pathname.startsWith("/admin");
   const isDesignerRoute = pathname.startsWith("/designer");
