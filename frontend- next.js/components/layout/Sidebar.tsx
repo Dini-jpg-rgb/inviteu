@@ -79,6 +79,16 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       ),
     },
     {
+      name: isEn ? "Catalog" : "Catalog",
+      href: "/catalog",
+      icon: (
+        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9h8M8 13h5M8 17h3" />
+        </svg>
+      ),
+    },
+    {
       name: "My Invitations",
       href: "/invitations",
       icon: (
