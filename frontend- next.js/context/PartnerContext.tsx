@@ -14,6 +14,7 @@ import {
   getTierNumber,
 } from "@/app/(admin)/admin/packages/data";
 import { upsertPartnerTransactionToAdmin } from "@/app/(admin)/admin/transactions/data";
+import { getPartnerTemplateBySlug } from "@/app/(partner)/templates/data";
 import { getStoredAuthToken, isLegacyMockToken } from "@/lib/api-client";
 import {
   BackendAddon,
@@ -315,12 +316,19 @@ function normalizeTimeHHMM(raw?: string): string {
 }
 
 function resolveCoverBySlug(slug?: string): string {
-  const s = (slug || "").toLowerCase();
+  const s = (slug || "").trim().toLowerCase();
+  if (s) {
+    const matched = getPartnerTemplateBySlug(s);
+    if (matched?.thumbnail) return matched.thumbnail;
+  }
+  if (s.includes("soft-pastel") || s.includes("soft_pastel") || s.includes("softpastel")) return "/templates/soft_pastel_floral/thumbnail.png";
+  if (s.includes("envelope") || s.includes("burgundy")) return "/templates/envelope-burgundy/thumbnail.png";
+  if (s.includes("emerald-gold") || s.includes("emerald_gold")) return "/templates/emerald-gold-basic/thumbnail.png";
   if (s.includes("elegan-brown") || s.includes("elegan_brown")) return "/templates/elegan_brown/thumbnail.png";
   if (s.includes("soft-moca") || s.includes("soft_moca")) return "/templates/soft_moca/thumbnail.png";
-  if (s.includes("navy")) return "/templates/navy-elegant/thumbnail.png";
-  if (s.includes("royal")) return "/templates/royal-gold/thumbnail.png";
-  if (s.includes("javanese")) return "/templates/javanese-elegant/thumbnail.png";
+  if (s.includes("navy")) return "/templates/navy_elegant/thumbnail.png";
+  if (s.includes("royal")) return "/templates/royal_gold/thumbnail.png";
+  if (s.includes("javanes")) return "/templates/javanesse-elegant/thumbnail.png";
   if (s.includes("bali")) return "/templates/bali-tropical/thumbnail.png";
   if (s.includes("rustic")) return "/templates/rustic-garden/thumbnail.png";
   if (s.includes("vina")) return "/templates/vina/thumbnail.png";
@@ -1148,7 +1156,9 @@ export function PartnerProvider({ children }: { children: React.ReactNode }) {
         backendTemplateId: inv.backendTemplateId ?? existingCurrent?.backendTemplateId,
         templateTier: inv.templateTier || existingCurrent?.templateTier || "basic",
         cover:
-          inv.cover || existingCurrent?.cover || "/templates/elegan_brown/thumbnail.png",
+          inv.cover ||
+          existingCurrent?.cover ||
+          resolveCoverBySlug(inv.templateSlug || existingCurrent?.templateSlug),
         eventDate: inv.eventDate || existingCurrent?.eventDate || todayStr,
         eventIsoDate:
           inv.eventIsoDate || existingCurrent?.eventIsoDate || parseToIsoDate(undefined, inv.eventDate),
