@@ -1,14 +1,43 @@
 package handlers
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var defaultAddonsSeedOnce sync.Once
+
+func ensureDefaultVideoGreetingAddon(ctx context.Context, pool *pgxpool.Pool) {
+	defaultAddonsSeedOnce.Do(func() {
+		seedCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if ctx != nil && ctx.Err() == nil {
+			seedCtx = ctx
+		}
+		_, _ = pool.Exec(seedCtx, `
+			INSERT INTO addons (name, slug, description, addon_type, price, billing_type, status, sort_order)
+			VALUES (
+				'Video Greeting & Voice Note',
+				'video-greeting',
+				'Izinkan tamu merekam & mengirim ucapan video serta voice note (maks. 20 dtk). File tersimpan otomatis di Google Drive Partner dengan metadata di PostgreSQL.',
+				'feature',
+				50000,
+				'one_time',
+				'active',
+				1
+			)
+			ON CONFLICT (slug) DO NOTHING
+		`)
+	})
+}
 
 var addonSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
@@ -428,6 +457,7 @@ type addonResponse struct {
 
 func GetAddons(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		ensureDefaultVideoGreetingAddon(c.Request.Context(), pool)
 		rows, err := pool.Query(c.Request.Context(), `
 			SELECT id, name, slug, description, addon_type,
 			       price::text, billing_type, status, sort_order

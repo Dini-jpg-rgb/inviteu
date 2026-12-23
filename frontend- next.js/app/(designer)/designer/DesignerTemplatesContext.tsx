@@ -165,6 +165,7 @@ export interface LocalDesignerTemplate {
   colorPalette?: BackendTemplateColorPalette;
   sectionsCount?: number;
   backendDetailLoaded?: boolean;
+  isSampleTemplate?: boolean;
 }
 
 export interface PersistImportedTemplateInput {
@@ -383,7 +384,7 @@ function mapPartnerTemplateToDesigner(
     color: item.color || "",
     price: "0",
     themeCategory: item.style || "Elegant",
-    status: initialStatus,
+    status: "approved",
     packageTier: tierLabel,
     themeId: item.themeSlug,
     themeConfig: {
@@ -394,7 +395,7 @@ function mapPartnerTemplateToDesigner(
         background: "#FAF8F5",
       },
     },
-    rejection_note: initialRejectionNote,
+    rejection_note: null,
     primaryColor: item.dotColor || "#3D2516",
     secondaryColor: "#F5A638",
     thumbnail: item.thumbnail,
@@ -408,16 +409,22 @@ function mapPartnerTemplateToDesigner(
       item.dotColor,
       item.thumbnail
     ),
+    backendDetailLoaded: true,
+    isSampleTemplate: true,
   };
 }
 
 let cachedPartnerTemplates: LocalDesignerTemplate[] | null = null;
 
-function getMappedPartnerTemplates(): LocalDesignerTemplate[] {
+export function getSampleDesignerTemplates(): LocalDesignerTemplate[] {
   if (!cachedPartnerTemplates) {
     cachedPartnerTemplates = PARTNER_TEMPLATES.map(mapPartnerTemplateToDesigner);
   }
   return cachedPartnerTemplates;
+}
+
+function getMappedPartnerTemplates(): LocalDesignerTemplate[] {
+  return getSampleDesignerTemplates();
 }
 
 function normalizeLoadedTemplate(template: LocalDesignerTemplate): LocalDesignerTemplate {
@@ -713,21 +720,36 @@ export function mapBackendDetailToDesigner(
     }
 
     const renderedOrRawHtml =
-      (typeof rawSettings.rendered_html === "string" && rawSettings.rendered_html.trim()) ||
       (typeof rawSettings.raw_html === "string" && rawSettings.raw_html.trim()) ||
+      (typeof rawSettings.rendered_html === "string" && rawSettings.rendered_html.trim()) ||
       "";
     const rawCss =
       typeof rawSettings.raw_css === "string" ? rawSettings.raw_css : "";
     const rawJs = typeof rawSettings.raw_js === "string" ? rawSettings.raw_js : "";
 
     if (renderedOrRawHtml) {
-      htmlParts.push(renderedOrRawHtml);
+      const secMeta = `${dbSec.type || ""} ${dbSec.name || ""}`.toLowerCase();
+      let normSec = "";
+      if (secMeta.includes("hero") || secMeta.includes("cover") || secMeta.includes("sampul")) normSec = "cover";
+      else if (secMeta.includes("salam") || secMeta.includes("opening") || secMeta.includes("pembuka") || secMeta.includes("quote")) normSec = "opening";
+      else if (secMeta.includes("mempelai") || secMeta.includes("couple") || secMeta.includes("pengantin")) normSec = "couple";
+      else if (secMeta.includes("waktu") || secMeta.includes("tempat") || secMeta.includes("acara") || secMeta.includes("event") || secMeta.includes("resepsi") || secMeta.includes("akad")) normSec = "event";
+      else if (secMeta.includes("countdown") || secMeta.includes("hitung") || secMeta.includes("menuju")) normSec = "countdown";
+      else if (secMeta.includes("story") || secMeta.includes("kisah") || secMeta.includes("cerita")) normSec = "story";
+      else if (secMeta.includes("galeri") || secMeta.includes("gallery")) normSec = "gallery";
+      else if (secMeta.includes("rsvp") || secMeta.includes("ucapan") || secMeta.includes("konfirmasi")) normSec = "rsvp";
+      else if (secMeta.includes("hadiah") || secMeta.includes("gift") || secMeta.includes("amplop")) normSec = "gift";
+      else if (secMeta.includes("penutup") || secMeta.includes("closing") || secMeta.includes("footer")) normSec = "closing";
+
+      htmlParts.push(
+        normSec ? `<!-- inviteu-section:${normSec} -->\n${renderedOrRawHtml}` : renderedOrRawHtml
+      );
     }
     if (rawCss.trim()) {
       cssParts.push(rawCss);
     }
 
-    // Extract editable fields & defaults from template_fields rows in PostgreSQL
+    // Extract editable fields from template_fields rows in PostgreSQL
     if (Array.isArray(dbSec.fields)) {
       for (const fld of dbSec.fields) {
         editableFields.push({
@@ -735,9 +757,6 @@ export function mapBackendDetailToDesigner(
           field_key: fld.field_key,
           label: fld.label || fld.field_key,
         });
-        if (fld.default_value !== null && fld.default_value !== undefined) {
-          defaultSimulationData[fld.field_key] = fld.default_value;
-        }
       }
     }
 
@@ -786,8 +805,56 @@ export function mapBackendDetailToDesigner(
   }
 
   const initialCombinedRawHtml = htmlParts.join("\n");
-  const combinedRawHtml = combinedRawHtmlOverride || initialCombinedRawHtml;
+
+  // Detect legacy collision corruption in combined_raw_html_override (where colliding per-section
+  // text_1..text_6 keys from template_fields overwrote hero/cover with gift/bank text)
+  const isOverrideCorruptedByCollision = (() => {
+    if (!combinedRawHtmlOverride || !initialCombinedRawHtml) return false;
+    const overrideFirstMatch = combinedRawHtmlOverride.match(/<section\b[\s\S]*?<\/section>/i);
+    const cleanFirstMatch = initialCombinedRawHtml.match(/<section\b[\s\S]*?<\/section>/i);
+    const overrideFirstSection = overrideFirstMatch ? overrideFirstMatch[0] : combinedRawHtmlOverride.slice(0, 6500);
+    const cleanFirstSection = cleanFirstMatch ? cleanFirstMatch[0] : initialCombinedRawHtml.slice(0, 6500);
+    const hasGiftInjectedIntoHero =
+      /data-text-slot=["']text_1["'][^>]*>\s*HADIAH PERNIKAHAN\s*</i.test(overrideFirstSection) &&
+      !/HADIAH PERNIKAHAN/i.test(cleanFirstSection);
+    const hasBankInjectedIntoHero =
+      /data-text-slot=["']text_3["'][^>]*>\s*BANK NAMA\s*</i.test(overrideFirstSection) &&
+      !/BANK NAMA/i.test(cleanFirstSection);
+    return hasGiftInjectedIntoHero || hasBankInjectedIntoHero;
+  })();
+
+  const combinedRawHtml =
+    (isOverrideCorruptedByCollision ? "" : combinedRawHtmlOverride) ||
+    initialCombinedRawHtml;
   const combinedRawCss = cssParts.join("\n");
+
+  // Only populate defaultSimulationData from dbSec.fields when keys do NOT collide across sections
+  // AND (either template has no raw_html OR raw_html actually uses explicit data-field="..." bindings)
+  const fieldKeyCounts = new Map<string, number>();
+  for (const dbSec of dbSections) {
+    if (!Array.isArray(dbSec.fields)) continue;
+    for (const fld of dbSec.fields) {
+      if (fld.field_key) {
+        fieldKeyCounts.set(fld.field_key, (fieldKeyCounts.get(fld.field_key) || 0) + 1);
+      }
+    }
+  }
+  const hasExplicitDataFields = combinedRawHtml.includes("data-field=");
+  if (!combinedRawHtml || hasExplicitDataFields) {
+    for (const dbSec of dbSections) {
+      if (!Array.isArray(dbSec.fields)) continue;
+      for (const fld of dbSec.fields) {
+        if (
+          fld.field_key &&
+          (fieldKeyCounts.get(fld.field_key) || 0) === 1 &&
+          fld.default_value !== null &&
+          fld.default_value !== undefined
+        ) {
+          defaultSimulationData[fld.field_key] = fld.default_value;
+        }
+      }
+    }
+  }
 
   // Rehydrate media assets from PostgreSQL template_assets + storage_files
   let resolvedThumbnail = base.thumbnail;
@@ -880,16 +947,45 @@ export function mapBackendDetailToDesigner(
   };
 }
 
-// Single source of truth fetch from backend Golang (PostgreSQL) — tanpa data seeder/localStorage!
+// Gabungkan template dari backend Golang (PostgreSQL) + template sample bawaan sementara (tanpa duplikat)
+function mergeDbWithSampleTemplates(
+  dbItems: LocalDesignerTemplate[]
+): LocalDesignerTemplate[] {
+  const seenSlugs = new Set<string>();
+  const seenNames = new Set<string>();
+  const result: LocalDesignerTemplate[] = [];
+
+  for (const item of dbItems) {
+    const s = String(item.slug || "").trim().toLowerCase();
+    const n = String(item.name || "").trim().toLowerCase();
+    if (s) seenSlugs.add(s);
+    if (n) seenNames.add(n);
+    result.push(item);
+  }
+
+  for (const sample of getSampleDesignerTemplates()) {
+    const s = String(sample.slug || sample.partnerSourceId || "").trim().toLowerCase();
+    const n = String(sample.name || "").trim().toLowerCase();
+    if ((s && seenSlugs.has(s)) || (n && seenNames.has(n))) continue;
+    if (s) seenSlugs.add(s);
+    if (n) seenNames.add(n);
+    result.push(sample);
+  }
+
+  return result;
+}
+
 async function fetchBackendTemplatesFromApi(): Promise<LocalDesignerTemplate[]> {
   if (typeof window === "undefined") return [];
   const remoteRows = await fetchAllManageTemplates();
   const previousLoaded = inMemoryTemplatesCache || [];
 
-  return remoteRows.map((row) => {
+  const dbMapped = remoteRows.map((row) => {
     const existingLoaded = previousLoaded.find((item) => item.id === row.id);
     return mapBackendTemplateToDesigner(row, existingLoaded);
   });
+
+  return mergeDbWithSampleTemplates(dbMapped);
 }
 
 // Runtime module-level singleton cache (survives route transitions with zero re-reads)
@@ -915,7 +1011,7 @@ async function hydrateTemplatesOnce(force = false): Promise<LocalDesignerTemplat
         subtitle: err instanceof ApiError ? err.message : undefined,
         variant: "danger",
       });
-      resolved = [];
+      resolved = getSampleDesignerTemplates();
     }
 
     inMemoryTemplatesCache = resolved;
@@ -990,6 +1086,10 @@ export function DesignerTemplatesProvider({
 
   const loadTemplateDetail = useCallback(
     async (id: number): Promise<LocalDesignerTemplate | null> => {
+      const sampleMatch = getSampleDesignerTemplates().find((s) => s.id === id);
+      if (sampleMatch) {
+        return sampleMatch;
+      }
       try {
         const detail = await fetchManageTemplateById(id);
         const mapped = mapBackendDetailToDesigner(detail);

@@ -908,7 +908,11 @@ export default function PartnerDashboardPage() {
                         <Link
                           href={`/templates/builder?theme=${encodeURIComponent(
                             inv.templateSlug || "elegan-brown"
-                          )}&id=${encodeURIComponent(inv.id)}`}
+                          )}&id=${encodeURIComponent(inv.id)}${
+                            inv.backendTemplateId
+                              ? `&templateId=${encodeURIComponent(String(inv.backendTemplateId))}`
+                              : ""
+                          }`}
                           className="inline-block px-4 py-1.5 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] text-xs font-bold transition-colors"
                         >
                           {isEn ? "Continue" : "Lanjutkan"}

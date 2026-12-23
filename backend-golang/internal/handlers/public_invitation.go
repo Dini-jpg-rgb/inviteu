@@ -22,8 +22,10 @@ type PublicInvitationDetail struct {
 }
 
 type PublicTemplateDetail struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	ID     int64                   `json:"id"`
+	Name   string                  `json:"name"`
+	Slug   string                  `json:"slug"`
+	Assets []TemplateAssetResponse `json:"assets,omitempty"`
 }
 
 type PublicEventDetail struct {
@@ -56,10 +58,11 @@ type PublicSectionDetail struct {
 }
 
 type PublicInvitationData struct {
-	Invitation PublicInvitationDetail `json:"invitation"`
-	Template   PublicTemplateDetail   `json:"template"`
-	Event      PublicEventDetail      `json:"event"`
-	Sections   []PublicSectionDetail  `json:"sections"`
+	Invitation   PublicInvitationDetail `json:"invitation"`
+	Template     PublicTemplateDetail   `json:"template"`
+	Event        PublicEventDetail      `json:"event"`
+	Sections     []PublicSectionDetail  `json:"sections"`
+	BuilderState json.RawMessage        `json:"builder_state,omitempty"`
 }
 
 func sendPublicInvitationNotFound(c *gin.Context) {
@@ -100,6 +103,7 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
+		ensureInvitationBuilderStateColumn(ctx, pool)
 		tx, err := pool.BeginTx(ctx, pgx.TxOptions{
 			IsoLevel:   pgx.RepeatableRead,
 			AccessMode: pgx.ReadOnly,
@@ -181,12 +185,15 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var versionStatus string
+		var (
+			versionStatus string
+			builderState  json.RawMessage
+		)
 		err = tx.QueryRow(ctx, `
-			SELECT status
+			SELECT status, COALESCE(builder_state, '{}'::jsonb)
 			FROM invitation_versions
 			WHERE id = $1 AND invitation_id = $2
-		`, *publishedVersionID, invitationID).Scan(&versionStatus)
+		`, *publishedVersionID, invitationID).Scan(&versionStatus, &builderState)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				log.Printf("GetPublicInvitation: invitation %d has invalid published version %d", invitationID, *publishedVersionID)
@@ -392,7 +399,45 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		c.Header("Cache-Control", "public, max-age=60")
+		// Load template assets (audio, photos, background media) if table exists
+		var templateAssets []TemplateAssetResponse
+		if assetRows, aErr := tx.Query(ctx, `
+			SELECT
+				ta.id,
+				ta.template_id,
+				ta.storage_file_id,
+				ta.asset_type,
+				ta.asset_key,
+				ta.sort_order,
+				sf.original_name,
+				sf.mime_type,
+				sf.size
+			FROM template_assets ta
+			INNER JOIN storage_files sf ON sf.id = ta.storage_file_id
+			WHERE ta.template_id = $1 AND sf.deleted_at IS NULL
+			ORDER BY ta.sort_order ASC, ta.id ASC
+		`, templateID); aErr == nil {
+			for assetRows.Next() {
+				var a TemplateAssetResponse
+				if scanErr := assetRows.Scan(
+					&a.ID,
+					&a.TemplateID,
+					&a.StorageFileID,
+					&a.AssetType,
+					&a.AssetKey,
+					&a.SortOrder,
+					&a.OriginalName,
+					&a.MimeType,
+					&a.Size,
+				); scanErr == nil {
+					a.URL = templateAssetPublicPath(a.TemplateID, a.ID)
+					templateAssets = append(templateAssets, a)
+				}
+			}
+			assetRows.Close()
+		}
+
+		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "Invitation retrieved successfully",
@@ -404,8 +449,10 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 					VideoGreetingEnabled: videoGreetingEnabled,
 				},
 				Template: PublicTemplateDetail{
-					Name: templateName,
-					Slug: templateSlug,
+					ID:     templateID,
+					Name:   templateName,
+					Slug:   templateSlug,
+					Assets: templateAssets,
 				},
 				Event: PublicEventDetail{
 					Name:        eventName,
@@ -417,7 +464,8 @@ func GetPublicInvitation(pool *pgxpool.Pool) gin.HandlerFunc {
 					MapsURL:     eventMapsURL,
 					Description: eventDescription,
 				},
-				Sections: sections,
+				Sections:     sections,
+				BuilderState: builderState,
 			},
 		})
 	}

@@ -125,7 +125,7 @@ export function NavyElegantInvitation({
   };
 
   return (
-    <div className="w-full min-h-screen bg-[#151c33] flex justify-center items-start overflow-x-hidden select-none">
+    <div className="w-full bg-[#151c33] flex justify-center items-start overflow-hidden select-none">
       <NavyElegantMotionStyles />
 
       {/* Native Figma 585px Width Container */}

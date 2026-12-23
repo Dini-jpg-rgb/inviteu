@@ -672,3 +672,288 @@ export async function getInvitationGiftsApi(
   );
   return res.data?.gifts ?? [];
 }
+
+export interface InvitationAddonsState {
+  video_greeting_preview?: boolean;
+  video_greeting_allow_video?: boolean;
+  video_greeting_allow_voice?: boolean;
+  video_greeting_heading?: string;
+  video_greeting_prompt?: string;
+  enabled_addon_slugs?: string[];
+}
+
+export interface InvitationBuilderStatePayload {
+  simulation_data?: Record<string, string>;
+  photo_overrides?: Record<string, string>;
+  map_overrides?: Record<string, string>;
+  audio_url?: string;
+  addons?: InvitationAddonsState;
+}
+
+export interface BackendInvitationBuilderStateResponse {
+  invitation_id: number;
+  title: string;
+  slug: string;
+  status: string;
+  template_id: number;
+  template_slug: string;
+  video_greeting_active: boolean;
+  version?: {
+    id: number;
+    version_number: number;
+    status: string;
+  };
+  builder_state: InvitationBuilderStatePayload;
+}
+
+export async function getInvitationBuilderStateApi(
+  invitationId: number
+): Promise<BackendInvitationBuilderStateResponse> {
+  const res = await apiRequest<BackendInvitationBuilderStateResponse>(
+    `/invitations/${invitationId}/builder-state`,
+    {
+      method: "GET",
+      auth: true,
+    }
+  );
+  if (!res.data) {
+    throw new Error("Gagal memuat state builder undangan.");
+  }
+  return res.data;
+}
+
+export async function saveInvitationBuilderStateApi(
+  invitationId: number,
+  payload: {
+    title?: string;
+    builder_state: InvitationBuilderStatePayload;
+  }
+): Promise<{
+  invitation_id: number;
+  version_id: number;
+  title: string;
+  slug: string;
+  status: string;
+  builder_state: InvitationBuilderStatePayload;
+  saved_at: string;
+}> {
+  const res = await apiRequest<{
+    invitation_id: number;
+    version_id: number;
+    title: string;
+    slug: string;
+    status: string;
+    builder_state: InvitationBuilderStatePayload;
+    saved_at: string;
+  }>(`/invitations/${invitationId}/builder-state`, {
+    method: "PUT",
+    auth: true,
+    body: payload,
+  });
+  if (!res.data) {
+    throw new Error("Gagal menyimpan perubahan undangan.");
+  }
+  return res.data;
+}
+
+export async function uploadInvitationLocalMediaApi(
+  invitationId: number,
+  file: File,
+  slotKey?: string,
+  assetType?: string
+): Promise<{
+  id: number;
+  invitation_id: number;
+  slot_key?: string;
+  asset_type: string;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  url: string;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (slotKey) formData.append("slot_key", slotKey);
+  if (assetType) formData.append("asset_type", assetType);
+
+  const res = await apiRequest<{
+    id: number;
+    invitation_id: number;
+    slot_key?: string;
+    asset_type: string;
+    original_name: string;
+    mime_type: string;
+    size: number;
+    url: string;
+  }>(`/invitations/${invitationId}/local-media`, {
+    method: "POST",
+    auth: true,
+    body: formData,
+  });
+  if (!res.data?.url) {
+    throw new Error("Gagal mengunggah media undangan.");
+  }
+  return res.data;
+}
+
+export interface PublicInvitationAsset {
+  id: number;
+  template_id: number;
+  storage_file_id: number;
+  asset_type: string;
+  asset_key: string | null;
+  sort_order: number;
+  original_name: string;
+  mime_type: string | null;
+  size: number | null;
+  url: string;
+}
+
+export interface PublicInvitationResponse {
+  invitation: {
+    title: string;
+    slug: string;
+    published_at: string | null;
+    video_greeting_enabled: boolean;
+  };
+  template: {
+    id?: number;
+    name: string;
+    slug: string;
+    assets?: PublicInvitationAsset[];
+  };
+  event: {
+    name: string;
+    date: string;
+    start_time: string | null;
+    end_time: string | null;
+    location: string | null;
+    address: string | null;
+    maps_url: string | null;
+    description: string | null;
+  };
+  sections: Array<{
+    id: number;
+    name: string;
+    type: string;
+    sort_order: number;
+    settings: Record<string, unknown>;
+    fields: Array<{
+      id: number;
+      field_key: string;
+      label: string;
+      field_type: string;
+      value: string | null;
+      sort_order: number;
+    }>;
+  }>;
+  builder_state?: InvitationBuilderStatePayload;
+}
+
+export async function getPublicInvitationBySlugApi(
+  slug: string,
+  signal?: AbortSignal
+): Promise<PublicInvitationResponse> {
+  const res = await apiRequest<PublicInvitationResponse>(
+    `/public/invitations/${encodeURIComponent(slug)}`,
+    {
+      method: "GET",
+      auth: false,
+      signal,
+    }
+  );
+  if (!res.data) {
+    throw new Error("Undangan tidak ditemukan.");
+  }
+  return res.data;
+}
+
+export async function submitPublicRsvpApi(
+  slug: string,
+  payload: {
+    name: string;
+    attendance_status: "attending" | "not_attending";
+    number_of_guests?: number;
+    message?: string;
+  }
+): Promise<void> {
+  await apiRequest(`/public/invitations/${encodeURIComponent(slug)}/rsvp`, {
+    method: "POST",
+    auth: false,
+    body: payload,
+  });
+}
+
+export async function submitPublicGuestbookApi(
+  slug: string,
+  payload: {
+    guest_name: string;
+    message: string;
+  }
+): Promise<void> {
+  await apiRequest(`/public/invitations/${encodeURIComponent(slug)}/guestbook`, {
+    method: "POST",
+    auth: false,
+    body: payload,
+  });
+}
+
+export async function getPublicGuestbookApi(slug: string): Promise<
+  Array<{
+    id: number;
+    guest_name: string;
+    message: string;
+    created_at: string;
+  }>
+> {
+  const res = await apiRequest<{
+    messages?: Array<{
+      id: number;
+      guest_name: string;
+      message: string;
+      created_at: string;
+    }>;
+  }>(`/public/invitations/${encodeURIComponent(slug)}/guestbook?limit=50`, {
+    method: "GET",
+    auth: false,
+  });
+  return res.data?.messages ?? [];
+}
+
+export interface PartnerDriveStatus {
+  connected: boolean;
+  connected_at: string | null;
+  google_email: string | null;
+}
+
+export async function getPartnerDriveStatusApi(): Promise<PartnerDriveStatus> {
+  const res = await apiRequest<PartnerDriveStatus>("/users/me/drive", {
+    method: "GET",
+    auth: true,
+  });
+  return (
+    res.data ?? {
+      connected: false,
+      connected_at: null,
+      google_email: null,
+    }
+  );
+}
+
+export async function connectPartnerDriveApi(): Promise<{ auth_url: string }> {
+  const res = await apiRequest<{ auth_url: string }>("/users/me/drive/connect", {
+    method: "GET",
+    auth: true,
+  });
+  if (!res.data?.auth_url) {
+    throw new Error("Gagal membuat tautan otorisasi Google Drive.");
+  }
+  return res.data;
+}
+
+export async function disconnectPartnerDriveApi(): Promise<void> {
+  await apiRequest("/users/me/drive", {
+    method: "DELETE",
+    auth: true,
+  });
+}

@@ -1,14 +1,20 @@
-// Halaman undangan publik — route dinamis berdasarkan slug
-// params adalah Promise di Next.js 16+ (harus di-await)
-export default async function GuestInvitationPage(
-  props: PageProps<"/[slug]">
-) {
+import React, { Suspense } from "react";
+import { PublicInvitationView } from "@/components/invitations/PublicInvitationView";
+
+export default async function GuestInvitationPage(props: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = await props.params;
 
   return (
-    <main>
-      <h1>Halaman Undangan: {slug}</h1>
-      <p>Menampilkan undangan dengan slug: <strong>{slug}</strong></p>
-    </main>
+    <Suspense
+      fallback={
+        <div className="min-h-screen w-full bg-[#FAF6F0] flex items-center justify-center text-xs text-[#5A3D28]">
+          Memuat undangan...
+        </div>
+      }
+    >
+      <PublicInvitationView slug={decodeURIComponent(slug)} />
+    </Suspense>
   );
 }

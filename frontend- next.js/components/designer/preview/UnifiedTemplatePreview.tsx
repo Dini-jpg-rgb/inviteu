@@ -127,6 +127,7 @@ export interface UnifiedTemplatePreviewProps {
   autoPlayAudio?: boolean;
   externalAudioMuted?: boolean;
   interactiveContentEditing?: boolean;
+  lockedSlotKeys?: string[];
   focusSlotRequest?: {
     slotKey: string;
     slotType: "text" | "photo" | "map";
@@ -159,6 +160,7 @@ export function UnifiedTemplatePreview({
   autoPlayAudio = true,
   externalAudioMuted = false,
   interactiveContentEditing = false,
+  lockedSlotKeys,
   focusSlotRequest,
   onAudioToggle,
   onFieldUpdate,
@@ -171,6 +173,8 @@ export function UnifiedTemplatePreview({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const userMutedRef = useRef(false);
+  const prevPhotoOverridesRef = useRef<Record<string, string>>({});
+  const savedScrollYRef = useRef<number>(0);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
@@ -190,19 +194,34 @@ export function UnifiedTemplatePreview({
   const templateCssKey = template?.combinedRawCss || "";
   const templateSectionsRef = template?.sections;
 
+  const simulationDataRef = useRef(simulationData);
+  const photoOverridesRef = useRef(photoOverrides);
+  const mapOverridesRef = useRef(mapOverrides);
+  const prevSimulationDataRef = useRef<Record<string, string>>({});
+  simulationDataRef.current = simulationData;
+  photoOverridesRef.current = photoOverrides;
+  mapOverridesRef.current = mapOverrides;
+
+  const lockedSlotsSignature = useMemo(
+    () => JSON.stringify([...(lockedSlotKeys || [])].sort()),
+    [lockedSlotKeys]
+  );
+
   const elementorSrcDoc = useMemo(() => {
     if (!template || !isElementor) return "";
     return buildElementorPreviewSrcDoc(template, {
-      simulationData,
-      photoOverrides,
-      mapOverrides: mapOverrides || template?.mapOverrides,
+      simulationData: simulationDataRef.current,
+      photoOverrides: photoOverridesRef.current,
+      mapOverrides: mapOverridesRef.current || template?.mapOverrides,
       videoGreetingMode,
       audioUrl: effectiveAudioUrl,
       interactiveContentEditing,
       disableBuiltInAudio: true,
+      lockedSlotKeys,
     });
+    // NEVER rebuild/reload iframe on text, photo, or map edits — those stream at 0ms via postMessage!
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templateIdKey, templateHtmlKey, templateCssKey, templateSectionsRef, isElementor, videoGreetingMode, interactiveContentEditing]);
+  }, [templateIdKey, templateHtmlKey, templateCssKey, templateSectionsRef, isElementor, videoGreetingMode, interactiveContentEditing, lockedSlotsSignature]);
 
   // Reset manual mute when switching audio track
   useEffect(() => {
@@ -315,31 +334,40 @@ export function UnifiedTemplatePreview({
   );
 
   useEffect(() => {
-    if (iframeRef.current?.contentWindow && simulationData && !isSimEmpty) {
-      iframeRef.current.contentWindow.postMessage(
-        { type: "INVITEU_SIMULATION_UPDATE", payload: simulationData },
-        "*"
-      );
-      Object.entries(simulationData).forEach(([slotKey, value]) => {
-        iframeRef.current?.contentWindow?.postMessage(
-          { type: "INVITEU_APPLY_TEXT", slotKey, value },
-          "*"
-        );
-      });
-    }
-  }, [simulationData, isSimEmpty]);
+    const win = iframeRef.current?.contentWindow;
+    if (!win || !simulationData) return;
+    const prev = prevSimulationDataRef.current || {};
+    const changedEntries = Object.entries(simulationData).filter(
+      ([slotKey, value]) => prev[slotKey] !== value
+    );
+    if (changedEntries.length === 0) return;
+
+    changedEntries.forEach(([slotKey, value]) => {
+      win.postMessage({ type: "INVITEU_APPLY_TEXT", slotKey, value }, "*");
+    });
+    prevSimulationDataRef.current = { ...simulationData };
+  }, [simulationData]);
 
   useEffect(() => {
-    if (iframeRef.current?.contentWindow && photoOverrides) {
-      Object.entries(photoOverrides).forEach(([slotKey, dataUrl]) => {
-        if (dataUrl) {
-          iframeRef.current?.contentWindow?.postMessage(
-            { type: "INVITEU_APPLY_PHOTO", slotKey, dataUrl },
-            "*"
-          );
+    const win = iframeRef.current?.contentWindow;
+    const current = photoOverrides || {};
+    const prev = prevPhotoOverridesRef.current || {};
+
+    if (win) {
+      Object.entries(current).forEach(([slotKey, dataUrl]) => {
+        if (dataUrl && prev[slotKey] !== dataUrl) {
+          win.postMessage({ type: "INVITEU_APPLY_PHOTO", slotKey, dataUrl }, "*");
+        }
+      });
+
+      Object.keys(prev).forEach((oldKey) => {
+        if (prev[oldKey] && !current[oldKey]) {
+          win.postMessage({ type: "INVITEU_RESET_PHOTO", slotKey: oldKey }, "*");
         }
       });
     }
+
+    prevPhotoOverridesRef.current = { ...current };
   }, [photoOverrides]);
 
   useEffect(() => {
@@ -378,10 +406,49 @@ export function UnifiedTemplatePreview({
     }
   }, [audioUrl, template?.audioUrl, template?.backgroundMusic?.url]);
 
+  const syncAllOverridesToIframe = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const sim = simulationDataRef.current;
+    if (sim && Object.keys(sim).length > 0) {
+      win.postMessage({ type: "INVITEU_SIMULATION_UPDATE", payload: sim }, "*");
+      prevSimulationDataRef.current = { ...sim };
+    }
+    const photos = photoOverridesRef.current;
+    if (photos && Object.keys(photos).length > 0) {
+      Object.entries(photos).forEach(([slotKey, dataUrl]) => {
+        if (dataUrl) {
+          win.postMessage({ type: "INVITEU_APPLY_PHOTO", slotKey, dataUrl }, "*");
+        }
+      });
+      prevPhotoOverridesRef.current = { ...photos };
+    }
+    const maps = mapOverridesRef.current || template?.mapOverrides;
+    if (maps && Object.keys(maps).length > 0) {
+      Object.entries(maps).forEach(([slotKey, url]) => {
+        win.postMessage({ type: "INVITEU_APPLY_MAP", slotKey, url }, "*");
+      });
+    }
+    if (savedScrollYRef.current > 0) {
+      win.postMessage(
+        { type: "INVITEU_RESTORE_SCROLL", scrollY: savedScrollYRef.current },
+        "*"
+      );
+    }
+  }, [template?.mapOverrides]);
+
   useEffect(() => {
     const handleMessage = (e: MessageEvent) => {
       if (!e.data) return;
-      if (e.data.type === "INVITEU_SELECT_SLOT" && onSelectSlot) {
+      // Only handle messages emitted by THIS component's own iframe instance
+      if (iframeRef.current?.contentWindow && e.source !== iframeRef.current.contentWindow) {
+        return;
+      }
+      if (e.data.type === "INVITEU_SCROLL_POS" && typeof e.data.scrollY === "number") {
+        savedScrollYRef.current = e.data.scrollY;
+      } else if (e.data.type === "INVITEU_IFRAME_READY") {
+        syncAllOverridesToIframe();
+      } else if (e.data.type === "INVITEU_SELECT_SLOT" && onSelectSlot) {
         onSelectSlot(e.data.slotKey, e.data.slotType);
       } else if (
         (e.data.type === "INVITEU_TEXT_UPDATE" || e.data.type === "INVITEU_FIELD_UPDATE") &&
@@ -402,7 +469,7 @@ export function UnifiedTemplatePreview({
     };
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [onFieldUpdate, onImagePick, onPhotoPick, onSelectSlot]);
+  }, [onFieldUpdate, onImagePick, onPhotoPick, onSelectSlot, syncAllOverridesToIframe]);
 
   const sections: SectionConfig[] = useMemo(() => {
     if (!template) return [];
@@ -594,30 +661,18 @@ export function UnifiedTemplatePreview({
           <iframe
             ref={iframeRef}
             title="Pratinjau Undangan"
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
             allow="autoplay"
             srcDoc={elementorSrcDoc}
             onLoad={() => {
               const win = iframeRef.current?.contentWindow;
               if (!win) return;
-              if (simulationData && !isSimEmpty) {
-                win.postMessage(
-                  { type: "INVITEU_SIMULATION_UPDATE", payload: simulationData },
-                  "*"
-                );
-              }
-              if (photoOverrides && !isPhotosEmpty) {
-                Object.entries(photoOverrides).forEach(([slotKey, dataUrl]) => {
-                  if (dataUrl) {
-                    win.postMessage({ type: "INVITEU_APPLY_PHOTO", slotKey, dataUrl }, "*");
-                  }
-                });
-              }
-              const effectiveMaps = mapOverrides || template?.mapOverrides;
-              if (effectiveMaps && Object.keys(effectiveMaps).length > 0) {
-                Object.entries(effectiveMaps).forEach(([slotKey, url]) => {
-                  win.postMessage({ type: "INVITEU_APPLY_MAP", slotKey, url }, "*");
-                });
+              syncAllOverridesToIframe();
+              window.setTimeout(syncAllOverridesToIframe, 60);
+              if (videoGreetingMode !== "disabled" && interactiveContentEditing) {
+                window.setTimeout(() => {
+                  win.postMessage({ type: "INVITEU_SCROLL_TO_ADDON" }, "*");
+                }, 120);
               }
             }}
             className="w-full h-full border-0 block p-0 m-0"

@@ -1,15 +1,21 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { PartnerTemplateItem } from "../data";
 import { usePartner } from "@/context/PartnerContext";
-import { LocalDesignerTemplate } from "@/app/(designer)/designer/DesignerTemplatesContext";
 import {
-  loadTemplatesFromIndexedDB,
-  loadTemplatesFromLocalStorageCache,
-} from "@/lib/designer-storage";
+  LocalDesignerTemplate,
+  mapBackendDetailToDesigner,
+} from "@/app/(designer)/designer/DesignerTemplatesContext";
+import {
+  BackendTemplateDetail,
+  fetchPublicTemplateById,
+  mapBackendTemplateToPartnerItem,
+} from "@/lib/templates-api";
+import { hasElementorRawHtml } from "@/components/designer/preview/preview-utils";
 
 const UnifiedTemplatePreview = dynamic(
   () =>
@@ -18,12 +24,6 @@ const UnifiedTemplatePreview = dynamic(
     ),
   { ssr: false }
 );
-import {
-  INITIAL_PACKAGE_ITEMS,
-  PACKAGES_STORAGE_KEY,
-  PackageItemData,
-  getPackagesFromStorage,
-} from "../../../(admin)/admin/packages/data";
 import { MogranLauraInvitation } from "@/app/(designer)/designer/templates/components/MogranLauraInvitation";
 import { BaliTropicalInvitation } from "@/app/(designer)/designer/templates/components/BaliTropicalInvitation";
 import { EmeraldGoldBasicInvitation } from "@/app/(designer)/designer/templates/components/EmeraldGoldBasicInvitation";
@@ -39,6 +39,12 @@ import { VinaInvitation } from "./VinaInvitation";
 import { NavyElegantInvitation } from "./NavyElegantInvitation";
 import { EleganBrownInvitation } from "./EleganBrownInvitation";
 import { SoftMocaInvitation } from "./SoftMocaInvitation";
+import {
+  ProTemplateInvitation,
+  PRO_TEMPLATE_META,
+  isProTemplateSlug,
+  type ProTemplateSlug,
+} from "./ProTemplateRenderer";
 
 export interface TemplatePreviewModalProps {
   template: PartnerTemplateItem;
@@ -54,7 +60,13 @@ const TIER_LEVELS: Record<string, number> = {
 };
 
 function getTemplateColorPalette(template: PartnerTemplateItem): string[] {
+  if (template.colorPalette && template.colorPalette.length > 0) {
+    return template.colorPalette;
+  }
   const slug = template.themeSlug.toLowerCase();
+  if (isProTemplateSlug(slug)) {
+    return [...PRO_TEMPLATE_META[slug].palette];
+  }
   if (slug === "soft-moca" || slug === "soft_moca") {
     return ["#f6f3f0", "#8d7666", "#5c4e41"];
   }
@@ -101,6 +113,9 @@ function getTemplateColorPalette(template: PartnerTemplateItem): string[] {
 }
 
 function getTemplateWidgets(template: PartnerTemplateItem): string[] {
+  if (template.detectedWidgets && template.detectedWidgets.length > 0) {
+    return template.detectedWidgets;
+  }
   const s = template.sections.toLowerCase();
   const widgets: string[] = ["Event Details"];
   if (s.includes("countdown") || s.includes("hitung mundur") || s.includes("save the date")) {
@@ -130,113 +145,178 @@ export function TemplatePreviewModal({
   onClose,
   closeHref = "/templates",
 }: TemplatePreviewModalProps) {
-  const { activePackage, lang } = usePartner();
+  const { activePackage, allowedTiers, backendPackages, lang } = usePartner();
   const isEn = lang === "EN";
-  const [adminPackages, setAdminPackages] = useState<PackageItemData[]>(
-    INITIAL_PACKAGE_ITEMS
-  );
-  const [designerPreviewTemplate, setDesignerPreviewTemplate] =
-    useState<LocalDesignerTemplate | null>(null);
+
+  const [fetchedDetail, setFetchedDetail] = useState<BackendTemplateDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const numericTemplateId = useMemo(() => {
+    if (
+      typeof template.designerTemplateId === "number" &&
+      Number.isInteger(template.designerTemplateId) &&
+      template.designerTemplateId > 0
+    ) {
+      return template.designerTemplateId;
+    }
+    const parsed = Number(template.id);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [template.designerTemplateId, template.id]);
 
   useEffect(() => {
-    let active = true;
-    const matchTarget = (list: LocalDesignerTemplate[] | null) => {
-      if (!list || list.length === 0) return null;
-      return (
-        list.find(
-          (item) =>
-            (template.designerTemplateId !== undefined &&
-              item.id === template.designerTemplateId) ||
-            (template.designerSlug && item.slug === template.designerSlug)
-        ) || null
-      );
-    };
-
-    if (template.designerTemplateId || template.designerSlug) {
-      const fast = matchTarget(loadTemplatesFromLocalStorageCache());
-      if (fast && active) setDesignerPreviewTemplate(fast);
-      loadTemplatesFromIndexedDB().then((idbList) => {
-        if (!active) return;
-        const rich = matchTarget(idbList);
-        if (rich) setDesignerPreviewTemplate(rich);
-      });
-    } else {
-      setDesignerPreviewTemplate(null);
+    if (!numericTemplateId) {
+      setFetchedDetail(null);
+      setLoadingDetail(false);
+      return;
     }
+
+    const controller = new AbortController();
+    let active = true;
+    setLoadingDetail(true);
+
+    fetchPublicTemplateById(numericTemplateId, controller.signal)
+      .then((detail) => {
+        if (!active) return;
+        setFetchedDetail(detail);
+      })
+      .catch(() => {
+        if (!active || controller.signal.aborted) return;
+        setFetchedDetail(null);
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false);
+      });
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [template.designerTemplateId, template.designerSlug, template.id]);
+  }, [numericTemplateId]);
 
-  useEffect(() => {
-    const syncPackages = () => {
-      setAdminPackages(getPackagesFromStorage());
-    };
-    syncPackages();
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === PACKAGES_STORAGE_KEY) {
-        syncPackages();
+  const effectiveTemplate: PartnerTemplateItem = useMemo(() => {
+    if (!fetchedDetail) return template;
+    return mapBackendTemplateToPartnerItem(fetchedDetail);
+  }, [fetchedDetail, template]);
+
+  const designerPreviewTemplate: LocalDesignerTemplate | null = useMemo(() => {
+    if (!fetchedDetail) return null;
+    try {
+      return mapBackendDetailToDesigner(fetchedDetail);
+    } catch {
+      return null;
+    }
+  }, [fetchedDetail]);
+
+  const isEmerald = effectiveTemplate.themeSlug === "emerald-gold-basic";
+  const isBali = effectiveTemplate.themeSlug === "bali-tropical";
+  const isJavanese =
+    effectiveTemplate.themeSlug === "javanesse-elegant" ||
+    effectiveTemplate.themeSlug === "javanese-elegant";
+  const isRoyalGold =
+    effectiveTemplate.themeSlug === "royal-gold" ||
+    effectiveTemplate.themeSlug === "royal_gold";
+  const isLavicia = effectiveTemplate.themeSlug === "lavicia";
+  const isSoftPastelFloral =
+    effectiveTemplate.themeSlug === "soft-pastel-floral" ||
+    effectiveTemplate.themeSlug === "soft_pastel_floral";
+  const isEnvelopeBurgundy =
+    effectiveTemplate.themeSlug === "envelope-burgundy" ||
+    effectiveTemplate.themeSlug === "envelope_burgundy";
+  const isRusticGarden =
+    effectiveTemplate.themeSlug === "rustic-garden" ||
+    effectiveTemplate.themeSlug === "rustic_garden";
+  const isRetro = effectiveTemplate.themeSlug === "retro";
+  const isNavya = effectiveTemplate.themeSlug === "navya";
+  const isVina = effectiveTemplate.themeSlug === "vina";
+  const isNavyElegant =
+    effectiveTemplate.themeSlug === "navy-elegant" ||
+    effectiveTemplate.themeSlug === "navy_elegant";
+  const isEleganBrown =
+    effectiveTemplate.themeSlug === "elegan-brown" ||
+    effectiveTemplate.themeSlug === "elegan_brown";
+  const isSoftMoca =
+    effectiveTemplate.themeSlug === "soft-moca" ||
+    effectiveTemplate.themeSlug === "soft_moca";
+  const isProTemplate = isProTemplateSlug(effectiveTemplate.themeSlug);
+
+  const hasBuiltInComponent =
+    isProTemplate ||
+    isSoftMoca ||
+    isEleganBrown ||
+    isNavyElegant ||
+    isVina ||
+    isNavya ||
+    isRetro ||
+    isRusticGarden ||
+    isEnvelopeBurgundy ||
+    isSoftPastelFloral ||
+    isLavicia ||
+    isRoyalGold ||
+    isJavanese ||
+    isEmerald ||
+    isBali ||
+    effectiveTemplate.themeSlug === "wedding";
+
+  const hasDbElementorHtml = Boolean(
+    designerPreviewTemplate && hasElementorRawHtml(designerPreviewTemplate)
+  );
+  const hasDbStructuredSections = Boolean(
+    designerPreviewTemplate &&
+      !hasDbElementorHtml &&
+      !hasBuiltInComponent &&
+      Array.isArray(designerPreviewTemplate.sections) &&
+      designerPreviewTemplate.sections.length > 0
+  );
+  const useUnifiedPreview = hasDbElementorHtml || hasDbStructuredSections;
+
+  const tplLevel = TIER_LEVELS[effectiveTemplate.tier || "basic"] || 1;
+
+  const isTemplatePkgDeactivated = useMemo(() => {
+    if (backendPackages.length === 0) return false;
+    const hasActiveForTier = backendPackages.some((bp) => {
+      if (bp.status === "inactive") return false;
+      if (bp.allowed_template_tiers && bp.allowed_template_tiers.length > 0) {
+        return bp.allowed_template_tiers.includes(tplLevel);
       }
-    };
-    window.addEventListener("inviteu_admin_packages_updated", syncPackages);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener("inviteu_admin_packages_updated", syncPackages);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, []);
-
-  const tplPkgId =
-    template.tier === "pro" || template.tier === "premium"
-      ? "pro"
-      : template.tier === "medium"
-      ? "medium"
-      : "basic";
-  const matchedAdminPkg = adminPackages.find((p) => p.id === tplPkgId);
-  const isTemplatePkgDeactivated = matchedAdminPkg?.status === "Nonaktif";
+      const lower = bp.name.toLowerCase();
+      if (tplLevel === 3) return lower.includes("pro") || lower.includes("premium");
+      if (tplLevel === 2) return lower.includes("medium") || lower.includes("pro");
+      return true;
+    });
+    return !hasActiveForTier;
+  }, [backendPackages, tplLevel]);
 
   const userTier = (activePackage || "").toLowerCase();
-  const tplLevel = TIER_LEVELS[template.tier || "basic"] || 1;
   const userLevel = userTier ? TIER_LEVELS[userTier] || 0 : 0;
-  const canUseTemplate = !isTemplatePkgDeactivated && userLevel >= tplLevel;
-  const colorPalette = getTemplateColorPalette(template);
-  const templateWidgets = getTemplateWidgets(template);
-  const isEmerald = template.themeSlug === "emerald-gold-basic";
-  const isBali = template.themeSlug === "bali-tropical";
-  const isJavanese =
-    template.themeSlug === "javanesse-elegant" ||
-    template.themeSlug === "javanese-elegant";
-  const isRoyalGold =
-    template.themeSlug === "royal-gold" || template.themeSlug === "royal_gold";
-  const isLavicia = template.themeSlug === "lavicia";
-  const isSoftPastelFloral =
-    template.themeSlug === "soft-pastel-floral" ||
-    template.themeSlug === "soft_pastel_floral";
-  const isEnvelopeBurgundy =
-    template.themeSlug === "envelope-burgundy" ||
-    template.themeSlug === "envelope_burgundy";
-  const isRusticGarden =
-    template.themeSlug === "rustic-garden" ||
-    template.themeSlug === "rustic_garden";
-  const isRetro = template.themeSlug === "retro";
-  const isNavya = template.themeSlug === "navya";
-  const isVina = template.themeSlug === "vina";
-  const isNavyElegant =
-    template.themeSlug === "navy-elegant" ||
-    template.themeSlug === "navy_elegant";
-  const isEleganBrown =
-    template.themeSlug === "elegan-brown" ||
-    template.themeSlug === "elegan_brown";
-  const isSoftMoca =
-    template.themeSlug === "soft-moca" ||
-    template.themeSlug === "soft_moca";
+  const canUseTemplate =
+    !isTemplatePkgDeactivated &&
+    (allowedTiers.length > 0
+      ? allowedTiers.includes(tplLevel)
+      : userLevel >= tplLevel);
+  const colorPalette = getTemplateColorPalette(effectiveTemplate);
+  const templateWidgets = getTemplateWidgets(effectiveTemplate);
+
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "desktop">("mobile");
+  const baseDesignWidth = hasDbElementorHtml
+    ? 390
+    : isNavyElegant || isEleganBrown || isSoftMoca
+    ? 585
+    : isVina
+    ? 440
+    : isProTemplate
+    ? 430
+    : 390;
 
   const designWidth =
-    isNavyElegant || isEleganBrown || isSoftMoca ? 585 : isVina ? 440 : 390;
+    previewDevice === "desktop"
+      ? Math.max(baseDesignWidth, 960)
+      : previewDevice === "tablet"
+      ? Math.max(baseDesignWidth, 720)
+      : baseDesignWidth;
   const screenRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.64);
+  const [screenHeight, setScreenHeight] = useState<number>(520);
   const [scaledHeight, setScaledHeight] = useState<number | undefined>(
     undefined
   );
@@ -244,51 +324,56 @@ export function TemplatePreviewModal({
   useEffect(() => {
     const screenEl = screenRef.current;
     const contentEl = contentRef.current;
-    if (!screenEl || !contentEl) return;
+    if (!screenEl) return;
 
     const updateScale = () => {
       const sw = screenEl.clientWidth || 252;
+      const sh = screenEl.clientHeight || 520;
       const nextScale = sw / designWidth;
       setScale(nextScale);
-      const rawHeight = contentEl.scrollHeight;
-      if (rawHeight > 0) {
-        setScaledHeight(Math.ceil(rawHeight * nextScale));
+      setScreenHeight(sh);
+      if (contentEl && !hasDbElementorHtml) {
+        const rawHeight = contentEl.offsetHeight || contentEl.scrollHeight;
+        if (rawHeight > 0) {
+          setScaledHeight(Math.ceil(rawHeight * nextScale));
+        }
       }
     };
 
     updateScale();
+    const rafId = requestAnimationFrame(updateScale);
 
     const ro = new ResizeObserver(updateScale);
     ro.observe(screenEl);
-    ro.observe(contentEl);
+    if (contentEl) ro.observe(contentEl);
 
-    return () => ro.disconnect();
-  }, [designWidth, template.slug]);
-
-  const categoryLabel =
-    template.category.toLowerCase() === "wedding"
-      ? "Pernikahan"
-      : template.category;
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [designWidth, effectiveTemplate.slug, hasDbElementorHtml, loadingDetail, designerPreviewTemplate]);
 
   const tierLabel =
-    template.tier === "basic"
+    effectiveTemplate.tier === "basic"
       ? "Basic"
-      : template.tier === "medium"
+      : effectiveTemplate.tier === "medium"
       ? "Medium"
-      : template.tier === "pro" || template.tier === "premium"
+      : effectiveTemplate.tier === "pro" || effectiveTemplate.tier === "premium"
       ? "Pro"
       : "Basic";
 
   const tierNumber =
-    template.tier === "basic"
+    effectiveTemplate.tier === "basic"
       ? "1"
-      : template.tier === "medium"
+      : effectiveTemplate.tier === "medium"
       ? "2"
-      : template.tier === "pro" || template.tier === "premium"
+      : effectiveTemplate.tier === "pro" || effectiveTemplate.tier === "premium"
       ? "3"
       : "1";
 
-  const phoneScreenBg = isSoftMoca
+  const phoneScreenBg = useUnifiedPreview
+    ? "bg-white"
+    : isSoftMoca
     ? "bg-[#f6f3f0]"
     : isEleganBrown
     ? "bg-white"
@@ -331,13 +416,43 @@ export function TemplatePreviewModal({
       >
         {/* 1. MODAL HEADER */}
         <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[#ece3d8] flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg sm:text-[20px] font-bold text-[#2a170e] leading-tight">
-              {isEn ? "Template Preview" : "Preview Template"}
-            </h2>
-            <p className="text-xs text-zinc-500 font-normal mt-0.5">
-              {template.name}
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="text-lg sm:text-[20px] font-bold text-[#2a170e] leading-tight">
+                {isEn ? "Template Preview" : "Preview Template"}
+              </h2>
+              <p className="text-xs text-zinc-500 font-normal mt-0.5">
+                {effectiveTemplate.name}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center rounded-[5px] border border-[#e3d7c8] bg-[#faf6f0] p-0.5">
+              {(
+                [
+                  { key: "desktop", label: "Desktop", icon: Monitor },
+                  { key: "tablet", label: "Tablet", icon: Tablet },
+                  { key: "mobile", label: "Mobile", icon: Smartphone },
+                ] as const
+              ).map(({ key, label, icon: Icon }) => {
+                const active = previewDevice === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPreviewDevice(key)}
+                    title={label}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#361e0f] text-white shadow-2xs"
+                        : "text-[#6d5d4e] hover:text-[#2a170e]"
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {onClose ? (
@@ -362,91 +477,151 @@ export function TemplatePreviewModal({
 
         {/* 2. MODAL BODY */}
         <div className="px-6 sm:px-7 py-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start max-h-[calc(92vh-130px)] overflow-y-auto">
-          {/* LEFT: Beige Box with Phone Mockup (7 cols) */}
-          <div className="md:col-span-7 bg-[#f3eee5] rounded-[4px] border border-[#e8dfd2] py-6 px-4 flex items-center justify-center">
-            {/* Phone Frame with Side Hardware Buttons (Matches Photo 2) */}
-            <div className="relative">
-              {/* Left Volume Buttons */}
-              <div className="absolute -left-[3px] top-[76px] w-[3px] h-7 bg-black rounded-l-sm" />
-              <div className="absolute -left-[3px] top-[112px] w-[3px] h-11 bg-black rounded-l-sm" />
-              <div className="absolute -left-[3px] top-[164px] w-[3px] h-11 bg-black rounded-l-sm" />
-              {/* Right Power Button */}
-              <div className="absolute -right-[3px] top-[120px] w-[3px] h-14 bg-black rounded-r-sm" />
-
-              {/* Outer Black Bezel */}
+          {/* LEFT: Beige Box with Responsive Device Mockup (7 cols) */}
+          <div className="md:col-span-7 bg-[#f3eee5] rounded-[4px] border border-[#e8dfd2] py-5 px-4 flex items-center justify-center min-h-[540px]">
+            <div className="relative w-full flex items-center justify-center">
+              {/* Outer Device Bezel */}
               <div
-                style={{ aspectRatio: "9 / 18.8" }}
-                className="relative w-[245px] sm:w-[270px] bg-black rounded-[38px] p-[9px] shadow-xl flex flex-col"
+                style={
+                  previewDevice === "mobile"
+                    ? { width: "270px", height: "548px" }
+                    : previewDevice === "tablet"
+                    ? { width: "420px", height: "548px" }
+                    : { width: "100%", height: "520px" }
+                }
+                className={
+                  previewDevice === "mobile"
+                    ? "relative bg-black rounded-[38px] p-[9px] shadow-xl flex flex-col shrink-0"
+                    : previewDevice === "tablet"
+                    ? "relative bg-[#1b1b1b] rounded-[24px] p-[10px] shadow-xl flex flex-col shrink-0 max-w-full"
+                    : "relative bg-[#1f1f1f] rounded-[12px] p-[6px] pt-[24px] shadow-xl flex flex-col w-full"
+                }
               >
-                {/* Inner Screen (Full bleed without top status bar, matching Photo 2) */}
+                {previewDevice === "desktop" && (
+                  <div className="absolute top-[7px] left-3 flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#27c93f]" />
+                  </div>
+                )}
+                {/* Inner Screen */}
                 <div
                   ref={screenRef}
-                  className={`relative w-full h-full rounded-[30px] overflow-hidden flex flex-col ${phoneScreenBg}`}
+                  className={`relative w-full h-full overflow-hidden flex flex-col ${phoneScreenBg} ${
+                    previewDevice === "mobile"
+                      ? "rounded-[30px]"
+                      : previewDevice === "tablet"
+                      ? "rounded-[16px]"
+                      : "rounded-[7px]"
+                  }`}
                 >
-                  <div className="flex-1 overflow-y-auto overflow-x-hidden relative no-scrollbar">
-                    <div
-                      style={{
-                        width: "100%",
-                        height: scaledHeight ? `${scaledHeight}px` : "auto",
-                        overflow: "hidden",
-                      }}
-                    >
+                  {loadingDetail ? (
+                    <div className="flex-1 flex flex-col items-center justify-center gap-2.5 bg-[#faf7f2] px-4 text-center">
+                      <div className="h-6 w-6 rounded-full border-2 border-[#e5d8c8] border-t-[#361e0f] animate-spin" />
+                      <span className="text-[11px] font-medium text-[#7c6e62]">
+                        {isEn ? "Loading template..." : "Memuat pratinjau..."}
+                      </span>
+                    </div>
+                  ) : hasDbElementorHtml && designerPreviewTemplate ? (
+                    <div className="relative w-full h-full overflow-hidden">
                       <div
-                        ref={contentRef}
                         style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
                           width: `${designWidth}px`,
+                          height: `${Math.ceil(screenHeight / Math.max(scale, 0.2))}px`,
                           transform: `scale(${scale})`,
                           transformOrigin: "top left",
                         }}
                       >
-                        {designerPreviewTemplate ? (
-                          <UnifiedTemplatePreview
-                            template={designerPreviewTemplate}
-                            device="mobile"
-                            simulationData={designerPreviewTemplate.defaultSimulationData}
-                            photoOverrides={designerPreviewTemplate.photoOverrides}
-                            mapOverrides={designerPreviewTemplate.mapOverrides}
-                            videoGreetingMode="disabled"
-                            audioUrl={
-                              designerPreviewTemplate.audioUrl ||
-                              designerPreviewTemplate.backgroundMusic?.url
-                            }
-                            className="w-full min-h-full bg-white p-0"
-                          />
-                        ) : isSoftMoca ? (
-                          <SoftMocaInvitation />
-                        ) : isEleganBrown ? (
-                          <EleganBrownInvitation />
-                        ) : isNavyElegant ? (
-                          <NavyElegantInvitation />
-                        ) : isVina ? (
-                          <VinaInvitation />
-                        ) : isNavya ? (
-                          <NavyaInvitation />
-                        ) : isRetro ? (
-                          <RetroInvitation />
-                        ) : isRusticGarden ? (
-                          <RusticGardenInvitation />
-                        ) : isEnvelopeBurgundy ? (
-                          <EnvelopeBurgundyInvitation />
-                        ) : isSoftPastelFloral ? (
-                          <SoftPastelFloralInvitation />
-                        ) : isLavicia ? (
-                          <LaviciaInvitation />
-                        ) : isRoyalGold ? (
-                          <RoyalGoldInvitation />
-                        ) : isJavanese ? (
-                          <JavaneseElegantInvitation />
-                        ) : isEmerald ? (
-                          <EmeraldGoldBasicInvitation />
-                        ) : isBali ? (
-                          <BaliTropicalInvitation />
-                        ) : (
-                          <MogranLauraInvitation />
-                        )}
+                        <UnifiedTemplatePreview
+                          template={designerPreviewTemplate}
+                          device="phone"
+                          simulationData={designerPreviewTemplate.defaultSimulationData}
+                          photoOverrides={designerPreviewTemplate.photoOverrides}
+                          mapOverrides={designerPreviewTemplate.mapOverrides}
+                          videoGreetingMode="disabled"
+                          audioUrl={
+                            designerPreviewTemplate.audioUrl ||
+                            designerPreviewTemplate.backgroundMusic?.url
+                          }
+                          autoPlayAudio
+                          className="w-full h-full bg-white p-0"
+                        />
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="flex-1 overflow-y-auto overflow-x-hidden relative no-scrollbar">
+                      <div
+                        style={{
+                          width: "100%",
+                          height: scaledHeight ? `${scaledHeight}px` : "auto",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          ref={contentRef}
+                          style={{
+                            width: `${designWidth}px`,
+                            transform: `scale(${scale})`,
+                            transformOrigin: "top left",
+                          }}
+                        >
+                          {hasDbStructuredSections && designerPreviewTemplate ? (
+                            <UnifiedTemplatePreview
+                              template={designerPreviewTemplate}
+                              device="mobile"
+                              simulationData={designerPreviewTemplate.defaultSimulationData}
+                              photoOverrides={designerPreviewTemplate.photoOverrides}
+                              mapOverrides={designerPreviewTemplate.mapOverrides}
+                              videoGreetingMode="disabled"
+                              audioUrl={
+                                designerPreviewTemplate.audioUrl ||
+                                designerPreviewTemplate.backgroundMusic?.url
+                              }
+                              autoPlayAudio
+                              className="w-full min-h-full bg-white p-0"
+                            />
+                          ) : isProTemplate ? (
+                            <ProTemplateInvitation
+                              themeSlug={effectiveTemplate.themeSlug as ProTemplateSlug}
+                            />
+                          ) : isSoftMoca ? (
+                            <SoftMocaInvitation />
+                          ) : isEleganBrown ? (
+                            <EleganBrownInvitation />
+                          ) : isNavyElegant ? (
+                            <NavyElegantInvitation />
+                          ) : isVina ? (
+                            <VinaInvitation />
+                          ) : isNavya ? (
+                            <NavyaInvitation />
+                          ) : isRetro ? (
+                            <RetroInvitation />
+                          ) : isRusticGarden ? (
+                            <RusticGardenInvitation />
+                          ) : isEnvelopeBurgundy ? (
+                            <EnvelopeBurgundyInvitation />
+                          ) : isSoftPastelFloral ? (
+                            <SoftPastelFloralInvitation />
+                          ) : isLavicia ? (
+                            <LaviciaInvitation />
+                          ) : isRoyalGold ? (
+                            <RoyalGoldInvitation />
+                          ) : isJavanese ? (
+                            <JavaneseElegantInvitation />
+                          ) : isEmerald ? (
+                            <EmeraldGoldBasicInvitation />
+                          ) : isBali ? (
+                            <BaliTropicalInvitation />
+                          ) : (
+                            <MogranLauraInvitation />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -460,11 +635,14 @@ export function TemplatePreviewModal({
               </p>
 
               <h3 className="text-[20px] font-bold text-[#2a170e] leading-snug mt-1">
-                {template.name}
+                {effectiveTemplate.name}
               </h3>
 
               <p className="text-[12.5px] leading-relaxed text-[#5e5147] font-normal mt-2">
-                {template.description}
+                {effectiveTemplate.description ||
+                  (isEn
+                    ? `Digital invitation template ${effectiveTemplate.name}.`
+                    : `Template undangan digital ${effectiveTemplate.name}.`)}
               </p>
 
               <div className="mt-4">
@@ -497,13 +675,15 @@ export function TemplatePreviewModal({
                     </span>
                   ))}
                 </div>
-                <div className="mt-2">
-                  <span className="inline-block border border-dashed border-[#c9bba9] bg-white text-[#6e5f52] text-[11px] font-medium px-3 py-1 rounded-[4px]">
-                    {isEn
-                      ? "Video Greeting (paid add-on)"
-                      : "Video Greeting (add-on berbayar)"}
-                  </span>
-                </div>
+                {(effectiveTemplate.supportVideoGreeting !== false) && (
+                  <div className="mt-2">
+                    <span className="inline-block border border-dashed border-[#c9bba9] bg-white text-[#6e5f52] text-[11px] font-medium px-3 py-1 rounded-[4px]">
+                      {isEn
+                        ? "Video Greeting (paid add-on)"
+                        : "Video Greeting (add-on berbayar)"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="mt-5">
@@ -517,14 +697,28 @@ export function TemplatePreviewModal({
                   </button>
                 ) : canUseTemplate ? (
                   <Link
-                    href={`/templates/builder?theme=${template.themeSlug}`}
+                    href={
+                      (() => {
+                        const rawNumericId =
+                          effectiveTemplate.designerTemplateId ??
+                          (/^\d+$/.test(String(effectiveTemplate.id))
+                            ? Number(effectiveTemplate.id)
+                            : null);
+                        const params = new URLSearchParams();
+                        params.set("theme", effectiveTemplate.themeSlug);
+                        if (rawNumericId && Number.isInteger(rawNumericId) && rawNumericId > 0) {
+                          params.set("templateId", String(rawNumericId));
+                        }
+                        return `/templates/builder?${params.toString()}`;
+                      })()
+                    }
                     className="w-full py-2.5 px-4 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
                   >
                     {isEn ? "Use Template" : "Gunakan Template"}
                   </Link>
                 ) : (
                   <Link
-                    href={`/packages?template=${encodeURIComponent(template.slug)}`}
+                    href={`/packages?template=${encodeURIComponent(effectiveTemplate.slug)}`}
                     className="w-full py-2.5 px-4 rounded-[4px] bg-[#f5a638] hover:bg-[#e59528] text-xs font-bold text-[#2a170e] text-center block transition-colors"
                   >
                     {isEn ? "Buy package" : "Beli package"}
@@ -535,8 +729,8 @@ export function TemplatePreviewModal({
               <p className="text-[11px] leading-relaxed text-[#7c6e62] font-normal mt-3">
                 {isTemplatePkgDeactivated
                   ? isEn
-                    ? `The ${matchedAdminPkg?.name || tierLabel} package is currently deactivated by Admin, so templates exclusive to this package cannot be used for now.`
-                    : `Package ${matchedAdminPkg?.name || tierLabel} sedang dinonaktifkan oleh Admin, sehingga template khusus package ini sementara tidak dapat digunakan.`
+                    ? `The ${tierLabel} package is currently deactivated by Admin, so templates exclusive to this package cannot be used for now.`
+                    : `Package ${tierLabel} sedang dinonaktifkan oleh Admin, sehingga template khusus package ini sementara tidak dapat digunakan.`
                   : canUseTemplate
                   ? isEn
                     ? `This template is included in your active ${tierLabel} package and is ready to edit in the Page Builder.`

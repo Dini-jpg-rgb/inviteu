@@ -540,11 +540,10 @@ export default function PartnerNotificationBell() {
         key={item.id}
         type="button"
         onClick={() => handleItemClick(item)}
-        className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer border-b border-[#f0e8de] last:border-b-0 ${
-          unread
+        className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer border-b border-[#f0e8de] last:border-b-0 ${unread
             ? "bg-[#fffaf2] hover:bg-[#fef4e4] border-l-[3px] border-l-[#f5a638]"
             : "bg-white hover:bg-[#fdfbf8] border-l-[3px] border-l-transparent"
-        }`}
+          }`}
       >
         {renderCategoryIcon(item.category)}
 
@@ -583,11 +582,10 @@ export default function PartnerNotificationBell() {
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label={isEn ? "Notifications" : "Notifikasi"}
         aria-expanded={isOpen}
-        className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
-          isOpen
+        className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${isOpen
             ? "bg-[#faf6f0] border-[#3b2111] text-[#24140b]"
             : "bg-white border-[#e5dcd0] text-[#24140b] hover:bg-[#faf6f0]"
-        }`}
+          }`}
       >
         <svg
           className="w-4 h-4"
@@ -622,11 +620,10 @@ export default function PartnerNotificationBell() {
               type="button"
               onClick={handleMarkAllRead}
               disabled={unreadCount === 0}
-              className={`text-[11px] font-medium underline underline-offset-2 transition-colors ${
-                unreadCount === 0
+              className={`text-[11px] font-medium underline underline-offset-2 transition-colors ${unreadCount === 0
                   ? "text-[#b5aba1] cursor-default no-underline"
                   : "text-[#5e544d] hover:text-[#24140b] cursor-pointer"
-              }`}
+                }`}
             >
               {isEn ? "Mark all as read" : "Tandai semua dibaca"}
             </button>
@@ -682,8 +679,8 @@ export default function PartnerNotificationBell() {
                       ? "Show less"
                       : "Tampilkan lebih sedikit"
                     : isEn
-                    ? "View all"
-                    : "Lihat semua"}
+                      ? "View all"
+                      : "Lihat semua"}
                 </button>
               ) : (
                 <button

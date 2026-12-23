@@ -2335,3 +2335,89 @@ Seluruh endpoint pada modul ini menggunakan HTTP **`GET`** dan wajib diautentika
 
 
 
+
+---
+
+## 19. Package Catalog Management & Client Catalog Orders
+
+Modul ini menghubungkan alur promosi katalog per paket antara **Admin → Partner → Client (Calon Pengantin) → Dashboard Partner**:
+1. **Admin** membuat katalog promosi untuk setiap package (`package_catalogs`, relasi 1-to-1 `UNIQUE(package_id)`): nama katalog, deskripsi, upload gambar flyer, dan pilih package.
+2. **Partner** melihat katalog untuk package yang sudah dibeli (`partner_packages` aktif), menyalin link publik (`share_path`), lalu membagikannya ke calon pengantin (Client).
+3. **Client (publik, tanpa login)** membuka link katalog Partner, melihat flyer, memilih desain template yang termasuk dalam tier package tersebut, mengisi form pemesanan (6 field wajib + catatan koordinasi via WhatsApp), lalu submit ke `client_catalog_orders`.
+4. **Partner** melihat seluruh pesanan masuk dari Client di Dashboard & halaman Catalog, menghubungi via WhatsApp, serta memperbarui status pengerjaan pesanan.
+
+> **Helper Frontend Siap Pakai**: Seluruh DTO, pemanggil API, serta utilitas URL (`resolveCatalogFlyerUrl`, `buildPartnerCatalogShareUrl`, `buildClientWhatsAppUrl`) sudah tersedia di `frontend- next.js/lib/catalog-api.ts`.
+
+### 19.1. Database Tables (Migration `000058`)
+
+- **`package_catalogs`**: `id`, `package_id` (`UNIQUE`, FK `packages.id`), `name`, `slug` (`UNIQUE`), `description`, `flyer_url`, `flyer_storage_path`, `status` (`active` | `inactive`), `created_by` (FK `users.id`), `created_at`, `updated_at`.
+- **`client_catalog_orders`**: `id`, `order_code` (`UNIQUE`, format `CAT-YYYYMMDD-XXXXXX`), `catalog_id` (FK `package_catalogs.id`), `partner_id` (FK `users.id`), `template_id` (FK `templates.id`), `client_name`, `client_contact`, `bride_name`, `groom_name`, `event_date` (`DATE`), `event_location`, `status` (`new` | `contacted` | `in_progress` | `completed` | `cancelled`), `created_at`, `updated_at`.
+
+### 19.2. Admin Catalog Management (Role: `admin`)
+
+Semua endpoint di bawah wajib Bearer Token role **`admin`**:
+
+| Method | Endpoint | Fungsi |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/catalogs` | Daftar semua katalog beserta info package, `allowed_template_tiers`, pembuat, dan `orders_count`. |
+| `GET` | `/api/v1/admin/catalogs/:id` | Detail satu katalog. |
+| `POST` | `/api/v1/admin/catalogs` | Membuat katalog baru untuk 1 package. Mendukung `multipart/form-data` (upload file `flyer` JPG/PNG/WebP maks 5 MB) maupun `application/json`. Mengembalikan **`409 Conflict`** jika `package_id` sudah memiliki katalog. |
+| `PATCH` | `/api/v1/admin/catalogs/:id` | Memperbarui `name`, `description`, `package_id`, `status`, atau mengganti gambar `flyer` (`multipart/form-data` maupun `application/json`). |
+| `DELETE` | `/api/v1/admin/catalogs/:id` | Menghapus katalog (mengembalikan **`409 Conflict`** jika sudah memiliki pesanan klien — nonaktifkan via `PATCH status: "inactive"`). |
+
+#### Field `POST / PATCH /api/v1/admin/catalogs`
+
+| Field | Tipe | Wajib (Create) | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `name` | string | Ya | Nama katalog (maks 255 karakter). |
+| `package_id` | integer | Ya | ID package di tabel `packages` (1 package = 1 katalog). |
+| `description` | string | Tidak | Deskripsi katalog. |
+| `flyer` | file | Tidak | File gambar JPG/PNG/WebP maks 5 MB (khusus `multipart/form-data`). |
+| `flyer_url` | string | Tidak | URL flyer alternatif (jika tidak upload file). |
+| `status` | string | Tidak | `"active"` (default) atau `"inactive"`. |
+
+### 19.3. Serve Catalog Flyer (Publik, Tanpa Auth)
+
+- **Method**: `GET`
+- **Path**: `/api/v1/catalogs/:id/flyer`
+- Menayangkan file gambar flyer yang di-upload Admin dengan header `Cache-Control: public, max-age=3600`.
+
+### 19.4. Partner Catalog & Incoming Client Orders (Role: `partner`)
+
+Semua endpoint di bawah wajib Bearer Token role **`partner`**:
+
+- **`GET /api/v1/partner/catalogs`** *(opsional `?owned_only=true`)*:
+  - Mengembalikan daftar katalog aktif dengan flag **`is_unlocked`** (`true` jika Partner memiliki `partner_packages` aktif untuk `package_id` katalog tersebut) dan **`share_path`** (format `"/katalog/<partner_id>/<catalog_slug>"` jika unlocked).
+- **`GET /api/v1/partner/catalog-orders`**:
+  - Mengembalikan pesanan klien yang masuk **khusus untuk Partner yang login** (`orders[]`, `summary` per status, dan `pagination`).
+  - Query opsional: `page`, `limit`, `status` (`all|new|contacted|in_progress|completed|cancelled`), `catalog_id`, `q` (cari berdasarkan kode pesanan, nama klien, kontak, atau nama mempelai).
+- **`GET /api/v1/partner/catalog-orders/:id`**:
+  - Detail satu pesanan milik Partner (`404 Not Found` untuk pesanan milik Partner lain).
+- **`PATCH /api/v1/partner/catalog-orders/:id/status`**:
+  - Body JSON: `{ "status": "contacted" }` (`new` | `contacted` | `in_progress` | `completed` | `cancelled`).
+
+### 19.5. Public Client Catalog & Order Form (Publik, Tanpa Auth)
+
+Konvensi rute halaman FE untuk Client: **`/katalog/[partnerId]/[slug]`** (cocok dengan `share_path` dari `/api/v1/partner/catalogs`).
+
+- **`GET /api/v1/public/catalogs/:partner_id/:slug`**:
+  - Memverifikasi katalog `active`, partner `active`, dan partner memiliki paket aktif untuk katalog tersebut (`404 Not Found` jika tidak memenuhi).
+  - Mengembalikan:
+    - `catalog`: info katalog + `flyer_url` + info package & `allowed_template_tiers`
+    - `partner`: `{ id, name, phone }` *(email tidak diekspos)*
+    - `templates[]`: daftar template berstatus `'publish'` yang sesuai `allowed_template_tiers` package katalog
+    - `order_note`: `"Untuk informasi dan kelengkapan data undangan lebih lanjut akan dikonfirmasi melalui WhatsApp."`
+- **`POST /api/v1/public/catalogs/:partner_id/:slug/orders`**:
+  - Body JSON (seluruh field wajib):
+    ```json
+    {
+      "template_id": 22,
+      "client_name": "Rina Putri",
+      "client_contact": "081234567890",
+      "bride_name": "Rina Putri",
+      "groom_name": "Andi Pratama",
+      "event_date": "2027-03-20",
+      "event_location": "Gedung Ksirarnawa, Denpasar"
+    }
+    ```
+  - Backend memvalidasi `template_id` berstatus `'publish'` dan termasuk dalam `allowed_template_tiers` package katalog, lalu mengembalikan **`201 Created`** beserta `order` (`order_code`, `status: "new"`, detail template & katalog) dan `order_note`.

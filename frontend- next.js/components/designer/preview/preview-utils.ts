@@ -45,6 +45,7 @@ export interface PreviewSimulationOptions {
   };
   interactiveContentEditing?: boolean;
   disableBuiltInAudio?: boolean;
+  lockedSlotKeys?: string[];
 }
 
 export interface TemplatePhotoSlot {
@@ -112,17 +113,81 @@ function decodeHtmlEntities(str: string): string {
     .trim();
 }
 
-function determineSectionAtOffset(doc: string, offset: number): string {
-  const chunk = doc.slice(Math.max(0, offset - 1500), offset).toLowerCase();
+function classifySectionToken(raw: string): string | null {
+  const val = raw.toLowerCase();
+  if (val.includes("rsvp") || val.includes("guestbook") || val.includes("ucapan") || val.includes("wish") || val.includes("konfirmasi")) return "rsvp";
+  if (val.includes("gift") || val.includes("hadiah") || val.includes("amplop") || val.includes("bank")) return "gift";
+  if (val.includes("story") || val.includes("kisah") || val.includes("timeline")) return "story";
+  if (val.includes("countdown") || val.includes("hitung")) return "countdown";
+  if (val.includes("salam") || val.includes("opening") || val.includes("pembuka") || val.includes("quote")) return "opening";
+  if (val.includes("cover") || val.includes("hero") || val.includes("sampul")) return "cover";
+  if (val.includes("couple") || val.includes("mempelai") || val.includes("pengantin") || val.includes("bride") || val.includes("groom")) return "couple";
+  if (val.includes("event") || val.includes("acara") || val.includes("waktu") || val.includes("tempat") || val.includes("ticket") || val.includes("resepsi") || val.includes("akad") || val.includes("jadwal")) return "event";
+  if (val.includes("galeri") || val.includes("gallery") || val.includes("mosaic")) return "gallery";
+  if (val.includes("closing") || val.includes("penutup") || val.includes("footer")) return "closing";
+  return null;
+}
+
+function determineSectionAtOffset(doc: string, offset: number, textSnippet = ""): string {
+  const prefix = doc.slice(0, offset);
+
+  // 1. Check explicit DB section marker (<!-- inviteu-section:KEY -->) injected from template_sections
+  const markerMatches = [...prefix.matchAll(/<!--\s*inviteu-section:([a-z0-9_-]+)\s*-->/gi)];
+  const markerSec = markerMatches.length > 0 ? markerMatches[markerMatches.length - 1][1].toLowerCase() : null;
+
+  // Within a combined Gift+RSVP section (e.g. ucx-hadiah containing ucx-rsvp form), split RSVP fields cleanly
+  if (markerSec === "gift") {
+    const markerIdx = prefix.lastIndexOf(`inviteu-section:${markerSec}`);
+    const afterMarker = prefix.slice(markerIdx).toLowerCase();
+    const lowerText = textSnippet.toLowerCase();
+    if (
+      afterMarker.includes("ucx-rsvp") ||
+      afterMarker.includes("konfirmasi kehadiran") ||
+      lowerText.includes("konfirmasi kehadiran") ||
+      lowerText.includes("tulis ucapan") ||
+      lowerText === "hadir" ||
+      lowerText === "tidak hadir"
+    ) {
+      return "rsvp";
+    }
+  }
+  if (markerSec) return markerSec;
+
+  // 2. Check nearest enclosing <section ...> opening tag (most accurate DOM boundary)
+  const sectionMatches = [...prefix.matchAll(/<section\b([^>]*)>/gi)];
+  if (sectionMatches.length > 0) {
+    const lastSecAttrs = sectionMatches[sectionMatches.length - 1][1];
+    const secFromTag = classifySectionToken(lastSecAttrs);
+    if (secFromTag) {
+      if (secFromTag === "gift") {
+        const lastSecPos = sectionMatches[sectionMatches.length - 1].index ?? 0;
+        const withinSec = prefix.slice(lastSecPos).toLowerCase();
+        const lowerText = textSnippet.toLowerCase();
+        if (
+          withinSec.includes("ucx-rsvp") ||
+          withinSec.includes("konfirmasi kehadiran") ||
+          lowerText.includes("konfirmasi kehadiran") ||
+          lowerText.includes("tulis ucapan")
+        ) {
+          return "rsvp";
+        }
+      }
+      return secFromTag;
+    }
+  }
+
+  // 3. Fallback: scan nearest class/id attributes before offset
+  const chunk = doc.slice(Math.max(0, offset - 1800), offset).toLowerCase();
   const matches = [...chunk.matchAll(/(?:class|id)=["']([^"']*)["']/g)];
   for (let i = matches.length - 1; i >= 0; i--) {
-    const val = matches[i][1];
-    if (val.includes("cover") || val.includes("hero") || val.includes("sampul")) return "cover";
-    if (val.includes("couple") || val.includes("mempelai") || val.includes("pengantin")) return "couple";
-    if (val.includes("event") || val.includes("acara") || val.includes("ticket") || val.includes("resepsi") || val.includes("jadwal")) return "event";
-    if (val.includes("galeri") || val.includes("gallery")) return "gallery";
-    if (val.includes("closing") || val.includes("penutup") || val.includes("doa")) return "closing";
+    const found = classifySectionToken(matches[i][1]);
+    if (found) return found;
   }
+
+  // 4. Last-resort text heuristic only if no HTML section/class context exists
+  const lowerText = textSnippet.toLowerCase();
+  if (lowerText.includes("rsvp") || lowerText.includes("konfirmasi kehadiran") || lowerText.includes("buku tamu")) return "rsvp";
+  if (lowerText.includes("hadiah") || lowerText.includes("amplop") || lowerText.includes("rekening") || lowerText.includes("bank ")) return "gift";
   return "cover";
 }
 
@@ -130,9 +195,14 @@ function formatTextSlotLabel(section: string, idx: number, text: string): string
   let secLabel = "Teks";
   switch (section) {
     case "cover": secLabel = "Sampul"; break;
+    case "opening": secLabel = "Pembuka"; break;
     case "couple": secLabel = "Mempelai"; break;
     case "event": secLabel = "Acara"; break;
+    case "countdown": secLabel = "Hitung Mundur"; break;
+    case "story": secLabel = "Kisah Cinta"; break;
     case "gallery": secLabel = "Galeri"; break;
+    case "rsvp": secLabel = "RSVP"; break;
+    case "gift": secLabel = "Hadiah"; break;
     case "closing": secLabel = "Penutup"; break;
   }
   const clean = text.replace(/\s+/g, " ").trim();
@@ -146,7 +216,7 @@ function formatTextSlotLabel(section: string, idx: number, text: string): string
 export function detectAndTagTextSlots(html: string): { html: string; slots: TemplateTextSlot[] } {
   if (!html || typeof html !== "string") return { html: "", slots: [] };
 
-  const slots: TemplateTextSlot[] = [];
+  const slotsWithOrder: Array<TemplateTextSlot & { _order: number }> = [];
   let slotIndex = 1;
 
   const IGNORE_TAGS = ["script", "style", "svg", "audio", "video", "button", "iframe", "noscript", "canvas"];
@@ -171,17 +241,18 @@ export function detectAndTagTextSlots(html: string): { html: string; slots: Temp
     const existingField = attrs.match(/data-field=["']([^"']*)["']/i);
     const slotKey = existingTextSlot ? existingTextSlot[1] : (existingField ? existingField[1] : `text_${slotIndex}`);
 
-    const section = determineSectionAtOffset(html, offset);
     const decoded = decodeHtmlEntities(rawText);
+    const section = determineSectionAtOffset(html, offset, decoded);
 
-    if (!slots.some((s) => s.slotKey === slotKey)) {
-      slots.push({
+    if (!slotsWithOrder.some((s) => s.slotKey === slotKey)) {
+      slotsWithOrder.push({
         slotKey,
         label: formatTextSlotLabel(section, slotIndex, decoded),
         defaultValue: decoded,
         tagName: tagName.toLowerCase(),
         sectionContext: section,
         originalFieldKey: existingField ? existingField[1] : undefined,
+        _order: offset,
       });
       slotIndex++;
     }
@@ -229,23 +300,36 @@ export function detectAndTagTextSlots(html: string): { html: string; slots: Temp
     const existingField = attrs.match(/data-field=["']([^"']*)["']/i);
     const slotKey = existingTextSlot ? existingTextSlot[1] : (existingField ? existingField[1] : `text_${slotIndex}`);
 
-    const section = determineSectionAtOffset(taggedHtml, offset);
     const decoded = decodeHtmlEntities(rawText);
+    const section = determineSectionAtOffset(taggedHtml, offset, decoded);
 
-    if (!slots.some((s) => s.slotKey === slotKey)) {
-      slots.push({
+    if (!slotsWithOrder.some((s) => s.slotKey === slotKey)) {
+      slotsWithOrder.push({
         slotKey,
         label: formatTextSlotLabel(section, slotIndex, decoded),
         defaultValue: decoded,
         tagName: lowerTag,
         sectionContext: section,
         originalFieldKey: existingField ? existingField[1] : undefined,
+        _order: offset,
       });
       slotIndex++;
     }
 
     if (existingTextSlot) return fullMatch;
     return `<${tagName}${attrs} data-text-slot="${slotKey}">${innerContent}</${tagName}>`;
+  });
+
+  // Urutkan slot sesuai posisi visual asli dari atas ke bawah dokumen HTML
+  slotsWithOrder.sort((a, b) => a._order - b._order);
+  const perSectionCounter: Record<string, number> = {};
+  const slots: TemplateTextSlot[] = slotsWithOrder.map(({ _order: _unused, ...slot }) => {
+    const nextIdx = (perSectionCounter[slot.sectionContext] || 0) + 1;
+    perSectionCounter[slot.sectionContext] = nextIdx;
+    return {
+      ...slot,
+      label: formatTextSlotLabel(slot.sectionContext, nextIdx, slot.defaultValue),
+    };
   });
 
   return { html: taggedHtml, slots };
@@ -260,7 +344,9 @@ export function getTemplateTextSlots(template: LocalDesignerTemplate | null | un
   const htmlSources = getCanonicalTemplateHtml(template);
 
   if (htmlSources.length > 0) {
-    const { slots } = detectAndTagTextSlots(htmlSources);
+    // Samakan urutan tagging persis dengan buildElementorPreviewSrcDoc agar indeks text_1..N 100% cocok
+    const { html: photoTaggedHtml } = detectAndTagPhotoSlots(htmlSources);
+    const { slots } = detectAndTagTextSlots(photoTaggedHtml);
     if (slots.length > 0) {
       return slots;
     }
@@ -544,14 +630,19 @@ export function applySimulationDataToHtml(html: string, simulationData?: Record<
       return match.replace(/url\([^)]+\)/i, `url("${value}")`);
     });
 
-    // 3. Elemen teks
+    // 3. Elemen teks (escape HTML & pertahankan baris baru dengan <br>)
+    const escapedHtmlValue = String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\r?\n/g, "<br>");
     const textTagRegex = new RegExp(
       `(<([a-zA-Z0-9]+)\\b[^>]*?(?:data-field|data-text-slot)=["']${escapedKey}["'][^>]*>)([\\s\\S]*?)(<\\/\\2>)`,
       "gi"
     );
     result = result.replace(textTagRegex, (match, openTag, tagName, oldInner, closeTag) => {
       if (/<img\b/i.test(oldInner)) return match;
-      return `${openTag}${value}${closeTag}`;
+      return `${openTag}${escapedHtmlValue}${closeTag}`;
     });
   }
   return result;
@@ -599,9 +690,14 @@ export function detectAndTagPhotoSlots(html: string): { html: string; slots: Tem
     const idMatch = attrs.match(/id=["']([^"']*)["']/i);
     const combinedClass = `${classMatch ? classMatch[1] : ""} ${idMatch ? idMatch[1] : ""}`.toLowerCase();
 
-    // Section context
-    if (combinedClass.includes("cover") || combinedClass.includes("hero") || combinedClass.includes("sampul")) {
+    // Section context (check explicit DB marker first, then class/id)
+    const sectionBefore = determineSectionAtOffset(html, offset);
+    if (sectionBefore) {
+      currentSection = sectionBefore;
+    } else if (combinedClass.includes("cover") || combinedClass.includes("hero") || combinedClass.includes("sampul")) {
       currentSection = "cover";
+    } else if (combinedClass.includes("salam") || combinedClass.includes("opening")) {
+      currentSection = "opening";
     } else if (combinedClass.includes("couple") || combinedClass.includes("mempelai") || combinedClass.includes("pengantin")) {
       currentSection = "couple";
     } else if (combinedClass.includes("event") || combinedClass.includes("acara") || combinedClass.includes("ticket") || combinedClass.includes("resepsi")) {
@@ -754,6 +850,8 @@ function getPhotoSectionLabel(section: string, idx: number): string {
   switch (section) {
     case "cover":
       return "Sampul (Cover)";
+    case "opening":
+      return "Pembuka & Salam";
     case "couple":
       return "Mempelai";
     case "event":
@@ -779,30 +877,26 @@ export function applyPhotoOverridesToHtml(html: string, photoOverrides?: Record<
     const escapedSlot = slotKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const photoStyle = `background-image: url('${dataUrl}') !important; background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; background-color: transparent !important;`;
 
-    // 1. Tag <img> dengan data-photo-slot
+    // 1. Tag <img> dengan data-photo-slot (single clean pass without duplicating inline styles)
+    const imgStyleProps = "object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;";
     const imgRegex = new RegExp(`(<img\\b[^>]*?data-photo-slot=["']${escapedSlot}["'][^>]*?)>`, "gi");
-    result = result.replace(imgRegex, (match, prefix) => {
+    result = result.replace(imgRegex, (_match, prefix) => {
       let updated = prefix;
       if (/src=["'][^"']*["']/i.test(updated)) {
         updated = updated.replace(/src=["'][^"']*["']/i, `src="${dataUrl}"`);
       } else {
         updated = `${updated} src="${dataUrl}"`;
       }
-      if (/style=["'][^"']*["']/i.test(updated)) {
-        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`);
+      if (/style=["']([^"']*)["']/i.test(updated)) {
+        updated = updated.replace(/style=["']([^"']*)["']/i, (_sm: string, existing: string) => {
+          const cleaned = existing
+            .replace(/(?:^|;)\s*(?:object-fit|display|opacity|visibility)\s*:[^;]*/gi, "")
+            .replace(/^;+|;+$/g, "")
+            .trim();
+          return `style="${cleaned ? `${cleaned}; ` : ""}${imgStyleProps}"`;
+        });
       } else {
-        updated = `${updated} style="object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`;
-      }
-      return `${updated}>`;
-    });
-
-    const imgRegex2 = new RegExp(`(<img\\b[^>]*?src=["'][^"']*["'][^>]*?data-photo-slot=["']${escapedSlot}["'][^>]*?)>`, "gi");
-    result = result.replace(imgRegex2, (match, prefix) => {
-      let updated = prefix.replace(/src=["'][^"']*["']/i, `src="${dataUrl}"`);
-      if (/style=["'][^"']*["']/i.test(updated)) {
-        updated = updated.replace(/style=["']([^"']*)["']/i, `style="$1; object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`);
-      } else {
-        updated = `${updated} style="object-fit: cover !important; display: block !important; opacity: 1 !important; visibility: visible !important;"`;
+        updated = `${updated} style="${imgStyleProps}"`;
       }
       return `${updated}>`;
     });
@@ -1204,9 +1298,9 @@ export function generateVideoGreetingHtml(
       : ""
     }
 
-    <div class="inviteu-vg-eyebrow">Video Greeting</div>
-    <h3 class="inviteu-vg-title">Ucapan Video Tamu</h3>
-    <p class="inviteu-vg-desc">Kirimkan pesan ucapan selamat &amp; doa restu secara langsung melalui video pendek untuk mempelai.</p>
+    <div class="inviteu-vg-eyebrow">Video Greeting &amp; Voice Note</div>
+    <h3 class="inviteu-vg-title">Ucapan Video &amp; Suara Tamu</h3>
+    <p class="inviteu-vg-desc">Kirimkan doa restu melalui video pendek atau voice note (maks. 20 dtk). Tersimpan otomatis di Google Drive Partner.</p>
 
     <!-- Horizontal Stories -->
     <div class="inviteu-vg-stories-track" id="inviteu-vg-stories-track">
@@ -1235,7 +1329,7 @@ export function generateVideoGreetingHtml(
       <!-- State 1: Prompt -->
       <div id="inviteu-vg-cam-prompt" style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:100%;height:100%;box-sizing:border-box;">
         <div style="font-size:11px;color:rgba(255,255,255,0.7);font-family:var(--vg-body-font, inherit);letter-spacing:0.5px;padding-top:4px;">
-          Ruang Kamera · Maks. 10 dtk
+          Video Greeting &amp; Voice Note · Maks. 20 dtk
         </div>
 
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;opacity:0.65;">
@@ -1243,12 +1337,17 @@ export function generateVideoGreetingHtml(
             <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
             <circle cx="12" cy="13" r="3"/>
           </svg>
-          <span style="font-size:10px;margin-top:6px;letter-spacing:1px;text-transform:uppercase;">Format 9:16</span>
+          <span style="font-size:10px;margin-top:6px;letter-spacing:1px;text-transform:uppercase;">Video 9:16 / Voice Note</span>
         </div>
 
-        <button type="button" class="inviteu-vg-cta-btn" onclick="startInviteUSimulatedRecording()">
-          Buka Kamera (Rekam ~10 dtk)
-        </button>
+        <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+          <button type="button" class="inviteu-vg-cta-btn" onclick="startInviteUSimulatedRecording()">
+            Rekam Video Greeting (~20 dtk)
+          </button>
+          <button type="button" class="inviteu-vg-cta-btn" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.35);" onclick="startInviteUSimulatedRecording()">
+            Rekam Voice Note (~20 dtk)
+          </button>
+        </div>
       </div>
 
       <!-- State 2: Recording -->
@@ -1609,38 +1708,89 @@ export function buildElementorPreviewSrcDoc(
     }
   </style>
   <style id="inviteu-interactive-styles">
-    body.inviteu-interactive [data-field],
-    body.inviteu-interactive [data-text-slot] {
-      transition: outline 0.15s ease, box-shadow 0.15s ease;
+    html body.inviteu-interactive [data-field]:not(#inviteu-never),
+    html body.inviteu-interactive [data-text-slot]:not(#inviteu-never) {
+      transition: outline 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+      position: relative;
+      pointer-events: auto !important;
     }
-    body.inviteu-interactive [data-field]:hover,
-    body.inviteu-interactive [data-text-slot]:hover {
-      outline: 1.5px dashed rgba(245, 166, 56, 0.85) !important;
-      outline-offset: 2px !important;
-      cursor: pointer !important;
-    }
-    body.inviteu-interactive [data-field][data-editing="true"],
-    body.inviteu-interactive [data-text-slot][data-editing="true"] {
-      outline: 2px solid #F5A638 !important;
-      outline-offset: 2px !important;
-      background: rgba(245, 166, 56, 0.08) !important;
+    html body.inviteu-interactive [data-field]:not(#inviteu-never):hover,
+    html body.inviteu-interactive [data-text-slot]:not(#inviteu-never):hover {
+      outline: 1.5px solid rgba(245, 166, 56, 0.9) !important;
+      outline-offset: 3px !important;
+      border-radius: 3px;
       cursor: text !important;
     }
-    body.inviteu-interactive [data-photo-slot] {
-      transition: outline 0.15s ease, box-shadow 0.15s ease;
+    html body.inviteu-interactive [data-canva-selected="true"]:not(#inviteu-never) {
+      outline: 2px solid #F5A638 !important;
+      outline-offset: 3px !important;
+      box-shadow: 0 0 0 4px rgba(245, 166, 56, 0.2) !important;
+      border-radius: 3px;
     }
-    body.inviteu-interactive [data-photo-slot]:hover {
-      outline: 2px dashed rgba(245, 166, 56, 0.95) !important;
+    html body.inviteu-interactive [data-field][data-editing="true"]:not(#inviteu-never),
+    html body.inviteu-interactive [data-text-slot][data-editing="true"]:not(#inviteu-never) {
+      outline: 2px solid #F5A638 !important;
+      outline-offset: 3px !important;
+      background: rgba(255, 251, 243, 0.96) !important;
+      color: #24140B !important;
+      box-shadow: 0 0 0 4px rgba(245, 166, 56, 0.28) !important;
+      border-radius: 4px;
+      cursor: text !important;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      pointer-events: auto !important;
+      caret-color: #24140B;
+      min-width: 24px;
+      min-height: 1em;
+    }
+    html body.inviteu-interactive [data-photo-slot]:not(#inviteu-never) {
+      transition: outline 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+      pointer-events: auto !important;
+    }
+    html body.inviteu-interactive [data-photo-slot]:not(#inviteu-never):hover {
+      outline: 2.5px solid #F5A638 !important;
       outline-offset: -2px !important;
+      box-shadow: inset 0 0 0 9999px rgba(36, 20, 11, 0.12) !important;
       cursor: pointer !important;
     }
-    body.inviteu-interactive [data-map-slot] {
+    html body.inviteu-interactive [data-map-slot]:not(#inviteu-never) {
       transition: outline 0.15s ease, box-shadow 0.15s ease;
+      pointer-events: auto !important;
     }
-    body.inviteu-interactive [data-map-slot]:hover {
-      outline: 2px dashed rgba(245, 166, 56, 0.95) !important;
-      outline-offset: 2px !important;
+    html body.inviteu-interactive [data-map-slot]:not(#inviteu-never):hover {
+      outline: 2px solid #F5A638 !important;
+      outline-offset: 3px !important;
       cursor: pointer !important;
+    }
+    html body.inviteu-interactive [data-editable="false"]:not(#inviteu-never):hover,
+    html body.inviteu-interactive [data-locked-slot="true"]:not(#inviteu-never):hover {
+      outline: 1.5px dashed rgba(140, 125, 112, 0.75) !important;
+      outline-offset: 2px !important;
+      cursor: not-allowed !important;
+    }
+    #inviteu-canva-badge.is-locked {
+      background: #4A3E36;
+      color: #E7DDD3;
+      border-color: #9C8B7C;
+    }
+    #inviteu-canva-badge {
+      position: fixed;
+      z-index: 99998;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #2D1C15;
+      color: #FCE9C8;
+      border: 1px solid #F5A638;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      white-space: nowrap;
     }
     .inviteu-slot-flash {
       outline: 2.5px solid #F5A638 !important;
@@ -1707,38 +1857,163 @@ export function buildElementorPreviewSrcDoc(
   <script id="inviteu-interactive-script">
     (function() {
       const IS_INTERACTIVE = ${options?.interactiveContentEditing ? "true" : "false"};
+      const LOCKED_SLOTS = new Set(${JSON.stringify(options?.lockedSlotKeys || [])});
+      let canvaBadgeEl = null;
 
-      // 1. Double click to edit text elements with [data-text-slot] or [data-field]
-      document.addEventListener('dblclick', function(e) {
-        if (!IS_INTERACTIVE) return;
-        const target = e.target.closest('[data-text-slot], [data-field]');
-        if (!target) return;
+      function ensureCanvaBadge() {
+        if (!IS_INTERACTIVE) return null;
+        if (!canvaBadgeEl && document.body) {
+          canvaBadgeEl = document.createElement('div');
+          canvaBadgeEl.id = 'inviteu-canva-badge';
+          document.body.appendChild(canvaBadgeEl);
+        }
+        return canvaBadgeEl;
+      }
 
-        const isImg = target.tagName === 'IMG' ||
-          target.hasAttribute('data-photo-slot') ||
-          (target.style && target.style.backgroundImage && target.style.backgroundImage !== 'none') ||
-          (target.className && typeof target.className === 'string' && (target.className.includes('photo') || target.className.includes('image')));
+      function showCanvaBadgeFor(el, label, isLocked) {
+        const badge = ensureCanvaBadge();
+        if (!badge || !el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          badge.style.display = 'none';
+          return;
+        }
+        badge.textContent = label;
+        badge.classList.toggle('is-locked', Boolean(isLocked));
+        badge.style.display = 'inline-flex';
+        const top = Math.max(8, rect.top - 26);
+        const left = Math.max(8, Math.min(window.innerWidth - 175, rect.left));
+        badge.style.top = top + 'px';
+        badge.style.left = left + 'px';
+      }
 
-        if (isImg) return;
+      function hideCanvaBadge() {
+        if (canvaBadgeEl) canvaBadgeEl.style.display = 'none';
+      }
 
-        e.preventDefault();
-        e.stopPropagation();
+      function isElementLocked(el) {
+        if (!el) return true;
+        if (el.getAttribute('data-editable') === 'false' || el.closest('[data-editable="false"]')) {
+          return true;
+        }
+        const slotKey =
+          el.getAttribute('data-text-slot') ||
+          el.getAttribute('data-photo-slot') ||
+          el.getAttribute('data-map-slot') ||
+          el.getAttribute('data-field');
+        if (slotKey && LOCKED_SLOTS.has(slotKey)) {
+          el.setAttribute('data-locked-slot', 'true');
+          return true;
+        }
+        return false;
+      }
 
+      function setSelectedElement(el, badgeLabel, isLocked) {
+        document.querySelectorAll('[data-canva-selected="true"]').forEach(function(prev) {
+          if (prev !== el) prev.removeAttribute('data-canva-selected');
+        });
+        if (el) {
+          el.setAttribute('data-canva-selected', 'true');
+          if (badgeLabel) showCanvaBadgeFor(el, badgeLabel, isLocked);
+        } else {
+          hideCanvaBadge();
+        }
+      }
+
+      function isPhotoLikeElement(el) {
+        if (!el) return false;
+        return el.tagName === 'IMG' ||
+          el.hasAttribute('data-photo-slot') ||
+          (el.style && el.style.backgroundImage && el.style.backgroundImage !== 'none') ||
+          (el.className && typeof el.className === 'string' && (el.className.includes('photo') || el.className.includes('image')));
+      }
+
+      function asElement(node) {
+        if (!node) return null;
+        return node.nodeType === 1 ? node : node.parentElement || null;
+      }
+
+      function readElementPlainText(el) {
+        if (!el) return '';
+        const html = el.innerHTML || '';
+        if (new RegExp('<(?:br|div|p)\\b', 'i').test(html)) {
+          return (el.innerText || el.textContent || '').replace(new RegExp('\\r\\n', 'g'), '\\n');
+        }
+        return (el.textContent || '').replace(new RegExp('\\r\\n', 'g'), '\\n');
+      }
+
+      function writeElementPlainText(el, value) {
+        if (!el) return;
+        const str = String(value == null ? '' : value);
+        el.setAttribute('data-inviteu-raw-value', str);
+        if (str.indexOf('\\n') !== -1) {
+          const escaped = str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(new RegExp('\\r?\\n', 'g'), '<br>');
+          el.innerHTML = escaped;
+        } else {
+          el.textContent = str;
+        }
+      }
+
+      function enterInlineTextEdit(target) {
+        if (!IS_INTERACTIVE || !target || isPhotoLikeElement(target)) return;
+        if (isElementLocked(target)) {
+          setSelectedElement(target, 'Terkunci · Tidak dapat diedit', true);
+          return;
+        }
+        if (target.getAttribute('data-editing') === 'true') return;
+
+        const originalValue =
+          target.getAttribute('data-inviteu-raw-value') !== null
+            ? target.getAttribute('data-inviteu-raw-value')
+            : readElementPlainText(target);
+        let canceled = false;
+
+        setSelectedElement(target, 'Mengedit teks · Enter selesai', false);
         target.setAttribute('contenteditable', 'true');
         target.setAttribute('data-editing', 'true');
-        target.focus();
+        target.style.setProperty('user-select', 'text', 'important');
+        target.style.setProperty('-webkit-user-select', 'text', 'important');
+        target.style.setProperty('pointer-events', 'auto', 'important');
+        target.style.setProperty('cursor', 'text', 'important');
+
+        // Focus & place caret at end cleanly
+        try {
+          target.focus();
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          range.collapse(false);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        } catch (_err) {
+          target.focus();
+        }
 
         const slotKey = target.getAttribute('data-text-slot') || target.getAttribute('data-field');
         if (slotKey && window.parent) {
           window.parent.postMessage({
             type: 'INVITEU_SELECT_SLOT',
             slotKey: slotKey,
-            slotType: 'text'
+            slotType: 'text',
+            inlineEditing: true
           }, '*');
         }
 
+        const onPaste = function(ev) {
+          ev.preventDefault();
+          const text = (ev.clipboardData || window.clipboardData)?.getData('text/plain') || '';
+          document.execCommand('insertText', false, text);
+        };
+
         const onInput = function() {
-          const currentText = (target.innerText || target.textContent || '').trim();
+          const currentText = readElementPlainText(target);
+          target.setAttribute('data-inviteu-raw-value', currentText);
           if (slotKey && window.parent) {
             window.parent.postMessage({
               type: 'INVITEU_TEXT_UPDATE',
@@ -1749,18 +2024,29 @@ export function buildElementorPreviewSrcDoc(
         };
 
         const onFinish = function() {
-          target.setAttribute('contenteditable', 'false');
+          target.removeAttribute('contenteditable');
           target.removeAttribute('data-editing');
+          target.style.removeProperty('user-select');
+          target.style.removeProperty('-webkit-user-select');
+          target.style.removeProperty('pointer-events');
+          target.style.removeProperty('cursor');
 
-          const newText = (target.innerText || target.textContent || '').trim();
+          const finalText = canceled ? originalValue : readElementPlainText(target);
+          if (canceled) {
+            writeElementPlainText(target, originalValue);
+          } else {
+            target.setAttribute('data-inviteu-raw-value', finalText);
+          }
           if (slotKey && window.parent) {
             window.parent.postMessage({
               type: 'INVITEU_TEXT_UPDATE',
               slotKey: slotKey,
-              value: newText
+              value: finalText
             }, '*');
           }
 
+          showCanvaBadgeFor(target, 'Teks · Klik 2x untuk edit', false);
+          target.removeEventListener('paste', onPaste);
           target.removeEventListener('input', onInput);
           target.removeEventListener('blur', onFinish);
           target.removeEventListener('keydown', onKeyDown);
@@ -1771,22 +2057,86 @@ export function buildElementorPreviewSrcDoc(
             ev.preventDefault();
             target.blur();
           } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            canceled = true;
             target.blur();
           }
         };
 
+        target.addEventListener('paste', onPaste);
         target.addEventListener('input', onInput);
         target.addEventListener('blur', onFinish);
         target.addEventListener('keydown', onKeyDown);
-      });
+      }
 
-      // 2. Click to pick image, select map or text slot on elements with [data-photo-slot], [data-map-slot], [data-text-slot], or [data-field]
+      // Canva-style hover cue (respects locked/non-editable rules)
+      if (IS_INTERACTIVE) {
+        document.addEventListener('mouseover', function(e) {
+          if (document.querySelector('[data-editing="true"]')) return;
+          const el = asElement(e.target);
+          if (!el || !el.closest) return;
+          const photoEl = el.closest('[data-photo-slot]');
+          if (photoEl) {
+            const locked = isElementLocked(photoEl);
+            showCanvaBadgeFor(photoEl, locked ? 'Foto terkunci' : 'Foto · Klik untuk ganti', locked);
+            return;
+          }
+          const mapEl = el.closest('[data-map-slot]');
+          if (mapEl) {
+            const locked = isElementLocked(mapEl);
+            showCanvaBadgeFor(mapEl, locked ? 'Link peta terkunci' : 'Maps · Klik untuk edit link', locked);
+            return;
+          }
+          const textEl = el.closest('[data-text-slot], [data-field]');
+          if (textEl && !isPhotoLikeElement(textEl)) {
+            const locked = isElementLocked(textEl);
+            showCanvaBadgeFor(textEl, locked ? 'Terkunci · Bawaan template' : 'Teks · Klik 2x untuk edit', locked);
+            return;
+          }
+          hideCanvaBadge();
+        });
+
+        let scrollReportTimer = null;
+        window.addEventListener('scroll', function() {
+          hideCanvaBadge();
+          if (scrollReportTimer) clearTimeout(scrollReportTimer);
+          scrollReportTimer = setTimeout(function() {
+            if (window.parent) {
+              window.parent.postMessage({
+                type: 'INVITEU_SCROLL_POS',
+                scrollY: window.scrollY || document.documentElement.scrollTop || 0
+              }, '*');
+            }
+          }, 80);
+        }, { passive: true });
+      }
+
+      // 1. Double-click in CAPTURE phase directly edits editable text (Canva behavior; blocked for locked elements)
+      let lastTextClickTarget = null;
+      let lastTextClickTime = 0;
+
+      document.addEventListener('dblclick', function(e) {
+        if (!IS_INTERACTIVE) return;
+        const el = asElement(e.target);
+        if (!el || !el.closest) return;
+        const target = el.closest('[data-text-slot], [data-field]');
+        if (!target || isPhotoLikeElement(target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        enterInlineTextEdit(target);
+      }, true);
+
+      // 2. Single-click selects & syncs 3 panels (Left sidebar + Right inspector + Canvas);
+      //    also supports rapid 2nd click (< 400ms) fallback into inline edit in case scaled iframe drops dblclick.
       document.addEventListener('click', function(e) {
-        if (e.target.getAttribute('data-editing') === 'true') return;
+        const el = asElement(e.target);
+        if (!el || !el.closest) return;
+        if (el.closest('[data-editing="true"]')) return;
 
-        const mapSlotTarget = e.target.closest('[data-map-slot]');
+        const mapSlotTarget = el.closest('[data-map-slot]');
         if (mapSlotTarget) {
           const slotKey = mapSlotTarget.getAttribute('data-map-slot');
+          const locked = isElementLocked(mapSlotTarget);
           if (slotKey && window.parent) {
             window.parent.postMessage({
               type: 'INVITEU_SELECT_SLOT',
@@ -1795,19 +2145,24 @@ export function buildElementorPreviewSrcDoc(
             }, '*');
           }
 
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (IS_INTERACTIVE) {
+            setSelectedElement(mapSlotTarget, locked ? 'Link peta terkunci' : 'Link Maps · Edit di panel kanan', locked);
+            return;
+          }
+
           const rawMapUrl = (
             mapSlotTarget.getAttribute('data-map-url') ||
             mapSlotTarget.getAttribute('href') ||
             ''
           ).trim();
-          const safeMapUrl = /^https?:\/\//i.test(rawMapUrl)
+          const safeMapUrl = new RegExp('^https?://', 'i').test(rawMapUrl)
             ? rawMapUrl
-            : /^(?:maps\.|goo\.gl\/|www\.google\.|google\.)/i.test(rawMapUrl)
+            : new RegExp('^(?:maps\\.|goo\\.gl/|www\\.google\\.|google\\.)', 'i').test(rawMapUrl)
             ? 'https://' + rawMapUrl
             : '';
-
-          e.preventDefault();
-          e.stopPropagation();
 
           if (safeMapUrl) {
             const opened = window.open(safeMapUrl, '_blank', 'noopener,noreferrer');
@@ -1821,59 +2176,82 @@ export function buildElementorPreviewSrcDoc(
           return;
         }
 
-        const photoSlotTarget = e.target.closest('[data-photo-slot]');
+        const photoSlotTarget = el.closest('[data-photo-slot]');
         if (photoSlotTarget) {
           if (!IS_INTERACTIVE) return;
           e.preventDefault();
           e.stopPropagation();
+          const locked = isElementLocked(photoSlotTarget);
           const slotKey = photoSlotTarget.getAttribute('data-photo-slot');
           const fieldKey = photoSlotTarget.getAttribute('data-field');
+          setSelectedElement(photoSlotTarget, locked ? 'Foto terkunci' : 'Foto · Pilih file baru', locked);
           if (slotKey && window.parent) {
             window.parent.postMessage({
               type: 'INVITEU_SELECT_SLOT',
               slotKey: slotKey,
               slotType: 'photo'
             }, '*');
-            window.parent.postMessage({
-              type: 'INVITEU_PHOTO_PICK',
-              slotKey: slotKey,
-              fieldKey: fieldKey || undefined
-            }, '*');
+            if (!locked) {
+              window.parent.postMessage({
+                type: 'INVITEU_PHOTO_PICK',
+                slotKey: slotKey,
+                fieldKey: fieldKey || undefined
+              }, '*');
+            }
           }
           return;
         }
 
         if (!IS_INTERACTIVE) return;
 
-        const textTarget = e.target.closest('[data-text-slot], [data-field]');
-        if (textTarget) {
-          const isImg = textTarget.tagName === 'IMG' ||
-            (textTarget.style && textTarget.style.backgroundImage && textTarget.style.backgroundImage !== 'none') ||
-            (textTarget.className && typeof textTarget.className === 'string' && (textTarget.className.includes('photo') || textTarget.className.includes('image')));
-
-          if (!isImg) {
+        const textTarget = el.closest('[data-text-slot], [data-field]');
+        if (textTarget && !isPhotoLikeElement(textTarget)) {
+          // Only preventDefault on interactive tags (a/button/label) so native dblclick stays unobstructed on headings/paragraphs
+          if (textTarget.closest('a, button, label')) {
             e.preventDefault();
-            const slotKey = textTarget.getAttribute('data-text-slot') || textTarget.getAttribute('data-field');
-            if (slotKey && window.parent) {
-              window.parent.postMessage({
-                type: 'INVITEU_SELECT_SLOT',
-                slotKey: slotKey,
-                slotType: 'text'
-              }, '*');
-            }
           }
+          e.stopPropagation();
+
+          const now = Date.now();
+          const isRapidSecondClick =
+            lastTextClickTarget === textTarget && now - lastTextClickTime < 420;
+          lastTextClickTarget = textTarget;
+          lastTextClickTime = now;
+
+          if (isRapidSecondClick || e.detail >= 2) {
+            enterInlineTextEdit(textTarget);
+            return;
+          }
+
+          const locked = isElementLocked(textTarget);
+          const slotKey = textTarget.getAttribute('data-text-slot') || textTarget.getAttribute('data-field');
+          setSelectedElement(
+            textTarget,
+            locked ? 'Terkunci · Bawaan template' : 'Teks dipilih · Klik 2x untuk edit',
+            locked
+          );
+          if (slotKey && window.parent) {
+            window.parent.postMessage({
+              type: 'INVITEU_SELECT_SLOT',
+              slotKey: slotKey,
+              slotType: 'text'
+            }, '*');
+          }
+          return;
         }
 
-        const target = e.target.closest('[data-field]');
-        if (!target) return;
+        const target = el.closest('[data-field]');
+        if (!target) {
+          lastTextClickTarget = null;
+          setSelectedElement(null, '', false);
+          return;
+        }
 
-        const isImg = target.tagName === 'IMG' ||
-          (target.style && target.style.backgroundImage && target.style.backgroundImage !== 'none') ||
-          (target.className && typeof target.className === 'string' && (target.className.includes('photo') || target.className.includes('image')));
-
-        if (isImg) {
+        if (isPhotoLikeElement(target)) {
           e.preventDefault();
           e.stopPropagation();
+          const locked = isElementLocked(target);
+          setSelectedElement(target, locked ? 'Foto terkunci' : 'Foto · Pilih file baru', locked);
           const fieldKey = target.getAttribute('data-field');
           if (fieldKey && window.parent) {
             window.parent.postMessage({
@@ -1881,13 +2259,15 @@ export function buildElementorPreviewSrcDoc(
               slotKey: fieldKey,
               slotType: 'photo'
             }, '*');
-            window.parent.postMessage({
-              type: 'INVITEU_IMAGE_PICK',
-              fieldKey: fieldKey
-            }, '*');
+            if (!locked) {
+              window.parent.postMessage({
+                type: 'INVITEU_IMAGE_PICK',
+                fieldKey: fieldKey
+              }, '*');
+            }
           }
         }
-      });
+      }, true);
 
       // 3. Audio player autoplay & mute toggle
       function initAudioPlayer() {
@@ -1962,9 +2342,17 @@ export function buildElementorPreviewSrcDoc(
       }
 
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initAudioPlayer);
+        document.addEventListener('DOMContentLoaded', function() {
+          initAudioPlayer();
+          if (window.parent) {
+            window.parent.postMessage({ type: 'INVITEU_IFRAME_READY' }, '*');
+          }
+        });
       } else {
         initAudioPlayer();
+        if (window.parent) {
+          window.parent.postMessage({ type: 'INVITEU_IFRAME_READY' }, '*');
+        }
       }
 
       // 4. Message bridge
@@ -1977,12 +2365,26 @@ export function buildElementorPreviewSrcDoc(
             const elements = document.querySelectorAll('[data-photo-slot="' + slotKey + '"]');
             elements.forEach(function(el) {
               if (el.tagName === 'IMG') {
+                if (!el.hasAttribute('data-orig-src')) {
+                  el.setAttribute('data-orig-src', el.getAttribute('src') || '');
+                }
+                el.removeAttribute('srcset');
+                el.removeAttribute('data-src');
+                el.removeAttribute('data-lazy-src');
+                if (el.parentElement && el.parentElement.tagName === 'PICTURE') {
+                  el.parentElement.querySelectorAll('source').forEach(function(srcEl) {
+                    srcEl.setAttribute('srcset', dataUrl);
+                  });
+                }
                 el.src = dataUrl;
                 el.style.setProperty('object-fit', 'cover', 'important');
                 el.style.setProperty('display', 'block', 'important');
                 el.style.setProperty('opacity', '1', 'important');
                 el.style.setProperty('visibility', 'visible', 'important');
               } else {
+                if (!el.hasAttribute('data-orig-bg')) {
+                  el.setAttribute('data-orig-bg', el.style.backgroundImage || '');
+                }
                 el.style.setProperty('background-image', 'url("' + dataUrl + '")', 'important');
                 el.style.setProperty('background-size', 'cover', 'important');
                 el.style.setProperty('background-position', 'center', 'important');
@@ -1991,11 +2393,44 @@ export function buildElementorPreviewSrcDoc(
 
                 const childImg = el.querySelector('img');
                 if (childImg) {
+                  if (!childImg.hasAttribute('data-orig-src')) {
+                    childImg.setAttribute('data-orig-src', childImg.getAttribute('src') || '');
+                  }
+                  childImg.removeAttribute('srcset');
                   childImg.src = dataUrl;
                   childImg.style.setProperty('object-fit', 'cover', 'important');
                   childImg.style.setProperty('display', 'block', 'important');
                   childImg.style.setProperty('opacity', '1', 'important');
                   childImg.style.setProperty('visibility', 'visible', 'important');
+                }
+              }
+            });
+          }
+        } else if (e.data.type === 'INVITEU_RESET_PHOTO') {
+          const slotKey = e.data.slotKey;
+          if (slotKey) {
+            const elements = document.querySelectorAll('[data-photo-slot="' + slotKey + '"]');
+            elements.forEach(function(el) {
+              if (el.tagName === 'IMG') {
+                const orig = el.getAttribute('data-orig-src');
+                if (orig !== null) {
+                  el.src = orig;
+                }
+              } else {
+                const origBg = el.getAttribute('data-orig-bg');
+                if (origBg !== null) {
+                  if (origBg) {
+                    el.style.setProperty('background-image', origBg, 'important');
+                  } else {
+                    el.style.removeProperty('background-image');
+                  }
+                }
+                const childImg = el.querySelector('img');
+                if (childImg) {
+                  const origChild = childImg.getAttribute('data-orig-src');
+                  if (origChild !== null) {
+                    childImg.src = origChild;
+                  }
                 }
               }
             });
@@ -2029,15 +2464,27 @@ export function buildElementorPreviewSrcDoc(
           if (slotKey !== undefined && value !== undefined) {
             const elements = document.querySelectorAll('[data-text-slot="' + slotKey + '"], [data-field="' + slotKey + '"]');
             elements.forEach(function(el) {
-              el.innerText = value;
+              if (el.getAttribute('data-editing') === 'true' || document.activeElement === el) return;
+              const prevRaw = el.getAttribute('data-inviteu-raw-value');
+              const currentText = prevRaw !== null ? prevRaw : readElementPlainText(el);
+              if (currentText !== String(value)) {
+                writeElementPlainText(el, value);
+              }
             });
           }
+        } else if (e.data.type === 'INVITEU_SCROLL_TO_ADDON') {
+          const addonEl = document.getElementById('inviteu-video-greeting-addon');
+          if (addonEl) {
+            addonEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } else if (e.data.type === 'INVITEU_RESTORE_SCROLL' && typeof e.data.scrollY === 'number') {
+          window.scrollTo(0, e.data.scrollY);
         } else if (e.data.type === 'INVITEU_APPLY_MAP') {
           const slotKey = e.data.slotKey;
           const rawUrl = (e.data.url || '').trim();
-          const normalizedUrl = /^https?:\/\//i.test(rawUrl)
+          const normalizedUrl = new RegExp('^https?://', 'i').test(rawUrl)
             ? rawUrl
-            : /^(?:maps\.|goo\.gl\/|www\.google\.|google\.)/i.test(rawUrl)
+            : new RegExp('^(?:maps\\.|goo\\.gl/|www\\.google\\.|google\\.)', 'i').test(rawUrl)
             ? 'https://' + rawUrl
             : '';
           if (slotKey !== undefined) {
@@ -2059,12 +2506,18 @@ export function buildElementorPreviewSrcDoc(
             if (val === undefined || val === null) continue;
             const elements = document.querySelectorAll('[data-text-slot="' + key + '"], [data-field="' + key + '"]');
             elements.forEach(function(el) {
+              if (el.getAttribute('data-editing') === 'true' || document.activeElement === el) return;
               if (el.tagName === 'IMG') {
+                el.removeAttribute('srcset');
                 el.src = val;
               } else if (el.style && (el.style.backgroundImage || (el.className && el.className.indexOf('photo') !== -1))) {
                 el.style.setProperty('background-image', 'url("' + val + '")', 'important');
               } else {
-                el.innerText = val;
+                const prevRaw = el.getAttribute('data-inviteu-raw-value');
+                const currentText = prevRaw !== null ? prevRaw : readElementPlainText(el);
+                if (currentText !== String(val)) {
+                  writeElementPlainText(el, val);
+                }
               }
             });
           }
@@ -2111,8 +2564,7 @@ export function buildElementorPreviewSrcDoc(
     </div>
   </div>
   ${footer}
-  ${
-    includeBuiltInAudio
+  ${includeBuiltInAudio
       ? `<audio id="inviteu-bg-music" loop preload="auto" autoplay playsinline ${audioSrc ? `src="${audioSrc}"` : ""}></audio>
   <button id="inviteu-music-toggle" class="inviteu-music-btn" title="Bisukan Musik" aria-label="Bisukan Musik" style="${audioSrc ? "display: flex;" : "display: none;"}">
     <svg class="icon-playing" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

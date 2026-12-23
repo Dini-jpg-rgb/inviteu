@@ -232,7 +232,7 @@ export function designerTierToBackendTier(
 }
 
 export function mapBackendTemplateToPartnerItem(
-  item: BackendTemplateCatalogItem
+  item: BackendTemplateCatalogItem | BackendTemplateDetail
 ): PartnerTemplateItem {
   const preset = getPartnerTemplateBySlug(item.slug);
   const tier = backendTierToPartnerTier(item.tier);
@@ -243,25 +243,76 @@ export function mapBackendTemplateToPartnerItem(
         ? "Akun Medium"
         : "Akun Basic";
 
+  const resolvedThumbnail = resolveBackendAssetUrl(item.thumbnail_url);
+
+  const rawSwatches = Array.isArray(item.color_palette?.swatches)
+    ? item.color_palette.swatches.filter(
+        (hex): hex is string => typeof hex === "string" && /^#[0-9a-f]{3,8}$/i.test(hex.trim())
+      )
+    : [];
+  const paletteCandidates = Array.from(
+    new Set(
+      [
+        item.color_palette?.primary,
+        item.color_palette?.secondary,
+        ...rawSwatches,
+      ].filter(
+        (hex): hex is string => typeof hex === "string" && /^#[0-9a-f]{3,8}$/i.test(hex.trim())
+      )
+    )
+  ).slice(0, 5);
+
+  const detectedWidgets = Array.isArray(item.detected_widgets)
+    ? item.detected_widgets.filter(
+        (w): w is string => typeof w === "string" && w.trim().length > 0
+      )
+    : undefined;
+
+  const detailSections =
+    "sections" in item && Array.isArray(item.sections) && item.sections.length > 0
+      ? item.sections
+          .map((sec) => sec.name?.trim())
+          .filter(Boolean)
+          .join(", ")
+      : "";
+
   return {
     id: String(item.id),
     name: item.name,
-    fullName: preset?.fullName || item.name,
+    fullName: item.name,
     slug: item.slug,
     themeSlug: preset?.themeSlug || item.slug,
     category: item.category?.name || preset?.category || "Wedding",
     style: item.style || preset?.style || "Elegant",
-    color: item.color || preset?.color || "Custom Palette",
-    dotColor: preset?.dotColor || "#3b2111",
-    thumbnail: preset?.thumbnail || "/templates/wedding/couple-main.jpg",
+    color:
+      item.color ||
+      item.color_palette?.categories?.join(", ") ||
+      preset?.color ||
+      "Custom Palette",
+    dotColor:
+      item.color_palette?.primary ||
+      paletteCandidates[0] ||
+      preset?.dotColor ||
+      "#3b2111",
+    thumbnail:
+      resolvedThumbnail ||
+      preset?.thumbnail ||
+      "/templates/wedding/couple-main.jpg",
     sections:
-      preset?.sections ||
-      "Cover, Opening, Event Details, Countdown, Gallery, RSVP, Closing",
+      detailSections ||
+      (detectedWidgets && detectedWidgets.length > 0
+        ? detectedWidgets.join(", ")
+        : preset?.sections ||
+          "Cover, Opening, Event Details, Countdown, Gallery, RSVP, Closing"),
     description: item.description || preset?.description || "",
     tier,
     tierBadge,
     designerTemplateId: item.id,
     designerSlug: item.slug,
+    colorPalette: paletteCandidates.length > 0 ? paletteCandidates : undefined,
+    detectedWidgets:
+      detectedWidgets && detectedWidgets.length > 0 ? detectedWidgets : undefined,
+    supportVideoGreeting: Boolean(item.support_video_greeting),
   };
 }
 
