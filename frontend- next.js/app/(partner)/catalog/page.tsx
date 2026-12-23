@@ -11,12 +11,10 @@ import {
   buildClientWhatsAppUrl,
   buildPartnerCatalogShareUrl,
   ClientCatalogOrderDTO,
-  ClientCatalogOrderStatus,
   listPartnerCatalogOrdersApi,
   listPartnerCatalogsApi,
   PartnerCatalogDTO,
   resolveCatalogFlyerUrl,
-  updatePartnerCatalogOrderStatusApi,
 } from "@/lib/catalog-api";
 import { slugifyPartnerSubdomain } from "@/lib/catalog-storage";
 
@@ -47,54 +45,7 @@ function getPartnerFlyerSrc(cat: Pick<PartnerCatalogDTO, "flyer_url" | "updated_
   return version ? `${base}${sep}v=${version}` : base;
 }
 
-const ORDER_STATUS_OPTIONS: Array<{
-  value: ClientCatalogOrderStatus;
-  labelID: string;
-  labelEN: string;
-  badgeClass: string;
-}> = [
-  {
-    value: "new",
-    labelID: "Baru",
-    labelEN: "New",
-    badgeClass: "bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe]",
-  },
-  {
-    value: "contacted",
-    labelID: "Dihubungi",
-    labelEN: "Contacted",
-    badgeClass: "bg-[#f5f3ff] text-[#6d28d9] border-[#ddd6fe]",
-  },
-  {
-    value: "in_progress",
-    labelID: "Diproses",
-    labelEN: "In Progress",
-    badgeClass: "bg-[#fef3c7] text-[#92400e] border-[#fde68a]",
-  },
-  {
-    value: "completed",
-    labelID: "Selesai",
-    labelEN: "Completed",
-    badgeClass: "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]",
-  },
-  {
-    value: "cancelled",
-    labelID: "Dibatalkan",
-    labelEN: "Cancelled",
-    badgeClass: "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]",
-  },
-];
-
-function getStatusBadgeClass(status: string): string {
-  const found = ORDER_STATUS_OPTIONS.find((opt) => opt.value === status);
-  return found?.badgeClass || "bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe]";
-}
-
-function getStatusLabel(status: string, isEn: boolean): string {
-  const found = ORDER_STATUS_OPTIONS.find((opt) => opt.value === status);
-  if (!found) return status;
-  return isEn ? found.labelEN : found.labelID;
-}
+type CatalogVisibleStatusFilter = "all" | "waiting" | "rejected";
 
 export default function PartnerCatalogPage() {
   const { user } = useAuth();
@@ -105,13 +56,17 @@ export default function PartnerCatalogPage() {
   const [orders, setOrders] = useState<ClientCatalogOrderDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"catalog" | "orders">("catalog");
+  const [activeTab, setActiveTab] = useState<"catalog" | "orders">(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("tab") === "orders") return "orders";
+    }
+    return "catalog";
+  });
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState<
-    "all" | ClientCatalogOrderStatus
-  >("all");
+  const [orderStatusFilter, setOrderStatusFilter] =
+    useState<CatalogVisibleStatusFilter>("all");
 
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [previewCatalog, setPreviewCatalog] = useState<PartnerCatalogDTO | null>(null);
@@ -157,10 +112,18 @@ export default function PartnerCatalogPage() {
 
   const hasPurchasedPackage = Boolean(activePackage) || unlockedCatalogs.length > 0;
 
+  const visibleOrders = useMemo(
+    () => orders.filter((o) => o.status !== "completed"),
+    [orders]
+  );
+
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (orderStatusFilter !== "all" && o.status !== orderStatusFilter) {
+    const list = visibleOrders.filter((o) => {
+      if (orderStatusFilter === "waiting" && o.status === "cancelled") {
+        return false;
+      }
+      if (orderStatusFilter === "rejected" && o.status !== "cancelled") {
         return false;
       }
       if (!q) return true;
@@ -175,7 +138,13 @@ export default function PartnerCatalogPage() {
         (o.template_name || "").toLowerCase().includes(q)
       );
     });
-  }, [orders, orderSearch, orderStatusFilter]);
+    // Pesanan yang ditolak ("cancelled") selalu diletakkan di bagian paling bawah
+    return [...list].sort((a, b) => {
+      const aRejected = a.status === "cancelled" ? 1 : 0;
+      const bRejected = b.status === "cancelled" ? 1 : 0;
+      return aRejected - bRejected;
+    });
+  }, [visibleOrders, orderSearch, orderStatusFilter]);
 
   const handleCopyLink = (cat: PartnerCatalogDTO) => {
     const url = buildPartnerCatalogShareUrl(cat.share_path);
@@ -203,41 +172,6 @@ export default function PartnerCatalogPage() {
       "_blank",
       "noopener,noreferrer"
     );
-  };
-
-  const handleOrderStatusChange = async (
-    orderId: number,
-    nextStatus: ClientCatalogOrderStatus
-  ) => {
-    setUpdatingOrderId(orderId);
-    try {
-      await updatePartnerCatalogOrderStatusApi(orderId, nextStatus);
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
-      );
-      if (selectedOrder?.id === orderId) {
-        setSelectedOrder({ ...selectedOrder, status: nextStatus });
-      }
-      showAppToast({
-        title: isEn ? "Order status updated" : "Status pesanan diperbarui",
-        subtitle: getStatusLabel(nextStatus, isEn),
-        variant: "success",
-      });
-    } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : isEn
-          ? "Failed to update order status."
-          : "Gagal memperbarui status pesanan.";
-      showAppToast({
-        title: isEn ? "Update failed" : "Gagal memperbarui status",
-        subtitle: message,
-        variant: "warning",
-      });
-    } finally {
-      setUpdatingOrderId(null);
-    }
   };
 
   return (
@@ -346,7 +280,7 @@ export default function PartnerCatalogPage() {
                 : "bg-[#ede5da] text-[#5e544d]"
             }`}
           >
-            {orders.length}
+            {visibleOrders.length}
           </span>
         </button>
       </div>
@@ -564,17 +498,14 @@ export default function PartnerCatalogPage() {
                 value={orderStatusFilter}
                 onChange={(e) =>
                   setOrderStatusFilter(
-                    e.target.value as "all" | ClientCatalogOrderStatus
+                    e.target.value as CatalogVisibleStatusFilter
                   )
                 }
                 className="border border-[#e0d7cb] rounded-[4px] bg-white px-3 py-1.5 text-xs text-[#24140b] focus:outline-none focus:border-[#3b2111] cursor-pointer"
               >
                 <option value="all">{isEn ? "All Status" : "Semua Status"}</option>
-                {ORDER_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {isEn ? opt.labelEN : opt.labelID}
-                  </option>
-                ))}
+                <option value="waiting">{isEn ? "Waiting" : "Menunggu"}</option>
+                <option value="rejected">{isEn ? "Rejected" : "Ditolak"}</option>
               </select>
             </div>
           </div>
@@ -586,7 +517,7 @@ export default function PartnerCatalogPage() {
           ) : filteredOrders.length === 0 ? (
             <div className="border border-dashed border-[#dfd6ca] bg-[#faf6f0] rounded-[4px] py-10 px-4 text-center">
               <p className="text-xs font-bold text-[#24140b]">
-                {orders.length === 0
+                {visibleOrders.length === 0
                   ? isEn
                     ? "No client order submissions yet"
                     : "Belum ada pesanan client yang masuk"
@@ -595,7 +526,7 @@ export default function PartnerCatalogPage() {
                   : "Tidak ada pesanan yang sesuai pencarian"}
               </p>
               <p className="text-[11px] text-[#7c6f65] mt-1">
-                {orders.length === 0
+                {visibleOrders.length === 0
                   ? isEn
                     ? "Share your catalog link above. Submissions filled by clients will automatically appear here."
                     : "Bagikan link katalog di atas ke calon client. Data form yang mereka kirim akan langsung masuk ke tabel ini."
@@ -621,7 +552,7 @@ export default function PartnerCatalogPage() {
                 <tbody className="divide-y divide-[#f0e9df] bg-white">
                   {filteredOrders.map((order) => {
                     const waHref = buildClientWhatsAppUrl(order.client_contact, order);
-                    const isUpdating = updatingOrderId === order.id;
+                    const isRejected = order.status === "cancelled";
 
                     return (
                       <tr key={order.id} className="hover:bg-[#fcfaf7] transition-colors">
@@ -665,26 +596,27 @@ export default function PartnerCatalogPage() {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-3.5">
-                          <select
-                            disabled={isUpdating}
-                            value={order.status}
-                            onChange={(e) =>
-                              void handleOrderStatusChange(
-                                order.id,
-                                e.target.value as ClientCatalogOrderStatus
-                              )
-                            }
-                            className={`text-[11px] font-bold px-2 py-1 rounded-[4px] border cursor-pointer focus:outline-none disabled:opacity-60 ${getStatusBadgeClass(
-                              order.status
-                            )}`}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-[4px] border ${
+                              isRejected
+                                ? "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+                                : "bg-[#fef3c7] text-[#92400e] border-[#fde68a]"
+                            }`}
                           >
-                            {ORDER_STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {isEn ? opt.labelEN : opt.labelID}
-                              </option>
-                            ))}
-                          </select>
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isRejected ? "bg-[#dc2626]" : "bg-[#d97706]"
+                              }`}
+                            />
+                            {isRejected
+                              ? isEn
+                                ? "Rejected"
+                                : "Ditolak"
+                              : isEn
+                              ? "Waiting"
+                              : "Menunggu"}
+                          </span>
                         </td>
                         <td className="py-3 px-3.5 text-center whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
@@ -852,7 +784,7 @@ export default function PartnerCatalogPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f0e9df]">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#f0e9df]">
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
@@ -860,6 +792,12 @@ export default function PartnerCatalogPage() {
               >
                 Tutup
               </button>
+              <Link
+                href={`/catalog/orders/${selectedOrder.id}`}
+                className="px-3.5 py-1.5 text-xs font-bold bg-[#f5a638] hover:bg-[#e59528] text-[#24140b] rounded-[4px]"
+              >
+                {isEn ? "View Preview & Form" : "Lihat Preview & Form"}
+              </Link>
               {selectedOrder.client_contact.replace(/\D/g, "") && (
                 <a
                   href={buildClientWhatsAppUrl(

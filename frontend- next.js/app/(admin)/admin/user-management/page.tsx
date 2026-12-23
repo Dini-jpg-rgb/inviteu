@@ -493,7 +493,6 @@ export default function AdminUserManagementPage() {
                 <th className="py-2.5 px-3.5 text-center">Role</th>
                 <th className="py-2.5 px-3.5 text-center">No. Telepon</th>
                 <th className="py-2.5 px-3.5 text-center">Package</th>
-                <th className="py-2.5 px-3.5 text-center">Total Bayar</th>
                 <th className="py-2.5 px-3.5 text-center">Status</th>
                 <th className="py-2.5 px-3.5 text-center">Manage</th>
               </tr>
@@ -501,13 +500,13 @@ export default function AdminUserManagementPage() {
             <tbody className="divide-y divide-[#e5e0db] font-medium text-neutral-700 bg-white">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-neutral-400">
+                  <td colSpan={6} className="py-10 text-center text-neutral-400">
                     Memuat data pengguna dari server...
                   </td>
                 </tr>
               ) : pagedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-neutral-400">
+                  <td colSpan={6} className="py-10 text-center text-neutral-400">
                     Tidak ada pengguna yang cocok dengan filter pencarian.
                   </td>
                 </tr>
@@ -565,11 +564,6 @@ export default function AdminUserManagementPage() {
                       {/* Package */}
                       <td className="py-3 px-3.5 text-neutral-600 font-semibold">
                         {u.packageName}
-                      </td>
-
-                      {/* Total Bayar */}
-                      <td className="py-3 px-3.5 text-neutral-700 font-semibold">
-                        {u.role === "Partner" ? formatIDR(u.totalPaid) : "-"}
                       </td>
 
                       {/* Status */}

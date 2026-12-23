@@ -895,13 +895,22 @@ func nextPaymentStatus(currentStatus, incomingStatus string) string {
 // midtrans payment method
 func mapMidtransPaymentMethod(paymentType string) string {
 	switch strings.ToLower(strings.TrimSpace(paymentType)) {
-	case "bank_transfer":
-		return "bank_transfer"
-
-	case "echannel", "permata":
+	case "bank_transfer", "echannel", "permata", "bca_va", "bni_va", "bri_va", "cimb_va":
 		return "virtual_account"
 
-	case "gopay", "shopeepay", "danamon_online":
+	case "gopay":
+		return "gopay"
+
+	case "shopeepay":
+		return "shopeepay"
+
+	case "dana":
+		return "dana"
+
+	case "ovo":
+		return "ovo"
+
+	case "danamon_online":
 		return "e_wallet"
 
 	case "qris":

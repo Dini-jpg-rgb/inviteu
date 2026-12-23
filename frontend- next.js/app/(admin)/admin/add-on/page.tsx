@@ -237,37 +237,37 @@ export default function AdminAddonManagementPage() {
       {/* ============================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white border border-[#e5e0db] rounded-none p-4 flex flex-col justify-between">
-          <span className="text-xs text-[#5e544d] font-normal">Total add-on</span>
-          <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
+          <span className="text-xs text-neutral-500 font-medium block">Total add-on</span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight whitespace-nowrap">
             {loading ? "..." : addons.length}
           </div>
         </div>
 
         <div className="bg-white border border-[#e5e0db] rounded-none p-4 flex flex-col justify-between">
-          <span className="text-xs text-[#5e544d] font-normal">Add-on aktif</span>
-          <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
+          <span className="text-xs text-neutral-500 font-medium block">Add-on aktif</span>
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight whitespace-nowrap">
             {loading ? "..." : activeCount}
           </div>
         </div>
 
         <div className="bg-white border border-[#e5e0db] rounded-none p-4 flex flex-col justify-between">
-          <span className="text-xs text-[#5e544d] font-normal">
+          <span className="text-xs text-neutral-500 font-medium block">
             Terjual (30 hari)
           </span>
-          <div className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] mt-1.5 tracking-tight">
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] mt-1 tracking-tight whitespace-nowrap">
             {loading ? "..." : totalSold30Days}
           </div>
         </div>
 
         <div className="bg-white border border-[#e5e0db] rounded-none p-4 flex flex-col justify-between">
-          <span className="text-xs text-[#5e544d] font-normal">
+          <span className="text-xs text-neutral-500 font-medium block">
             Pendapatan add-on
           </span>
-          <div className="flex items-baseline justify-between gap-2 mt-1.5">
-            <span className="text-2xl sm:text-[26px] font-extrabold text-[#24140b] tracking-tight">
+          <div className="mt-1">
+            <div className="text-2xl sm:text-3xl font-extrabold text-[#24140b] tracking-tight whitespace-nowrap">
               {loading ? "..." : formatIDRCompact(addonRevenue30Days)}
-            </span>
-            <span className="text-[10px] text-[#8c827a] font-normal whitespace-nowrap">
+            </div>
+            <span className="text-[10px] text-[#8c827a] font-normal block mt-0.5 whitespace-nowrap">
               30 hari terakhir
             </span>
           </div>

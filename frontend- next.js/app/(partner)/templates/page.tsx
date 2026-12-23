@@ -64,10 +64,27 @@ function TemplatesContent() {
   const [selectedTheme, setSelectedTheme] = useState<string>("semua");
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [prevTierParam, setPrevTierParam] = useState(tierParam);
   const [previewTemplate, setPreviewTemplate] = useState<PartnerTemplateItem | null>(null);
   const [dbTemplates, setDbTemplates] = useState<PartnerTemplateItem[]>([]);
   const [backendThemes, setBackendThemes] = useState<string[]>([]);
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
+
+  if (tierParam !== prevTierParam) {
+    setPrevTierParam(tierParam);
+    if (tierParam) {
+      const lower = tierParam.toLowerCase();
+      if (
+        lower === "basic" ||
+        lower === "medium" ||
+        lower === "pro" ||
+        lower === "semua"
+      ) {
+        setSelectedTier(lower as "semua" | "basic" | "medium" | "pro");
+        setCurrentPage(1);
+      }
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,28 +97,8 @@ function TemplatesContent() {
   }, []);
 
   useEffect(() => {
-    if (tierParam) {
-      const lower = tierParam.toLowerCase();
-      if (
-        lower === "basic" ||
-        lower === "medium" ||
-        lower === "pro" ||
-        lower === "semua"
-      ) {
-        setSelectedTier(lower as "semua" | "basic" | "medium" | "pro");
-      }
-    }
-  }, [tierParam]);
-
-  // Reset pagination when filter or search changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedTier, selectedTheme]);
-
-  useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    setIsLoadingTemplates(true);
 
     fetchPublicTemplates(
       {
@@ -245,20 +242,6 @@ function TemplatesContent() {
     return userLevel >= tplLevel;
   };
 
-  const activePackageDisplay =
-    userTier === "pro" || userTier === "premium"
-      ? "Pro"
-      : userTier === "medium"
-      ? "Medium"
-      : "Basic";
-
-  const packageBannerMessage =
-    userTier === "basic"
-      ? "Template yang tersedia adalah tier Basic. Template Medium dan Pro tidak termasuk package Anda."
-      : userTier === "medium"
-      ? "Template yang tersedia adalah tier Basic dan Medium. Template Pro tidak termasuk package Anda."
-      : "Semua template tier Basic, Medium, dan Pro tersedia untuk package Anda.";
-
   const getCategoryLabel = (category: string) => {
     if (category.toLowerCase() === "wedding") {
       return isEn ? "Wedding" : "Pernikahan";
@@ -300,11 +283,10 @@ function TemplatesContent() {
               key={langOption}
               type="button"
               onClick={() => setLanguage(langOption)}
-              className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                language === langOption
-                  ? "bg-[#361e0f] text-white"
-                  : "bg-white text-[#361e0f] hover:bg-[#f6f1ea]"
-              }`}
+              className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${language === langOption
+                ? "bg-[#361e0f] text-white"
+                : "bg-white text-[#361e0f] hover:bg-[#f6f1ea]"
+                }`}
             >
               {langOption}
             </button>
@@ -338,13 +320,19 @@ function TemplatesContent() {
               isEn ? "Search template name" : "Cari nama template"
             }
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             className="w-full rounded-[4px] border border-[#d6cbbc] bg-white pl-9 pr-8 py-2 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-[#361e0f] transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
+              onClick={() => {
+                setSearchQuery("");
+                setCurrentPage(1);
+              }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 text-xs cursor-pointer"
             >
               ✕
@@ -375,21 +363,22 @@ function TemplatesContent() {
                 key={pill.key}
                 type="button"
                 title={pill.title}
-                onClick={() => setSelectedTier(pill.key)}
-                className={`px-4 py-2 rounded-[4px] text-xs font-semibold transition-all cursor-pointer border inline-flex items-center gap-1.5 ${
-                  isSelected
-                    ? "bg-[#361e0f] text-white border-[#361e0f] shadow-2xs"
-                    : "bg-white text-zinc-700 border-[#d6cbbc] hover:border-[#361e0f]/50"
-                }`}
+                onClick={() => {
+                  setSelectedTier(pill.key);
+                  setCurrentPage(1);
+                }}
+                className={`px-4 py-2 rounded-[4px] text-xs font-semibold transition-all cursor-pointer border inline-flex items-center gap-1.5 ${isSelected
+                  ? "bg-[#361e0f] text-white border-[#361e0f] shadow-2xs"
+                  : "bg-white text-zinc-700 border-[#d6cbbc] hover:border-[#361e0f]/50"
+                  }`}
               >
                 <span>{pill.label}</span>
                 {isPillInactive && (
                   <span
-                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-[4px] ${
-                      isSelected
-                        ? "bg-[#c5221f] text-white"
-                        : "bg-[#fde8e6] text-[#a51c19]"
-                    }`}
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-[4px] ${isSelected
+                      ? "bg-[#c5221f] text-white"
+                      : "bg-[#fde8e6] text-[#a51c19]"
+                      }`}
                   >
                     {isEn ? "Inactive" : "Nonaktif"}
                   </span>
@@ -402,7 +391,10 @@ function TemplatesContent() {
           <div className="relative">
             <select
               value={selectedTheme}
-              onChange={(e) => setSelectedTheme(e.target.value)}
+              onChange={(e) => {
+                setSelectedTheme(e.target.value);
+                setCurrentPage(1);
+              }}
               aria-label={isEn ? "Filter Theme" : "Filter Tema"}
               className="appearance-none rounded-[4px] border border-[#d6cbbc] bg-white hover:border-[#361e0f]/50 pl-4 pr-9 py-2 text-xs font-semibold text-[#2a170e] focus:outline-none focus:border-[#361e0f] transition-colors cursor-pointer"
             >
@@ -439,13 +431,12 @@ function TemplatesContent() {
           <span>
             {isEn
               ? `Package ${inactivePackages
-                  .map((p) => p.name)
-                  .join(", ")} is currently deactivated by Admin. Templates exclusive to ${
-                  inactivePackages.length > 1 ? "these packages" : "this package"
-                } cannot be used for now.`
+                .map((p) => p.name)
+                .join(", ")} is currently deactivated by Admin. Templates exclusive to ${inactivePackages.length > 1 ? "these packages" : "this package"
+              } cannot be used for now.`
               : `Package ${inactivePackages
-                  .map((p) => p.name)
-                  .join(", ")} sedang dinonaktifkan oleh Admin. Template khusus package tersebut sementara tidak dapat digunakan.`}
+                .map((p) => p.name)
+                .join(", ")} sedang dinonaktifkan oleh Admin. Template khusus package tersebut sementara tidak dapat digunakan.`}
           </span>
         </div>
       )}
@@ -462,11 +453,10 @@ function TemplatesContent() {
           return (
             <div
               key={tpl.id}
-              className={`rounded-[4px] p-3 border shadow-2xs transition-all flex flex-col justify-between group ${
-                isPkgInactive
-                  ? "bg-[#f6f1ea] border-[#d8cec0] opacity-90"
-                  : "bg-white border-[#c8bdb0] hover:shadow-md"
-              }`}
+              className={`rounded-[4px] p-3 border shadow-2xs transition-all flex flex-col justify-between group ${isPkgInactive
+                ? "bg-[#f6f1ea] border-[#d8cec0] opacity-90"
+                : "bg-white border-[#c8bdb0] hover:shadow-md"
+                }`}
             >
               <div>
                 {/* Phone-in-Backdrop Thumbnail Showcase */}
@@ -572,13 +562,12 @@ function TemplatesContent() {
 
                     {/* Tier Badge */}
                     <span
-                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-[4px] shrink-0 ${
-                        tpl.tier === "basic"
-                          ? "bg-[#ebe6de] text-[#3d3126]"
-                          : tpl.tier === "medium"
+                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-[4px] shrink-0 ${tpl.tier === "basic"
+                        ? "bg-[#ebe6de] text-[#3d3126]"
+                        : tpl.tier === "medium"
                           ? "bg-[#fcf0d5] text-[#8a6518]"
                           : "bg-[#f3e8ff] text-[#6b21a8]"
-                      }`}
+                        }`}
                     >
                       {tierLabel}
                     </span>
@@ -696,11 +685,10 @@ function TemplatesContent() {
                   key={pageNum}
                   type="button"
                   onClick={() => setCurrentPage(pageNum)}
-                  className={`w-7 h-7 rounded-[4px] text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
-                    isActivePage
-                      ? "bg-[#361e0f] text-white"
-                      : "bg-[#e5ddd2] hover:bg-[#d8cec0] text-zinc-800"
-                  }`}
+                  className={`w-7 h-7 rounded-[4px] text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${isActivePage
+                    ? "bg-[#361e0f] text-white"
+                    : "bg-[#e5ddd2] hover:bg-[#d8cec0] text-zinc-800"
+                    }`}
                 >
                   {pageNum}
                 </button>

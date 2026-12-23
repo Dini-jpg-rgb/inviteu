@@ -393,6 +393,7 @@ function PaymentContent() {
           }
         },
         onPending: () => {
+          void verifyOrderPayment(orderIdToCheck).catch(() => {});
           setStage("WAITING");
           setShowNotYetReceivedNotice(false);
         },
@@ -407,6 +408,7 @@ function PaymentContent() {
           });
         },
         onClose: () => {
+          void verifyOrderPayment(orderIdToCheck).catch(() => {});
           setStage("WAITING");
         },
       });

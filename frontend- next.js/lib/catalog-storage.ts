@@ -92,3 +92,53 @@ export function slugifyPartnerSubdomain(name: string): string {
     .replace(/^-+|-+$/g, "");
   return cleaned || "partner";
 }
+
+export interface CatalogOrderFormSnapshot {
+  orderCode: string;
+  templateId: number | null;
+  templateName: string;
+  templateSlug: string;
+  clientName: string;
+  clientContact: string;
+  brideName: string;
+  groomName: string;
+  eventDate: string;
+  eventLocation: string;
+  presetSectionData?: Record<string, any> | null;
+  templateFieldValues?: Record<string, string>;
+  savedAt: string;
+}
+
+const CATALOG_ORDER_SNAPSHOTS_KEY = "inviteu_catalog_order_snapshots_v1";
+
+export function saveCatalogOrderSnapshot(
+  orderCode: string,
+  snapshot: CatalogOrderFormSnapshot
+): void {
+  if (typeof window === "undefined" || !orderCode) return;
+  try {
+    const raw = localStorage.getItem(CATALOG_ORDER_SNAPSHOTS_KEY);
+    const map: Record<string, CatalogOrderFormSnapshot> = raw
+      ? (JSON.parse(raw) as Record<string, CatalogOrderFormSnapshot>)
+      : {};
+    map[orderCode] = snapshot;
+    localStorage.setItem(CATALOG_ORDER_SNAPSHOTS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadCatalogOrderSnapshot(
+  orderCode: string
+): CatalogOrderFormSnapshot | null {
+  if (typeof window === "undefined" || !orderCode) return null;
+  try {
+    const raw = localStorage.getItem(CATALOG_ORDER_SNAPSHOTS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, CatalogOrderFormSnapshot>;
+    return map[orderCode] || null;
+  } catch {
+    return null;
+  }
+}
+

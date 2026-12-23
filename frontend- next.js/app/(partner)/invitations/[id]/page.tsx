@@ -114,6 +114,26 @@ export default function InvitationManageGuestsPage() {
     };
   }, [invitationId, isBackendAuthenticated, isEn]);
 
+  const rsvpEntries = useMemo(
+    () => (backendRsvps !== null ? backendRsvps : inv?.rsvpEntries || []),
+    [backendRsvps, inv?.rsvpEntries]
+  );
+
+  const filteredRsvp = useMemo(() => {
+    return rsvpEntries.filter((entry) => {
+      if (rsvpStatusFilter !== "all" && entry.status !== rsvpStatusFilter) {
+        return false;
+      }
+      if (rsvpSearch.trim()) {
+        const q = rsvpSearch.toLowerCase();
+        const matchName = entry.guestName.toLowerCase().includes(q);
+        const matchMessage = entry.message.toLowerCase().includes(q);
+        if (!matchName && !matchMessage) return false;
+      }
+      return true;
+    });
+  }, [rsvpEntries, rsvpStatusFilter, rsvpSearch]);
+
   const showToast = (
     title: string,
     subtitle?: string,
@@ -176,7 +196,6 @@ export default function InvitationManageGuestsPage() {
   const fullMainInviteUrl = `${appOrigin}/inv/${invSlug}`;
 
   const guestLinks = inv.guestLinks || [];
-  const rsvpEntries = backendRsvps !== null ? backendRsvps : inv.rsvpEntries || [];
   const videoGreetings = inv.videoGreetings || [];
   const isVideoActive = Boolean(inv.videoGreetingActive);
 
@@ -334,21 +353,6 @@ export default function InvitationManageGuestsPage() {
     0
   );
 
-  const filteredRsvp = useMemo(() => {
-    return rsvpEntries.filter((entry) => {
-      if (rsvpStatusFilter !== "all" && entry.status !== rsvpStatusFilter) {
-        return false;
-      }
-      if (rsvpSearch.trim()) {
-        const q = rsvpSearch.toLowerCase();
-        const matchName = entry.guestName.toLowerCase().includes(q);
-        const matchMessage = entry.message.toLowerCase().includes(q);
-        if (!matchName && !matchMessage) return false;
-      }
-      return true;
-    });
-  }, [rsvpEntries, rsvpStatusFilter, rsvpSearch]);
-
   const handleExportRsvpCsv = () => {
     const headers = isEn
       ? ["Guest Name", "Attendance", "Guests", "Message", "Response Time"]
@@ -421,6 +425,7 @@ export default function InvitationManageGuestsPage() {
               );
             },
             onPending: () => {
+              void verifyOrderPayment(session.orderId).catch(() => {});
               showToast(
                 isEn ? "Awaiting payment" : "Menunggu pembayaran add-on",
                 isEn
@@ -435,6 +440,9 @@ export default function InvitationManageGuestsPage() {
                 isEn ? "Please try again" : "Silakan coba kembali",
                 "warning"
               );
+            },
+            onClose: () => {
+              void verifyOrderPayment(session.orderId).catch(() => {});
             },
           });
         } else if (session.checkoutUrl) {

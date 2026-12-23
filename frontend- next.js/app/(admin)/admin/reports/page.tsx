@@ -148,22 +148,75 @@ function getPreviousPeriodLabel(sel: DateRangeSelection): string {
 }
 
 // Smooth cubic bezier SVG curve builder
-function buildSmoothCurve(pts: { x: number; y: number }[]): string {
+function clampNum(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getSegmentControlPoints(
+  pts: { x: number; y: number }[],
+  i: number,
+  minY?: number,
+  maxY?: number
+) {
+  const p0 = pts[Math.max(0, i - 1)];
+  const p1 = pts[i];
+  const p2 = pts[i + 1];
+  const p3 = pts[Math.min(pts.length - 1, i + 2)];
+  const cp1x = p1.x + (p2.x - p0.x) / 6;
+  let cp1y = p1.y + (p2.y - p0.y) / 6;
+  const cp2x = p2.x - (p3.x - p1.x) / 6;
+  let cp2y = p2.y - (p3.y - p1.y) / 6;
+  if (minY !== undefined && maxY !== undefined) {
+    cp1y = clampNum(cp1y, minY, maxY);
+    cp2y = clampNum(cp2y, minY, maxY);
+  }
+  return { p1, p2, cp1x, cp1y, cp2x, cp2y };
+}
+
+function buildSmoothCurve(
+  pts: { x: number; y: number }[],
+  minY?: number,
+  maxY?: number
+): string {
   if (pts.length === 0) return "";
   if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const { p2, cp1x, cp1y, cp2x, cp2y } = getSegmentControlPoints(pts, i, minY, maxY);
     d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   return d;
+}
+
+function evaluateSmoothCurveAt(
+  pts: { x: number; y: number }[],
+  pos: number,
+  minY?: number,
+  maxY?: number
+): { x: number; y: number } {
+  if (pts.length === 0) return { x: 0, y: 0 };
+  if (pts.length === 1) return pts[0];
+  const clamped = clampNum(pos, 0, pts.length - 1);
+  const segIdx = Math.min(Math.floor(clamped), pts.length - 2);
+  const t = clamped - segIdx;
+  const { p1, p2, cp1x, cp1y, cp2x, cp2y } = getSegmentControlPoints(
+    pts,
+    segIdx,
+    minY,
+    maxY
+  );
+  const mt = 1 - t;
+  const x =
+    mt * mt * mt * p1.x +
+    3 * mt * mt * t * cp1x +
+    3 * mt * t * t * cp2x +
+    t * t * t * p2.x;
+  const y =
+    mt * mt * mt * p1.y +
+    3 * mt * mt * t * cp1y +
+    3 * mt * t * t * cp2y +
+    t * t * t * p2.y;
+  return { x, y };
 }
 
 function niceYMaxJt(rawJt: number): number {
@@ -699,31 +752,44 @@ export default function AdminReportsPage() {
     y: plotB - (Math.min(yMaxSales, val) / yMaxSales) * (plotB - plotT),
   }));
 
-  const currentPath = buildSmoothCurve(currentPts);
-  const prevPath = buildSmoothCurve(prevPts);
+  const currentPath = buildSmoothCurve(currentPts, plotT, plotB);
+  const prevPath = buildSmoothCurve(prevPts, plotT, plotB);
 
   const salesPointsCount = currentPts.length;
-  const safeSalesIdx = Math.min(
-    activeSalesPointIndex,
-    Math.max(0, salesPointsCount - 1)
+  const clampedSalesPos = Math.max(
+    0,
+    Math.min(Math.max(0, salesPointsCount - 1), activeSalesPointIndex)
   );
-  const activeSalesCurrPt = currentPts[safeSalesIdx] || { x: plotL, y: plotB };
-  const activeSalesPrevPt = prevPts[safeSalesIdx] || { x: plotL, y: plotB };
+  const safeSalesIdx = Math.round(clampedSalesPos);
+  const activeSalesCurrPt =
+    salesPointsCount > 0
+      ? evaluateSmoothCurveAt(currentPts, clampedSalesPos, plotT, plotB)
+      : { x: plotL, y: plotB };
   const activeSalesCurrIDR = salesChart.currentIDR[safeSalesIdx] ?? 0;
   const activeSalesLabel = salesChart.labels[safeSalesIdx] ?? "";
 
   const updateSalesPointFromClientX = (clientX: number) => {
     const svg = salesChartSvgRef.current;
     if (!svg || salesPointsCount <= 1) return;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0) return;
 
-    const svgX = ((clientX - rect.left) / rect.width) * chartSvgW;
+    let svgX: number;
+    const ctm = svg.getScreenCTM();
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = 0;
+      svgX = pt.matrixTransform(ctm.inverse()).x;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      svgX = ((clientX - rect.left) / rect.width) * chartSvgW;
+    }
+
     const clampedX = Math.max(plotL, Math.min(plotR, svgX));
     const ratio = (clampedX - plotL) / (plotR - plotL);
-    const nearestIdx = Math.round(ratio * (salesPointsCount - 1));
+    const continuousPos = ratio * (salesPointsCount - 1);
     setActiveSalesPointIndex(
-      Math.max(0, Math.min(salesPointsCount - 1, nearestIdx))
+      Math.max(0, Math.min(salesPointsCount - 1, continuousPos))
     );
   };
 
@@ -741,6 +807,9 @@ export default function AdminReportsPage() {
   const handleSalesPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     if (isDraggingSalesChart) {
       setIsDraggingSalesChart(false);
+      setActiveSalesPointIndex((prev) =>
+        Math.max(0, Math.min(Math.max(0, salesPointsCount - 1), Math.round(prev)))
+      );
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
@@ -749,12 +818,16 @@ export default function AdminReportsPage() {
     }
   };
 
-  const salesTooltipLeftPct = (activeSalesCurrPt.x / chartSvgW) * 100;
-  const salesTooltipTopPct = Math.max(
+  const tooltipBoxW = 162;
+  const tooltipBoxH = comparePrev ? 54 : 40;
+  const alignSalesTooltipRight = activeSalesCurrPt.x > chartSvgW * 0.62;
+  const salesTooltipSvgX = alignSalesTooltipRight
+    ? Math.max(plotL, activeSalesCurrPt.x - tooltipBoxW - 12)
+    : Math.min(plotR - tooltipBoxW, activeSalesCurrPt.x + 12);
+  const salesTooltipSvgY = Math.max(
     4,
-    Math.min(54, (activeSalesCurrPt.y / chartSvgH) * 100 - 12)
+    Math.min(plotB - tooltipBoxH - 4, activeSalesCurrPt.y - tooltipBoxH / 2)
   );
-  const alignSalesTooltipRight = salesTooltipLeftPct > 68;
 
   // ============================================================================
   // CSV & EXPORT HANDLERS
@@ -1252,17 +1325,6 @@ export default function AdminReportsPage() {
                       strokeLinejoin="round"
                     />
 
-                    {comparePrev && (
-                      <circle
-                        cx={activeSalesPrevPt.x}
-                        cy={activeSalesPrevPt.y}
-                        r="3.2"
-                        fill="#ffffff"
-                        stroke="#9e958d"
-                        strokeWidth="1.8"
-                      />
-                    )}
-
                     <circle
                       cx={activeSalesCurrPt.x}
                       cy={activeSalesCurrPt.y}
@@ -1278,6 +1340,28 @@ export default function AdminReportsPage() {
                       stroke="#3c2213"
                       strokeWidth="2.5"
                     />
+
+                    <foreignObject
+                      x={salesTooltipSvgX}
+                      y={salesTooltipSvgY}
+                      width={tooltipBoxW}
+                      height={tooltipBoxH}
+                      className="pointer-events-none overflow-visible"
+                    >
+                      <div className="bg-white border border-[#e5e0db] rounded-none px-2 py-1 shadow-2xs w-fit">
+                        <span className="text-[8.5px] text-neutral-400 block leading-tight whitespace-nowrap">
+                          {activeSalesLabel}
+                        </span>
+                        <span className="text-[10.5px] font-bold text-[#24140b] block leading-tight whitespace-nowrap mt-0.5">
+                          Periode ini: {formatIDR(activeSalesCurrIDR)}
+                        </span>
+                        {comparePrev && (
+                          <span className="text-[9px] text-[#7a7068] font-medium block leading-tight whitespace-nowrap mt-0.5">
+                            Rata-rata sblm: {formatIDR(salesChart.prevPerBucketIDR)}
+                          </span>
+                        )}
+                      </div>
+                    </foreignObject>
 
                     {salesChart.labels.map((lbl, idx) => {
                       const isSelected = idx === safeSalesIdx;
@@ -1306,31 +1390,6 @@ export default function AdminReportsPage() {
                       );
                     })}
                   </svg>
-
-                  <div
-                    className="absolute bg-white border border-[#e5e0db] rounded-none px-2.5 py-1.5 shadow-2xs pointer-events-none transition-[left,top] duration-75"
-                    style={{
-                      left: alignSalesTooltipRight
-                        ? `calc(${salesTooltipLeftPct}% - 10px)`
-                        : `calc(${salesTooltipLeftPct}% + 10px)`,
-                      top: `${salesTooltipTopPct}%`,
-                      transform: alignSalesTooltipRight
-                        ? "translateX(-100%)"
-                        : "none",
-                    }}
-                  >
-                    <span className="text-[9px] text-neutral-400 block leading-tight whitespace-nowrap">
-                      {activeSalesLabel}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#24140b] block leading-tight whitespace-nowrap mt-0.5">
-                      Periode ini: {formatIDR(activeSalesCurrIDR)}
-                    </span>
-                    {comparePrev && (
-                      <span className="text-[9.5px] text-[#7a7068] font-medium block leading-tight whitespace-nowrap mt-0.5">
-                        Rata-rata sblm: {formatIDR(salesChart.prevPerBucketIDR)}
-                      </span>
-                    )}
-                  </div>
                 </div>
               )}
             </div>
