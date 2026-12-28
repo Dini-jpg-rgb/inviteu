@@ -447,8 +447,8 @@ function PublicCatalogOrderContent() {
   const flyerSrc = resolveCatalogFlyerUrl(catalog.flyer_url);
 
   return (
-    <div className="min-h-screen bg-[#f6efe6] text-[#24140b] py-8 px-4 sm:px-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="min-h-screen bg-[#f6efe6] text-[#24140b] py-6 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1400px] mx-auto space-y-5">
         {/* Top Brand Bar */}
         <div className="bg-white border border-[#ece4da] rounded-[4px] px-5 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -511,13 +511,13 @@ function PublicCatalogOrderContent() {
               </div>
             </div>
           ) : (
-            <div className="lg:col-span-5 bg-white border border-[#ece4da] rounded-[4px] overflow-hidden">
-              <div className="bg-[#faf6f0] border-b border-[#ece4da] p-4 flex items-center justify-center min-h-[240px]">
+            <div className="lg:col-span-4 lg:sticky lg:top-6 bg-white border border-[#ece4da] rounded-[4px] overflow-hidden">
+              <div className="bg-[#faf6f0] border-b border-[#ece4da] p-3 flex items-center justify-center min-h-[180px]">
                 {flyerSrc ? (
                   <img
                     src={flyerSrc}
                     alt={catalog.name}
-                    className="w-full max-h-[440px] object-contain rounded-[4px] border border-[#e5dcd0] bg-white"
+                    className="w-full max-h-[280px] object-contain rounded-[4px] border border-[#e5dcd0] bg-white"
                   />
                 ) : (
                   <div className="py-12 px-4 text-center text-xs text-[#8c827a]">
@@ -564,7 +564,13 @@ function PublicCatalogOrderContent() {
           )}
 
           {/* RIGHT: Template Selection & Client Order Form */}
-          <div className="lg:col-span-7 bg-white border border-[#ece4da] rounded-[4px] p-5 sm:p-6">
+          <div
+            className={`${
+              step === "template" && !submittedOrder
+                ? "lg:col-span-8"
+                : "lg:col-span-7"
+            } bg-white border border-[#ece4da] rounded-[4px] p-5 sm:p-6`}
+          >
             {submittedOrder ? (
               <div className="py-4 space-y-4">
                 <div className="bg-[#ecfdf5] border border-[#bbf7d0] rounded-[4px] p-4">
@@ -704,7 +710,7 @@ function PublicCatalogOrderContent() {
                     Template tidak ditemukan untuk kata kunci &ldquo;{templateSearch}&rdquo;.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[460px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[680px] overflow-y-auto pr-1">
                     {filteredTemplates.map((tpl) => {
                       const isSelected = selectedTemplateId === tpl.id;
                       const thumbUrl = resolveCatalogFlyerUrl(tpl.thumbnail_url);
@@ -719,7 +725,7 @@ function PublicCatalogOrderContent() {
                           }`}
                         >
                           <div>
-                            <div className="w-full h-36 bg-[#f3ece2] relative overflow-hidden border-b border-[#ece4da]">
+                            <div className="w-full aspect-[4/4.25] bg-[#7b7b7b] relative overflow-hidden border-b border-[#ece4da]">
                               <CatalogTemplateCardCover
                                 templateName={tpl.name}
                                 templateSlug={tpl.slug}

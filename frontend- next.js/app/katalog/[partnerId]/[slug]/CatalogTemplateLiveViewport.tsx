@@ -9,6 +9,11 @@ import {
   getTemplatePresetSections,
   resolveTemplatePresetFlags,
 } from "@/lib/catalog-template-builder-presets";
+import { getPartnerTemplateBySlug } from "@/app/(partner)/templates/data";
+import {
+  isProTemplateSlug,
+  PRO_TEMPLATE_META,
+} from "@/app/(partner)/templates/components/ProTemplateRenderer";
 import { TemplateCraftSectionList } from "./TemplateCraftSectionList";
 
 const UnifiedTemplatePreview = dynamic(
@@ -170,7 +175,14 @@ export function CatalogTemplateCardCover({
   thumbnailUrl,
 }: CatalogTemplateCardCoverProps) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.45);
+  const [scale, setScale] = useState(0.22);
+
+  const preset = useMemo(
+    () => getPartnerTemplateBySlug(templateSlug),
+    [templateSlug]
+  );
+
+  const resolvedThumb = thumbnailUrl || preset?.thumbnail || "";
 
   const presetFlags = useMemo(
     () => resolveTemplatePresetFlags(templateSlug),
@@ -183,7 +195,7 @@ export function CatalogTemplateCardCover({
   );
 
   useEffect(() => {
-    if (thumbnailUrl) return;
+    if (resolvedThumb) return;
     const el = boxRef.current;
     if (!el) return;
 
@@ -198,35 +210,98 @@ export function CatalogTemplateCardCover({
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [thumbnailUrl, presetFlags.designWidth]);
+  }, [resolvedThumb, presetFlags.designWidth]);
 
-  if (thumbnailUrl) {
-    return (
-      <img
-        src={thumbnailUrl}
-        alt={templateName}
-        className="w-full h-full object-cover"
-      />
-    );
-  }
+  const slugLower = (preset?.themeSlug || templateSlug || "").toLowerCase();
+  const isPro = isProTemplateSlug(slugLower);
+  const backdropSrc = resolvedThumb || "/templates/wedding/couple-main.jpg";
 
   return (
-    <div
-      ref={boxRef}
-      className="w-full h-full overflow-hidden relative bg-[#f3ece2] pointer-events-none select-none"
-    >
-      <div
-        style={{
-          width: `${presetFlags.designWidth}px`,
-          transform: `scale(${scale})`,
-          transformOrigin: "top left",
-        }}
-      >
-        <TemplateCraftSectionList
-          flags={presetFlags}
-          sections={[{ key: "cover", label: "Cover" }]}
-          sectionData={initialData}
+    <div className="relative w-full h-full overflow-hidden bg-[#7b7b7b] flex items-center justify-center pointer-events-none select-none group">
+      {/* Layer 1: Blurred & Dimmed Backdrop (sama dengan menu Template Partner) */}
+      {isPro ? (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(135deg, ${PRO_TEMPLATE_META[slugLower].palette[2]} 0%, ${PRO_TEMPLATE_META[slugLower].palette[1]} 100%)`,
+            }}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={backdropSrc}
+            alt=""
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = "true";
+                img.src = "/templates/wedding/couple-main.jpg";
+              }
+            }}
+            className="absolute inset-0 w-full h-full object-cover scale-115 blur-[4px] opacity-40 mix-blend-luminosity"
+          />
+        </>
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={backdropSrc}
+          alt=""
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = "true";
+              img.src = "/templates/wedding/couple-main.jpg";
+            }
+          }}
+          className="absolute inset-0 w-full h-full object-cover scale-115 blur-[3px] brightness-[0.65] saturate-[0.85]"
         />
+      )}
+      <div className="absolute inset-0 bg-black/25" />
+
+      {/* Layer 2: Centered Smartphone Mockup Displaying Full Crisp Template Cover */}
+      <div className="relative z-10 h-[84%] aspect-[9/18.6] flex items-center justify-center">
+        <div className="absolute -left-[2px] top-[16%] w-[2px] h-[7%] bg-black rounded-l-xs" />
+        <div className="absolute -left-[2px] top-[26%] w-[2px] h-[11%] bg-black rounded-l-xs" />
+        <div className="absolute -left-[2px] top-[40%] w-[2px] h-[11%] bg-black rounded-l-xs" />
+        <div className="absolute -right-[2px] top-[28%] w-[2px] h-[14%] bg-black rounded-r-xs" />
+
+        <div className="w-full h-full bg-black rounded-[18px] p-[4px] shadow-[0_10px_24px_rgba(0,0,0,0.45)] flex flex-col">
+          <div
+            ref={boxRef}
+            className="relative w-full h-full rounded-[14px] overflow-hidden bg-white"
+          >
+            {resolvedThumb ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={resolvedThumb}
+                alt={templateName}
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = "true";
+                    img.src = "/templates/wedding/couple-main.jpg";
+                  }
+                }}
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div
+                className="absolute top-0 left-0"
+                style={{
+                  width: `${presetFlags.designWidth}px`,
+                  transform: `scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <TemplateCraftSectionList
+                  flags={presetFlags}
+                  sections={[{ key: "cover", label: "Cover" }]}
+                  sectionData={initialData}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
