@@ -414,13 +414,9 @@ function mapPartnerTemplateToDesigner(
   };
 }
 
-let cachedPartnerTemplates: LocalDesignerTemplate[] | null = null;
-
 export function getSampleDesignerTemplates(): LocalDesignerTemplate[] {
-  if (!cachedPartnerTemplates) {
-    cachedPartnerTemplates = PARTNER_TEMPLATES.map(mapPartnerTemplateToDesigner);
-  }
-  return cachedPartnerTemplates;
+  // Template hardcode dinonaktifkan — seluruh katalog template diambil dari database backend
+  return [];
 }
 
 function getMappedPartnerTemplates(): LocalDesignerTemplate[] {
@@ -471,31 +467,16 @@ const LEGACY_DEMO_SLUGS = new Set([
 function mergeWithPartnerTemplates(
   stored: LocalDesignerTemplate[]
 ): LocalDesignerTemplate[] {
-  const cleanedStored = stored
+  return stored
     .filter(
       (t) =>
+        !t.isSampleTemplate &&
         !(
           (t.id === 701 || t.id === 702 || t.id === 703) &&
           LEGACY_DEMO_SLUGS.has(String(t.slug || "").toLowerCase())
         )
     )
     .map(normalizeLoadedTemplate);
-
-  const existingKeys = new Set<string>();
-  cleanedStored.forEach((t) => {
-    if (t.partnerSourceId) existingKeys.add(`src:${t.partnerSourceId}`);
-    if (t.slug) existingKeys.add(`slug:${t.slug}`);
-    existingKeys.add(`id:${t.id}`);
-  });
-
-  const missingPartner = getMappedPartnerTemplates().filter(
-    (p) =>
-      !existingKeys.has(`src:${p.partnerSourceId}`) &&
-      !existingKeys.has(`slug:${p.slug}`) &&
-      !existingKeys.has(`id:${p.id}`)
-  );
-
-  return [...cleanedStored, ...missingPartner];
 }
 
 function extractFirstHexFromColor(colorStr?: string | null): string | null {

@@ -5,7 +5,6 @@ import {
 } from "@/lib/templates-api";
 import { BackendPackage } from "@/lib/partner-api";
 import {
-  PARTNER_TEMPLATES,
   PartnerTemplateItem,
   getPartnerTemplateBySlug,
 } from "@/app/(partner)/templates/data";
@@ -167,7 +166,8 @@ export function mapBackendTemplateToLandingItem(
 }
 
 export function getFallbackLandingTemplates(): LandingTemplateCardItem[] {
-  return PARTNER_TEMPLATES.map(normalizePartnerTemplateForLanding);
+  // Template hardcode dinonaktifkan — seluruh template diambil dari database backend
+  return [];
 }
 
 function splitPackageDescriptions(description: string | null | undefined): string[] {
