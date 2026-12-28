@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { PARTNER_TEMPLATES, PartnerTemplateItem } from "./data";
+import { PartnerTemplateItem } from "./data";
 import { usePartner } from "@/context/PartnerContext";
 import { TemplatePreviewModal } from "./components/TemplatePreviewModal";
 import { showAppToast } from "@/components/ui/GlobalToast";
@@ -133,30 +133,22 @@ function TemplatesContent() {
     };
   }, [isEn]);
 
-  // Gabungkan template dari PostgreSQL (prioritas utama) + sample bawaan PARTNER_TEMPLATES (tanpa duplikat)
+  // Gunakan hanya template dari database PostgreSQL (tanpa template hardcode)
   const allCatalogTemplates = useMemo<PartnerTemplateItem[]>(() => {
     const seenSlugs = new Set<string>();
     const seenNames = new Set<string>();
-    const merged: PartnerTemplateItem[] = [];
+    const list: PartnerTemplateItem[] = [];
 
     for (const tpl of dbTemplates) {
       const s = (tpl.slug || "").trim().toLowerCase();
       const n = (tpl.name || "").trim().toLowerCase();
-      if (s) seenSlugs.add(s);
-      if (n) seenNames.add(n);
-      merged.push(tpl);
-    }
-
-    for (const sample of PARTNER_TEMPLATES) {
-      const s = (sample.slug || sample.id || "").trim().toLowerCase();
-      const n = (sample.name || "").trim().toLowerCase();
       if ((s && seenSlugs.has(s)) || (n && seenNames.has(n))) continue;
       if (s) seenSlugs.add(s);
       if (n) seenNames.add(n);
-      merged.push(sample);
+      list.push(tpl);
     }
 
-    return merged;
+    return list;
   }, [dbTemplates]);
 
   const availableThemes = useMemo(() => {
